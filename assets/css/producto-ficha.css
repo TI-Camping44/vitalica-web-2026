@@ -93,6 +93,32 @@
 }
 .acordeon__cabecera::-webkit-details-marker { display: none; }
 
+/* ==========================================================================
+   EL ÍCONO DE CADA FILA  ·  8/10/2026
+   --------------------------------------------------------------------------
+   El título ocupa el espacio del medio y empuja la flecha a la derecha, así
+   que el ícono va primero y sin encogerse. flex:0 0 auto es lo que impide
+   que se achate cuando el título es largo, como "Precauciones y
+   contraindicaciones".
+
+   En naranja, pero en el tono de texto y no en el de fondo: el naranja puro
+   sobre blanco a 19 px vibra y cansa. Y al abrir la fila el ícono y el
+   título pasan al mismo color, así se ve de un saque cuál está abierta sin
+   tener que buscar la flecha.
+   ========================================================================== */
+.acordeon__icono {
+  flex: 0 0 auto;
+  color: var(--color-primario-texto);
+  opacity: 0.85;
+  transition: opacity 0.15s ease;
+}
+/* El título empuja la flecha a la derecha; sin esto queda pegado al ícono. */
+.acordeon__cabecera > span { flex: 1 1 auto; }
+
+.acordeon[open] > .acordeon__cabecera { color: var(--color-primario-texto); }
+.acordeon[open] > .acordeon__cabecera .acordeon__icono { opacity: 1; }
+.acordeon__cabecera:hover .acordeon__icono { opacity: 1; }
+
 .acordeon__cabecera:hover { color: var(--color-secundario); }
 
 .acordeon__cabecera:focus-visible {

@@ -867,10 +867,43 @@
     'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" ' +
     'stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 
+  /* UN ÍCONO POR CAJÓN  ·  8/10/2026
+     ------------------------------------------------------------------------
+     Siete renglones de texto plano con una flechita son siete renglones
+     iguales: hay que leerlos uno por uno para encontrar el que se busca.
+     Facu lo venía diciendo de distintas maneras —"no hay ni color", "no se
+     entiende", "feísimo"— y el denominador común era ese.
+
+     Con un ícono, la fila se reconoce antes de leerla: el triángulo es la
+     advertencia, la tablita es la nutricional, el signo de pregunta son las
+     dudas. Y de paso entra el naranja de la marca en una zona que era toda
+     blanco y negro.
+
+     Son dibujos de trazo, no emojis: los emojis cambian de forma en cada
+     sistema y en Windows se ven de colores que no son los de la marca.
+     El `trazo` se arma una sola vez porque los seis comparten los mismos
+     atributos; repetirlos a mano era pedir una diferencia entre uno y otro. */
+  var trazo = 'fill="none" stroke="currentColor" stroke-width="1.8" ' +
+              'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+  function icono(d) {
+    return '<svg class="acordeon__icono" viewBox="0 0 24 24" width="19" height="19" ' +
+           trazo + '>' + d + '</svg>';
+  }
+  var ICONOS = {
+    'Sobre el producto':                  icono('<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>'),
+    'Lo que lo hace distinto':            icono('<path d="m12 3 2.6 5.3 5.9.9-4.2 4.1 1 5.8-5.3-2.8-5.3 2.8 1-5.8L3.5 9.2l5.9-.9z"/>'),
+    'Cómo se toma':                       icono('<path d="M6 3h12l-1.2 15a2 2 0 0 1-2 1.8H9.2a2 2 0 0 1-2-1.8z"/><path d="M6.5 9h11"/>'),
+    'Ficha técnica':                      icono('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>'),
+    'Información nutricional':            icono('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/>'),
+    'Precauciones y contraindicaciones':  icono('<path d="M10.3 4.3 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0z"/><path d="M12 10v4M12 17h.01"/>'),
+    'Preguntas frecuentes':               icono('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4v.3M12 17h.01"/>')
+  };
+
   function acordeon(titulo, cuerpo, abierto) {
     if (!cuerpo) return '';
     return '<details class="acordeon"' + (abierto ? ' open' : '') + '>' +
-             '<summary class="acordeon__cabecera"><span>' + titulo + '</span>' + flecha + '</summary>' +
+             '<summary class="acordeon__cabecera">' + (ICONOS[titulo] || '') +
+               '<span>' + titulo + '</span>' + flecha + '</summary>' +
              '<div class="acordeon__cuerpo">' + cuerpo + '</div>' +
            '</details>';
   }
