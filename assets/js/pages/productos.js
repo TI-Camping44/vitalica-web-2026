@@ -93,13 +93,18 @@
        en la tercera fila. Un producto nuevo que hay que ir a buscar no es un
        producto nuevo: es uno más.
 
-       Se ordena por la etiqueta "Nuevo", que es la misma que pinta el globito
-       azul en la tarjeta. Así lo que se ve y lo que se ordena salen del mismo
-       dato: si marketing le saca la etiqueta a un producto desde el panel,
-       deja de ser nuevo en los dos lados a la vez, sin que haya que tocar
-       nada acá. */
+       Se ordena por el globito azul que la tarjeta va a dibujar, preguntando
+       por la misma función que lo dibuja. Así lo que se ve y lo que se ordena
+       salen del mismo dato: si marketing apaga la etiqueta desde el panel, el
+       producto deja de ser nuevo en los dos lados a la vez.
+
+       Ojo que no alcanza con mirar p.tags: etiquetaDe() respeta el "— Sin
+       etiqueta —" del panel, que apaga el globito sin borrar el tag viejo de
+       data.js. Mirando p.tags, el Redweiler y el Vita-min 40+ iban adelante
+       con el globito apagado y nada explicaba por qué. */
     function esNuevo(p) {
-      return (p.tags || []).some(function (t) { return /nuevo/i.test(t); }) ? 1 : 0;
+      var et = Vitalica.etiquetaDe(p);
+      return (et && /nuevo/i.test(et.texto)) ? 1 : 0;
     }
 
     if (ordenSel === 'precio-asc')  copia.sort(function (a, b) { return precio(a) - precio(b); });

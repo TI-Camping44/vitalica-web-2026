@@ -253,8 +253,18 @@
        Array.sort es estable desde ES2019, así que adentro de cada bloque se
        respeta el orden de data.js, que es el que eligió marketing. */
     var nuevoPrimero = VITALICA_PRODUCTOS.slice().sort(function (a, b) {
+      /* Se pregunta por el globito que la tarjeta va a dibujar, no por
+         p.tags. No es lo mismo: el globito sale de etiquetaDe(), que respeta
+         lo que marketing eligió en el panel, y "— Sin etiqueta —" lo apaga
+         sin borrar el tag viejo de data.js.
+
+         Leyendo p.tags pasaba esto: el Redweiler y el Vita-min 40+ tienen
+         todavía el tag "Nuevo" de hace meses pero el globito apagado, así
+         que iban adelante sin que nada en pantalla explicara por qué.
+         Preguntando por el globito, apagarlo los saca del bloque. */
       function esNuevo(p) {
-        return (p.tags || []).some(function (t) { return /nuevo/i.test(t); }) ? 1 : 0;
+        var et = Vitalica.etiquetaDe(p);
+        return (et && /nuevo/i.test(et.texto)) ? 1 : 0;
       }
       return (esNuevo(b) - esNuevo(a)) ||
              ((b.destacado ? 1 : 0) - (a.destacado ? 1 : 0));
