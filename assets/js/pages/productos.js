@@ -44,14 +44,19 @@
     var f = (typeof VITALICA_FICHAS_TECNICAS !== 'undefined' &&
              VITALICA_FICHAS_TECNICAS[p.id] &&
              VITALICA_FICHAS_TECNICAS[p.id].formato) || '';
-    if (/c[áa]psula/i.test(f)) return 'capsulas';
-    if (/polvo/i.test(f))      return 'polvo';
+    /* El sobre se pregunta PRIMERO porque adentro también hay polvo: su ficha
+       dice "Sachet de polvo". Si se preguntara al revés, todos los sobres
+       caerían en "Polvo" y el filtro nuevo no filtraría nada. */
+    if (/sachet|sobre/i.test(f))  return 'sachets';
+    if (/c[áa]psula/i.test(f))    return 'capsulas';
+    if (/polvo/i.test(f))         return 'polvo';
     return '';
   }
 
   var FORMATOS = [
     { id: 'polvo',    nombre: 'Polvo' },
-    { id: 'capsulas', nombre: 'Cápsulas' }
+    { id: 'capsulas', nombre: 'Cápsulas' },
+    { id: 'sachets',  nombre: 'Sachets' }
   ];
 
   function tieneMeta(p, idMeta) {

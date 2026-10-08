@@ -1,5 +1,5 @@
 /* GENERADO POR herramientas/sync-precios.php — NO EDITAR A MANO */
-/* Sincronizado desde Odoo el 08/10/2026 16:32. NO EDITAR A MANO:
+/* Sincronizado desde Odoo el 08/10/2026 16:44. NO EDITAR A MANO:
    este archivo se reescribe entero y cualquier cambio manual se pierde.
    Los precios se cambian en Odoo.
 
@@ -27,7 +27,11 @@ window.VITALICA_PRECIOS = {
   "veggie-protein-complex": 275000,
   "flex-xplode": 275000,
   "collagen": 275000,
-  "l-glutamine": 180000
+  "l-glutamine": 180000,
+  "whey-protein-complex-sachet": 20000,
+  "pure-whey-isolate-95-sachet": 30000,
+  "veggie-protein-complex-sachet": 20000,
+  "iso-plus-sachet": 12000
 };
 window.VITALICA_PRECIO_DESDE = {
   "whey-protein-complex": true,
@@ -45,7 +49,11 @@ window.VITALICA_PRECIO_DESDE = {
   "veggie-protein-complex": false,
   "flex-xplode": false,
   "collagen": false,
-  "l-glutamine": false
+  "l-glutamine": false,
+  "whey-protein-complex-sachet": false,
+  "pure-whey-isolate-95-sachet": false,
+  "veggie-protein-complex-sachet": false,
+  "iso-plus-sachet": false
 };
 window.VITALICA_STOCK = {
   "whey-protein-complex": 1615,
@@ -63,7 +71,11 @@ window.VITALICA_STOCK = {
   "veggie-protein-complex": 425,
   "flex-xplode": 533,
   "collagen": 1139,
-  "l-glutamine": 569
+  "l-glutamine": 569,
+  "whey-protein-complex-sachet": 2664,
+  "pure-whey-isolate-95-sachet": 632,
+  "veggie-protein-complex-sachet": 216,
+  "iso-plus-sachet": 1298
 };
 window.VITALICA_PRECIOS_VARIANTE = {
   "5901330063985": 330000,
@@ -104,7 +116,17 @@ window.VITALICA_PRECIOS_VARIANTE = {
   "5901330078798": 275000,
   "5901330097256": 275000,
   "5901330093593": 275000,
-  "5901330026430": 180000
+  "5901330026430": 180000,
+  "5901330073830": 20000,
+  "5901330073854": 20000,
+  "5901330073878": 20000,
+  "5901330090035": 20000,
+  "5901330100338": 20000,
+  "5901330092411": 30000,
+  "5901330092459": 30000,
+  "5901330086700": 20000,
+  "5901330072857": 12000,
+  "5901330072871": 12000
 };
 window.VITALICA_STOCK_VARIANTE = {
   "5901330063985": 305,
@@ -145,5 +167,15 @@ window.VITALICA_STOCK_VARIANTE = {
   "5901330078798": 268,
   "5901330097256": 567,
   "5901330093593": 572,
-  "5901330026430": 569
+  "5901330026430": 569,
+  "5901330073830": 656,
+  "5901330073854": 657,
+  "5901330073878": 656,
+  "5901330090035": 679,
+  "5901330100338": 16,
+  "5901330092411": 632,
+  "5901330092459": 0,
+  "5901330086700": 216,
+  "5901330072857": 639,
+  "5901330072871": 659
 };
