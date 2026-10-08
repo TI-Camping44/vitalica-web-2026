@@ -3857,6 +3857,38 @@ p { color: var(--color-tinta); }
 .guia__seccion[open] .guia__resumen::before { transform: rotate(45deg); }
 .guia__resumen:hover { background: var(--color-fondo-suave); }
 
+/* ==========================================================================
+   COLOR EN LOS PLEGABLES  ·  8/10/2026
+   --------------------------------------------------------------------------
+   Con todos los plegables juntos en una sola caja, lo que quedaba era una
+   docena de barras blancas idénticas. Facu: "no hay ni color, no se
+   entiende".
+
+   La respuesta no es pintarlas todas —doce barras naranjas serían peor— sino
+   marcar DÓNDE ESTÁS: la que está abierta se distingue de las cerradas.
+   Una barra naranja a la izquierda y el título en naranja alcanzan. El resto
+   queda en blanco, y así el ojo encuentra sin esfuerzo el único bloque que
+   tiene contenido a la vista.
+   ========================================================================== */
+.guia__seccion {
+  /* La barra existe siempre pero mide 0: así la transición se ve crecer en
+     vez de aparecer de golpe. */
+  border-left: 3px solid transparent;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.guia__seccion[open] {
+  border-left-color: var(--color-primario);
+  background: var(--color-fondo-suave);
+}
+.guia__seccion[open] .guia__resumen { color: var(--color-primario-texto); }
+/* El cuerpo vuelve a blanco: el fondo gris marca el bloque, pero el texto
+   largo se lee mejor sobre blanco. */
+.guia__seccion[open] .guia__cuerpo {
+  background: #fff;
+  border-top: 1px solid var(--color-linea);
+  padding-top: var(--space-5);
+}
+
 .guia__cuerpo { padding: 0 var(--space-5) var(--space-5); }
 .guia__cuerpo p {
   color: var(--color-tinta-suave);

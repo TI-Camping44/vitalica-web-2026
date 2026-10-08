@@ -761,14 +761,26 @@
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirVisor(foto.getAttribute('src')); }
     });
 
-    // Tocar la miniatura que ya está elegida abre el visor en esa foto. La
-    // primera vez solo cambia la foto grande, que es lo esperable.
-    if (cajaGaleria) {
-      cajaGaleria.addEventListener('click', function (e) {
-        var btn = e.target.closest('.producto__miniatura');
-        if (btn && btn.classList.contains('es-activa')) abrirVisor(btn.dataset.src);
-      });
-    }
+    /* ACÁ HABÍA UN LISTENER QUE SE SACÓ EL 8/10/2026.
+       --------------------------------------------------------------------
+       La idea era: tocar la miniatura que YA está elegida abre el visor; la
+       primera vez solo cambia la foto grande. Nunca funcionó así, y el error
+       es de los que no se ven leyendo el código de a una línea.
+
+       Sobre esta misma caja hay dos listeners de click. El primero —el que
+       cambia la foto grande— le pone la clase 'es-activa' al botón tocado.
+       Este corría después y preguntaba si el botón tenía 'es-activa'... que
+       el primero le acababa de poner. La respuesta era siempre que sí, así
+       que el zoom se abría desde el primer toque. Facu lo reportó: "toco acá
+       y me abre en zoom, ¿por qué?".
+
+       Se podía arreglar guardando el estado anterior antes de tocarlo. No se
+       hizo, porque el comportamiento tampoco era el correcto: en cualquier
+       tienda la miniatura cambia la foto y la foto grande abre el zoom. Que
+       la miniatura haga dos cosas distintas según cuántas veces la tocaste
+       es una regla que nadie va a descubrir y que sorprende cuando aparece.
+
+       Queda una sola regla: la miniatura elige, la foto grande amplía. */
 
     document.addEventListener('keydown', function (e) {
       if (!visor || !visor.classList.contains('visor--abierto')) return;
@@ -992,8 +1004,11 @@
       '<section class="seccion seccion--suave" id="ficha-de-uso" style="scroll-margin-top:110px">' +
         '<div class="contenedor" style="max-width:820px">' +
           '<div class="encabezado-seccion centrado">' +
-            '<p class="eyebrow">Ficha de uso</p>' +
-            '<h2>Cómo aprovecharlo</h2>' +
+            /* El título cubre ahora todo lo que cuelga abajo —ficha de uso,
+               ingredientes, diferenciales, preguntas—, no solo la guía de
+               uso, porque desde el 8/10/2026 todos los plegables viven acá. */
+            '<p class="eyebrow">En detalle</p>' +
+            '<h2>Todo sobre este producto</h2>' +
             (guia.bajada ? '<p class="guia__bajada">' + guia.bajada + '</p>' : '') +
           '</div>' +
           '<div class="guia">' + secs + '</div>' +
@@ -1097,9 +1112,9 @@
       if (!clave) return;
 
       var det = document.createElement('details');
-      det.className = 'prod-plegable';
+      det.className = 'guia__seccion';
       var sum = document.createElement('summary');
-      sum.className = 'prod-plegable__titulo';
+      sum.className = 'guia__resumen';
       sum.textContent = clave;
       det.appendChild(sum);
 
@@ -1110,6 +1125,30 @@
       caja.appendChild(det);
       sec.classList.add('seccion--plegada');
     });
+
+    /* UNA SOLA PILA, NO CINCO  ·  8/10/2026
+       --------------------------------------------------------------------
+       Hasta acá cada sección plegada quedaba donde estaba, con su propio
+       encabezado grande y centrado arriba. Sumadas a los siete plegables de
+       la ficha de uso, la mitad de abajo de la página eran doce barras
+       grises iguales, separadas por títulos. Facu lo dijo así: "es muy largo
+       y no hay ni color, no se entiende".
+
+       El problema no era la cantidad de contenido -está bien tenerlo- sino
+       que se leía como una lista infinita de cosas cerradas. Ahora todos los
+       plegables se mudan a la misma caja, debajo de un solo encabezado. El
+       contenido es el mismo; lo que desaparece son los cinco títulos
+       intermedios y el aire vacío entre ellos.
+
+       Si no hay ficha de uso para este producto, no hay dónde mudarlos y
+       cada uno se queda en su lugar, que es como estaba antes. */
+    var caja = mk.querySelector('.guia');
+    if (caja) {
+      mk.querySelectorAll('.seccion--plegada').forEach(function (sec) {
+        var det = sec.querySelector('.guia__seccion');
+        if (det) { caja.appendChild(det); sec.remove(); }
+      });
+    }
   }
 
   /* El botón "Más información" de la zona de compra.
