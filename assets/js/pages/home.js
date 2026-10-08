@@ -233,7 +233,23 @@
   /* ---------- PRODUCTOS (toda la línea) ---------- */
   var contProductos = document.querySelector('[data-productos]');
   if (contProductos) {
-    contProductos.innerHTML = VITALICA_PRODUCTOS.map(function (p) {
+    /* LOS NUEVOS PRIMERO  ·  pedido de Facu, 8/10/2026
+       --------------------------------------------------------------------
+       Mismo criterio que en el catálogo: se ordena por la etiqueta "Nuevo",
+       que es la misma que pinta el globito azul en la tarjeta. Lo que se ve y
+       lo que se ordena salen del mismo dato, así que si marketing le saca la
+       etiqueta desde el panel, el producto deja de ir adelante solo.
+
+       Va acá además de en productos.js porque son dos listas distintas: esta
+       es la del home, que muestra la línea entera sin filtros. Facu lo pidió
+       mirando justamente esta. */
+    var nuevoPrimero = VITALICA_PRODUCTOS.slice().sort(function (a, b) {
+      function esNuevo(p) {
+        return (p.tags || []).some(function (t) { return /nuevo/i.test(t); }) ? 1 : 0;
+      }
+      return esNuevo(b) - esNuevo(a);
+    });
+    contProductos.innerHTML = nuevoPrimero.map(function (p) {
       return Vitalica.cardProducto(p);
     }).join('');
   }

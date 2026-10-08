@@ -87,12 +87,35 @@
     // arriba haría pensar que es el más barato.
     function precio(p) { return (p.precio == null) ? Infinity : p.precio; }
 
+    /* LOS NUEVOS PRIMERO  ·  pedido de Facu, 8/10/2026
+       --------------------------------------------------------------------
+       Entraron diez productos y quedaban desparramados en la grilla, algunos
+       en la tercera fila. Un producto nuevo que hay que ir a buscar no es un
+       producto nuevo: es uno más.
+
+       Se ordena por la etiqueta "Nuevo", que es la misma que pinta el globito
+       azul en la tarjeta. Así lo que se ve y lo que se ordena salen del mismo
+       dato: si marketing le saca la etiqueta a un producto desde el panel,
+       deja de ser nuevo en los dos lados a la vez, sin que haya que tocar
+       nada acá. */
+    function esNuevo(p) {
+      return (p.tags || []).some(function (t) { return /nuevo/i.test(t); }) ? 1 : 0;
+    }
+
     if (ordenSel === 'precio-asc')  copia.sort(function (a, b) { return precio(a) - precio(b); });
     if (ordenSel === 'precio-desc') copia.sort(function (a, b) { return precio(b) - precio(a); });
     if (ordenSel === 'nombre')      copia.sort(function (a, b) { return a.nombre.localeCompare(b.nombre, 'es'); });
-    // 'destacados': los marcados primero, y adentro de cada bloque el orden
-    // de data.js, que es el que eligió marketing.
-    if (ordenSel === 'destacados')  copia.sort(function (a, b) { return (b.destacado ? 1 : 0) - (a.destacado ? 1 : 0); });
+    if (ordenSel === 'nuevos')      copia.sort(function (a, b) { return esNuevo(b) - esNuevo(a); });
+    /* 'destacados': primero los nuevos, después los marcados como destacados,
+       y adentro de cada bloque el orden de data.js, que es el que eligió
+       marketing. Array.sort es estable desde ES2019, así que ese orden interno
+       se respeta sin tener que arrastrar el índice a mano. */
+    if (ordenSel === 'destacados') {
+      copia.sort(function (a, b) {
+        return (esNuevo(b) - esNuevo(a)) ||
+               ((b.destacado ? 1 : 0) - (a.destacado ? 1 : 0));
+      });
+    }
     return copia;
   }
 

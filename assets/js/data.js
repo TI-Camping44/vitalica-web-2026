@@ -1756,6 +1756,21 @@ const VITALICA_VARIANTES = {
    como siempre, con el packshot solo.
    -------------------------------------------------------------------------- */
 const VITALICA_GALERIA = {
+  /* AMINO EAA XPLODE  ·  8/10/2026
+     ------------------------------------------------------------------------
+     El dorso del envase, con la tabla nutricional completa. Facu mandó las
+     dos fotos y preguntó por qué se veía una sola: la había puesto en la
+     galería de la FICHA (data-fichas.js), que es otra lista. La tira de
+     miniaturas debajo de la foto grande sale de acá, por código de barras.
+
+     Va repetida en los tres sabores a propósito: el dorso es el mismo envase
+     para los tres, y si estuviera en uno solo la segunda miniatura
+     aparecería y desaparecería al cambiar de sabor, que se lee como un error
+     de carga. */
+  '5901330062889': ['assets/img/products/nutricional/amino-eaa-xplode.webp'],
+  '5901330070785': ['assets/img/products/nutricional/amino-eaa-xplode.webp'],
+  '5901330062872': ['assets/img/products/nutricional/amino-eaa-xplode.webp'],
+
   '5901330024221': [                    'assets/img/products/galeria/5901330024221-1.jpg',
                     'assets/img/products/galeria/5901330024221-2.jpg'
   ],
