@@ -46,7 +46,7 @@ const VITALICA_FICHAS_TECNICAS = {
   'whey-protein-complex': {
     formato: 'Polvo',
     presentacion: 'Bolsa de 700 g y de 2.270 g',
-    porcionesPorEnvase: '20 medidas (700 g) · 67 medidas (2.270 g)',
+    porcionesPorEnvase: '20 servicios (700 g) · 65 servicios (2.270 g)',
     codigo: '',   // varias variantes: el EAN de cada una está en VITALICA_VARIANTES (data.js)
     /* Diferenciales del catálogo oficial (p05 y p06).
        Texto aprobado por marketing: no reescribir. */
@@ -77,7 +77,8 @@ const VITALICA_FICHAS_TECNICAS = {
         ['Carbohidratos (de los cuales azúcares)',   '3,9 g (1,4 g)'],
         ['Proteínas',                                '26 g'],
         ['Sal',                                      '0,30 g']
-      ]
+      ],
+      nota: 'Contiene leche y soja (lecitina). El sabor Peanut Butter lleva además maní. Por su contenido de fructosa, el fabricante indica que no es adecuado para personas con diabetes.'
     }
   },
 
@@ -112,7 +113,8 @@ const VITALICA_FICHAS_TECNICAS = {
         ['Carbohidratos',             '0 g'],
         ['Grasas',                    '0 g'],
         ['Monohidrato de creatina',   '3,4 g']
-      ]
+      ],
+      nota: 'Un solo ingrediente: creatina monohidrato micronizada. Sin lactosa, sin gluten en la fórmula y sin ingredientes de origen animal. Elaborado en una planta que procesa leche, huevo, soja, frutos secos, maní, cereales con gluten, pescado, crustáceos y moluscos.'
     }
   },
 
@@ -242,7 +244,8 @@ const VITALICA_FICHAS_TECNICAS = {
         ['Clorhidrato de L-histidina (de los cuales L-histidina)',   '80 mg (64,8 mg)'],
         ['Sistema de transporte de ácido extracelular',              ''],
         ['Bicarbonato de sodio (de los cuales sodio)',               '400 mg (109,5 mg)']
-      ]
+      ],
+      nota: 'Sin alérgenos declarados en la fórmula. El hormigueo pasajero en cara, cuello o manos es un efecto conocido de la beta-alanina: aparece a los 15 o 20 minutos, cede en menos de una hora y no es una reacción alérgica. Repartir la dosis en varias tomas lo reduce.'
     }
   },
 
@@ -346,14 +349,14 @@ const VITALICA_FICHAS_TECNICAS = {
         ['— L-valina',                             '1.040 mg'],
         ['— L-isoleucina',                         '800 mg']
       ],
-      nota: 'Valores de la etiqueta del envase.'
+      nota: 'Contiene leche: lleva hidrolizado de suero, así que no es apto en alergia a la proteína láctea ni para veganos. No apto en fenilcetonuria, por la fenilalanina libre. Valores de la etiqueta del envase.'
     }
   },
 
   'veggie-protein-complex': {
     formato: 'Polvo',
     presentacion: 'Bolsa de 500 g',
-    porcionesPorEnvase: '17 porciones de 28 g',
+    porcionesPorEnvase: '18 servicios de 28 g',
     codigo: '',   // dos sabores: ver VITALICA_VARIANTES en data.js
     diferenciales: [
       { titulo: 'Tres proteínas vegetales que se completan',
@@ -380,7 +383,7 @@ const VITALICA_FICHAS_TECNICAS = {
         ['Proteínas',                              '20 g'],
         ['Sal',                                    '0,50 g']
       ],
-      nota: 'Valores de la etiqueta del envase, para una porción preparada con agua.'
+      nota: 'Sin alérgenos declarados en la fórmula: no lleva leche, soja ni huevo. Elaborado en una planta que sí los procesa, por lo que no tiene certificación sin gluten. Lleva xilitol: conviene arrancar con media porción los primeros días.'
     }
   },
 
@@ -548,7 +551,8 @@ const VITALICA_FICHAS_TECNICAS = {
         ['Carbohidratos (de los cuales azúcares)',   '15 g (12 g)'],
         ['Proteínas',                                '0 g'],
         ['Sal',                                      '0,29 g']
-      ]
+      ],
+      nota: 'Sin alérgenos declarados en la fórmula. Por su contenido de azúcares no está indicado en personas con diabetes ni en protocolos de ayuno.'
     }
   },
 
@@ -597,7 +601,8 @@ const VITALICA_FICHAS_TECNICAS = {
         ['de los cuales epigalocatequina',        '33 mg'],
         ['ALA (ácido alfa lipoico)',              '10 mg'],
         ['Extracto de pimienta negra (95%)',      '1 mg']
-      ]
+      ],
+      nota: 'Las cápsulas son de gelatina: no apto para vegetarianos ni veganos. No indicado en el embarazo, la lactancia ni si se está buscando un embarazo. No combinar con otros multivitamínicos.'
     }
   },
 
@@ -642,7 +647,8 @@ const VITALICA_FICHAS_TECNICAS = {
         ['Extracto de fruto de saw palmetto',   '100 mg'],
         ['Extracto de ashwagandha KSM-66',      '50 mg'],
         ['de los cuales withanólidos (5%)',     '2,5 mg']
-      ]
+      ],
+      nota: 'Las cápsulas son de gelatina: no apto para vegetarianos ni veganos. No indicado en el embarazo, la lactancia ni si se está buscando un embarazo. Lleva ashwagandha y saw palmetto: consultá antes si tenés patología tiroidea, enfermedad autoinmune o tratamiento hormonal. La vitamina K interfiere con los anticoagulantes.'
     }
   },
 
@@ -677,7 +683,7 @@ const VITALICA_FICHAS_TECNICAS = {
         ['Otros ácidos grasos omega-3 10%',              '100 mg'],
         ['Vitamina E',                                   '12 mg (100 %*)']
       ],
-      nota: 'Contiene pescado.'
+      nota: 'Contiene pescado (anchoa y sardinela) y puede contener soja. La cápsula es de gelatina: no apta para vegetarianos. Si tomás anticoagulantes o tenés una cirugía programada, consultá antes.'
     }
   },
 
@@ -713,7 +719,8 @@ const VITALICA_FICHAS_TECNICAS = {
         ['Extracto de jengibre (5 % de gingeroles)',                        '100 mg'],
         ['Vitamina C',                                                      '60 mg (75 %*)'],
         ['Manganeso (Albion)',                                              '1,8 mg (90 %*)']
-      ]
+      ],
+      nota: 'Contiene crustáceos: la glucosamina deriva de crustáceos. La cápsula es de gelatina, así que no es apta para vegetarianos ni veganos. Si tomás anticoagulantes, consultá antes: la glucosamina y el jengibre pueden potenciarlos.'
     }
   }
 
