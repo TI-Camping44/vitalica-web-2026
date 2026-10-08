@@ -2740,6 +2740,30 @@ function aplicarOverrides(ov) {
       return p;
     });
 
+    /* UN PRODUCTO FANTASMA NO SE MUESTRA.
+       ----------------------------------------------------------------------
+       Pasó el 8/10/2026 y conviene que no vuelva a pasar. Los sobres
+       estuvieron unas horas como productos sueltos; alguien publicó desde el
+       panel en ese rato, y la publicación quedó con esos cuatro ids. Cuando
+       los sobres volvieron a ser una presentación del producto grande, esos
+       ids dejaron de existir en el archivo y de tener precio en Odoo, pero la
+       publicación los seguía creando. En el catálogo aparecían cuatro
+       tarjetas que decían "Gs. ——" y no se podían comprar.
+
+       La regla: una publicación puede CREAR un producto, pero solo si se
+       puede vender. Si no está en el archivo y tampoco tiene precio -ni
+       escrito a mano en el panel ni traído de Odoo- no se muestra. Es un
+       resto de una versión anterior, y el que lo mira no tiene forma de
+       saberlo: ve un producto roto.
+
+       No se pierde nada: en cuanto alguien vuelva a publicar desde el panel,
+       la publicación se rehace con lo que hay y el resto desaparece solo. */
+    nuevos = nuevos.filter(function (p) {
+      if (porId[p.id]) return true;                       // existe en el archivo
+      if (p.precio != null && p.precio !== '') return true; // precio propio
+      return !!(typeof VITALICA_PRECIOS !== 'undefined' && VITALICA_PRECIOS[p.id]);
+    });
+
     /* LO PUBLICADO MANDA SOBRE LO QUE CONOCE, PERO NO BORRA LO QUE NO VIO.
        ----------------------------------------------------------------------
        Arreglado el 8/10/2026. Antes acá se vaciaba la lista y se ponía la
@@ -2770,21 +2794,48 @@ function aplicarOverrides(ov) {
     sinPublicar.forEach(function (p) { VITALICA_PRODUCTOS.push(p); });
   }
 
-  /* VARIANTES (sabores y tamaños). Por producto, reemplazando la lista. */
+  /* VARIANTES (sabores y tamaños), por producto.
+
+     LO PUBLICADO MANDA SOBRE LO QUE CONOCE, PERO NO BORRA LO QUE NO VIO.
+     ------------------------------------------------------------------------
+     Tercera vez que aparece la misma trampa, y la tercera que la arreglo en
+     un lugar distinto: primero los pop-ups, después el catálogo, ahora las
+     variantes. Facu subió la versión con el sabor Chocolate Dubai y los
+     sobres, el archivo llegó bien, el producto estaba... y en la ficha
+     seguían apareciendo cinco sabores y dos presentaciones. La publicación
+     que marketing hizo desde el panel traía las variantes de ese momento y
+     reemplazaba la lista entera.
+
+     Era el mismo error en los tres lados, así que acá va la regla de una vez:
+     cuando una lista se puede editar desde el panel Y crecer desde el
+     archivo, lo publicado pisa lo que conoce -por código de barras- y lo que
+     no conoce se agrega al final.
+
+     EL PRECIO, dicho de frente: si alguien saca un sabor desde el panel,
+     vuelve en el próximo deploy. Discontinuar una variante es una decisión
+     que dura y el lugar donde dura es este archivo, no una publicación que se
+     rehace cada vez que alguien toca otra cosa. */
   if (ov.variantes && typeof ov.variantes === 'object') {
     Object.keys(ov.variantes).forEach(function (id) {
       var lista = ov.variantes[id];
       if (!Array.isArray(lista)) return;
+
       /* La imagen de cada variante no se edita en el panel: son archivos en
          assets/img/products/variantes/ nombrados por código de barras. Se
          recupera de la lista de fábrica buscando por código, para no
          perderlas al guardar. */
       var viejas = VITALICA_VARIANTES[id] || [];
-      VITALICA_VARIANTES[id] = lista.map(function (v) {
+      var publicadas = lista.map(function (v) {
         if (v.imagen) return v;
         var vieja = viejas.filter(function (x) { return x.codigo && x.codigo === v.codigo; })[0];
         return vieja && vieja.imagen ? Object.assign({}, v, { imagen: vieja.imagen }) : v;
       });
+
+      var conocidos = {};
+      publicadas.forEach(function (v) { if (v.codigo) conocidos[v.codigo] = true; });
+      var sinPublicar = viejas.filter(function (v) { return v.codigo && !conocidos[v.codigo]; });
+
+      VITALICA_VARIANTES[id] = publicadas.concat(sinPublicar);
     });
   }
 
