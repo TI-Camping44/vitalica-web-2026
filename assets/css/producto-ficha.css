@@ -197,6 +197,66 @@
 .ficha-tabla tbody tr:last-child th,
 .ficha-tabla tbody tr:last-child td { border-bottom: 0; }
 
+/* ==========================================================================
+   LA FICHA DENTRO DE LA COLUMNA DE COMPRA
+   --------------------------------------------------------------------------
+   Desde el 8/10/2026 los tres acordeones viven pegados al botón de comprar,
+   no media página más abajo. Eso cambia el contexto: antes estaban en una
+   sección ancha y centrada; ahora están en una columna angosta, al lado de
+   la foto.
+
+   Por eso se le saca el ancho máximo y el centrado que tenían, y se les
+   agrega una línea arriba que los separa del botón de WhatsApp sin meter un
+   título de sección en el medio.
+   ========================================================================== */
+.producto__ficha { margin-top: var(--space-6); }
+.producto__ficha .ficha-detalle {
+  max-width: none;
+  margin: 0;
+  border-top: 1px solid var(--color-linea);
+}
+/* En columna angosta la tabla nutricional no puede tener celdas que no se
+   parten: con nombres largos de ingrediente se iba de ancho y aparecía una
+   barra horizontal dentro del acordeón. */
+.producto__ficha .ficha-tabla th:not(:first-child),
+.producto__ficha .ficha-tabla td:not(:first-child) { white-space: normal; }
+
+/* ==========================================================================
+   PRECAUCIONES Y CONTRAINDICACIONES
+   --------------------------------------------------------------------------
+   Lista corrida, sin viñetas de color ni íconos de alerta. Es a propósito:
+   un triángulo rojo al lado de cada línea convierte la sección en una
+   advertencia legal que la gente aprende a saltear. Son datos, y se leen
+   mejor como datos.
+
+   Sí se separa cada ítem con una línea, porque son motivos independientes:
+   uno puede aplicarte y los otros cinco no, y el ojo tiene que poder
+   recorrerlos de a uno.
+   ========================================================================== */
+.ficha-precauciones {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ficha-precauciones li {
+  position: relative;
+  padding: var(--space-3) 0 var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--color-linea);
+  color: var(--color-tinta);
+  line-height: 1.55;
+}
+.ficha-precauciones li:last-child { border-bottom: 0; }
+/* La rayita hace de viñeta sin gritar. */
+.ficha-precauciones li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: calc(var(--space-3) + 0.65em);
+  width: 14px;
+  height: 2px;
+  background: var(--color-primario);
+}
+
 .ficha-nota {
   margin: var(--space-3) 0 0;
   font-size: var(--fs-xs);

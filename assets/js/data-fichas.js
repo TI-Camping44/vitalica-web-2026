@@ -725,3 +725,159 @@ const VITALICA_FICHAS_TECNICAS = {
   }
 
 };
+
+
+/* ==========================================================================
+   PRECAUCIONES Y CONTRAINDICACIONES POR PRODUCTO
+   --------------------------------------------------------------------------
+   Agregado el 8/10/2026, con autorización de Facu, a partir de las fichas
+   técnicas que mandó Martín (Drive: Fichas Técnicas Nutricionistas).
+
+   POR QUÉ ESTÁN ACÁ Y NO EN LA NOTA DE LA TABLA
+   La nota al pie de la tabla nutricional es letra chica: sirve para el
+   alérgeno, que es un dato de etiqueta. Esto es otra cosa. Son motivos
+   concretos por los que una persona puede no tener que tomar el producto, y
+   enterrarlos en un renglón gris sería ponerlos para cubrirse, no para que
+   se lean. Van en su propio acordeón, al lado de la ficha técnica.
+
+   CÓMO ESTÁN ESCRITAS
+   Los documentos originales están dirigidos a nutricionistas y usan el
+   vocabulario de la consulta. Acá se reescriben para la persona que compra,
+   sin perder lo que dicen: si el documento dice "contraindicado", acá dice
+   "no lo tomes"; si dice "evaluar junto al médico tratante", acá dice
+   "consultá antes". Lo que no se hace es suavizar: un producto que no va en
+   el embarazo no puede quedar como "consultá con tu médico".
+
+   NINGUNA REEMPLAZA AL MÉDICO, y el sitio lo dice al pie del bloque.
+   ========================================================================== */
+const VITALICA_PRECAUCIONES = {
+
+  'whey-protein-complex': [
+    'Si tenés diabetes, el fabricante indica que este producto no es adecuado para vos: lleva fructosa.',
+    'No lo tomes si tenés alergia a la proteína de la leche o a la soja.',
+    'Si sos alérgico al maní, evitá el sabor Peanut Butter y revisá la etiqueta del sabor que elijas.',
+    'Si tenés una enfermedad renal diagnosticada, consultá con tu médico antes de aumentar la proteína.'
+  ],
+
+  'pure-whey-isolate-95': [
+    'No es apto si tenés alergia a la proteína de la leche de vaca. Ojo: no es lo mismo que la intolerancia a la lactosa.',
+    'Tampoco es apto en galactosemia.',
+    'No es un producto libre de lactosa certificado: conserva una cantidad muy baja, pero la conserva.'
+  ],
+
+  'veggie-protein-complex': [
+    'Lleva xilitol. Arriba de 20 a 30 g por día puede dar hinchazón o efecto laxante: empezá con media porción los primeros días.',
+    'El xilitol es tóxico para los perros, incluso en poca cantidad. Tené cuidado si hay mascotas en casa.',
+    'Si tenés intestino irritable o estás con una dieta baja en FODMAP, probá la tolerancia antes de sumarlo a diario.',
+    'En embarazo y lactancia, consultá antes como con cualquier suplemento.'
+  ],
+
+  'amino-eaa-xplode': [
+    'No lo tomes si tenés fenilcetonuria: la fórmula lleva fenilalanina libre.',
+    'No es apto si tenés alergia a la proteína de la leche, porque lleva hidrolizado de suero. Tampoco para veganos.',
+    'No está indicado en el embarazo, la lactancia ni en menores de 18 años.',
+    'Si tenés una enfermedad del hígado o del riñón, consultá antes: es una carga de aminoácidos libres.',
+    'Si tenés que cuidar el sodio, cada porción aporta 0,40 g de sal.'
+  ],
+
+  'creatine-monohydrate': [
+    'Si tenés una enfermedad renal diagnosticada, consultá con tu médico antes de tomarla.',
+    'No está indicada en niños ni adolescentes. En embarazo y lactancia, consultá antes.',
+    'Importante para tus análisis: la creatina eleva la creatinina en sangre sin que haya ningún problema renal. Avisale al médico que la estás tomando, o suspendela unos días antes del análisis, para que no se interprete mal.',
+    'Tomá suficiente agua mientras la uses, sobre todo si tomás diuréticos.'
+  ],
+
+  'beta-alanina-xplode': [
+    'El hormigueo en cara, cuello o manos a los 15 o 20 minutos es un efecto conocido de la beta-alanina: pasa solo en menos de una hora y no es una reacción alérgica. Repartir la dosis en varias tomas lo reduce bastante.',
+    'No está recomendado en niños, adolescentes, embarazo ni lactancia.',
+    'Si tenés que cuidar el sodio, considerá el bicarbonato que aporta, sobre todo con tres medidas por día.',
+    'Si tenés una enfermedad renal o alguna alteración del fósforo, consultá antes.'
+  ],
+
+  'redweiler': [
+    'Contiene cafeína: 100 mg en la dosis de 6 g, 200 mg en la de 12 g y 300 mg en la de 18 g. El límite diario recomendado para un adulto es 400 mg contando todo: café, mate, té y energizantes.',
+    'No lo tomes si estás embarazada, amamantando o si tenés menos de 18 años.',
+    'Si tenés presión alta sin controlar, arritmia o cualquier problema del corazón, no lo tomes sin hablar antes con tu cardiólogo.',
+    'Si tenés ansiedad, insomnio o ataques de pánico, la cafeína y la tirosina pueden empeorarlo.',
+    'No lo combines con otros estimulantes. Hay interacción con algunos antibióticos, con la teofilina y con los anticonceptivos orales.',
+    'Cortalo al menos 8 horas antes de dormir. Si entrenás de noche, conviene buscar algo sin estimulantes.',
+    'Si tenés reflujo o gastritis, la cayena y la pimienta pueden molestarte.'
+  ],
+
+  'knockout-2': [
+    'Contiene 200 mg de cafeína por dosis. La etiqueta indica no tomarlo junto con café u otras fuentes de cafeína. El límite diario para un adulto es 400 mg contando todo.',
+    'No lo tomes si estás embarazada, amamantando o si tenés menos de 18 años.',
+    'Si tenés presión alta sin controlar, arritmia o cualquier problema del corazón, consultá con tu médico antes.',
+    'Si tenés ansiedad o insomnio, evitalo o buscá una alternativa sin estimulantes.',
+    'Cortalo al menos 8 horas antes de dormir.',
+    'El hormigueo que puede dar es por la beta-alanina: pasa solo y no es alergia.'
+  ],
+
+  'iso-plus-powder': [
+    'No está indicado si tenés diabetes o alteraciones del azúcar en sangre: la fórmula es mayormente hidratos de absorción rápida.',
+    'Tampoco en protocolos de ayuno, por el mismo motivo.',
+    'Si tenés hipertensión con restricción estricta de sodio, considerá lo que aporta dentro de tu total del día.',
+    'Si tenés una enfermedad renal o alteración del potasio o del fósforo, consultá antes.',
+    'Si tenés malabsorción de fructosa, puede caerte mal.'
+  ],
+
+  'vitamin-multiple-sport': [
+    'No está indicado en niños, en el embarazo, en la lactancia ni si estás buscando un embarazo. El motivo es la vitamina A en forma de retinol.',
+    'No lo combines con otros multivitamínicos: se suman los aportes y se puede pasar el techo seguro de vitamina A, hierro, zinc y selenio.',
+    'Si tenés hemocromatosis o sobrecarga de hierro, no lo tomes.',
+    'Las cápsulas son de gelatina: no es apto para vegetarianos ni veganos.'
+  ],
+
+  'vitamin-multiple-sport-40': [
+    'No está indicado en niños, en el embarazo, en la lactancia ni si estás buscando un embarazo.',
+    'Lleva ashwagandha: no lo tomes si tenés problemas de tiroides o una enfermedad autoinmune, ni junto con sedantes o inmunosupresores. La etiqueta indica además no tomar alcohol durante su uso.',
+    'Lleva saw palmetto: puede alterar el resultado del PSA e interferir con tratamientos hormonales. Avisale a tu urólogo.',
+    'Lleva vitamina K, que anula el efecto de los anticoagulantes como la warfarina. No lo tomes sin control médico si usás uno.',
+    'La vitamina B6 en uso prolongado puede dar hormigueo o adormecimiento. Es reversible al suspender, pero conviene no usarlo de forma indefinida sin reevaluar.',
+    'No lo combines con otros multivitamínicos. Las cápsulas son de gelatina.'
+  ],
+
+  'gold-omega-3-sport': [
+    'No lo tomes si tenés alergia al pescado o a los mariscos.',
+    'Si tomás anticoagulantes o antiagregantes (warfarina, aspirina, clopidogrel), consultá antes: en dosis altas el omega 3 alarga el tiempo de sangrado.',
+    'Si tenés una cirugía programada, lo habitual es suspenderlo entre 7 y 14 días antes.',
+    'En el embarazo y la lactancia el DHA es importante, pero la dosis la tiene que indicar tu médico.',
+    'Si el aceite huele rancio, descartá el producto: ese olor indica que se oxidó.',
+    'La cápsula es de gelatina: no es apta para vegetarianos.'
+  ],
+
+  'arthroblock-forte': [
+    'No lo tomes si tenés alergia a los crustáceos: la glucosamina deriva de crustáceos.',
+    'Si tomás anticoagulantes, consultá antes. Hay dos motivos: la glucosamina puede potenciar la warfarina y el jengibre afecta la agregación de las plaquetas.',
+    'Si tenés diabetes con el azúcar inestable, conviene controlarte las primeras semanas.',
+    'No está indicado en el embarazo ni la lactancia.',
+    'Si tenés reflujo, gastritis o cálculos en la vesícula, el jengibre puede molestarte: tomalo con las comidas o consultá.',
+    'Si tenés una cirugía programada, suspendelo con anticipación por el jengibre.',
+    'La cápsula es de gelatina: no es apto para vegetarianos ni veganos.'
+  ],
+
+  'flex-xplode': [
+    'No lo tomes si tenés alergia a los crustáceos: la glucosamina deriva de crustáceos.',
+    'Si tomás anticoagulantes, consultá antes: la glucosamina puede potenciar la warfarina.',
+    'No está indicado en el embarazo ni la lactancia.',
+    'Si tenés diabetes con el azúcar inestable, conviene controlarte las primeras semanas.',
+    'Si tuviste cálculos renales por oxalato, considerá la vitamina C que aporta dentro de tu total diario.'
+  ],
+
+  'l-glutamine': [
+    'No la tomes si tenés encefalopatía hepática o cirrosis avanzada: la glutamina se transforma en amonio y el hígado comprometido no lo procesa bien.',
+    'Si tenés una enfermedad renal, consultá con tu nefrólogo antes.',
+    'Si estás en tratamiento oncológico, la indicación la tiene que dar tu equipo médico.',
+    'Si tenés epilepsia o tomás anticonvulsivantes, consultá antes.',
+    'No está indicada en niños ni adolescentes. En embarazo y lactancia, consultá antes.'
+  ],
+
+  'collagen': [
+    'No lo tomes si tenés alergia al pescado: el colágeno es marino.',
+    'No está indicado en el embarazo ni la lactancia, por la vitamina A en forma de retinol.',
+    'Algunas versiones llevan ashwagandha: si tenés problemas de tiroides o una enfermedad autoinmune, revisá el envase antes.',
+    'Si ya tomás otro producto con retinol (multivitamínico, aceite de hígado de bacalao, retinoides), sumá los aportes antes de agregarlo.',
+    'Si tuviste cálculos renales por oxalato, considerá los 160 mg de vitamina C dentro de tu total diario.'
+  ]
+
+};

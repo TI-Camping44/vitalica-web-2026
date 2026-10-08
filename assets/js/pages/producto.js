@@ -218,23 +218,23 @@
       '<a class="btn btn--whatsapp producto__whatsapp" target="_blank" rel="noopener" href="' +
         Vitalica.linkWhatsapp('Hola Vitalica, quiero consultar por ' + p.nombre + '.') +
         '">Consultar por WhatsApp</a>' +
-      /* "Más información", con la flecha para abajo.
+      /* LA FICHA, ACÁ MISMO  ·  rehecho el 8/10/2026
          ------------------------------------------------------------------
-         Pedido de marketing. Debajo del botón de compra la ficha sigue con
-         cinco secciones plegadas — cómo se toma, ingredientes, preguntas —
-         pero desde arriba no se ve que haya nada más: la página parece
-         terminar en el botón.
+         Antes acá había un botón "Más información" con una flecha, y la
+         ficha técnica vivía media página más abajo, después de los
+         beneficios, la descripción y los ingredientes. Facu lo dijo claro
+         mirando la página de BPN: nadie va a bajar tanto para ver cuántas
+         proteínas tiene.
 
-         La flecha apunta abajo porque eso es literalmente lo que hace:
-         lleva a lo que sigue. Y de paso abre la primera sección, así quien
-         llega no se encuentra con cinco títulos cerrados y ningún texto. */
-      '<button type="button" class="producto__mas-info" data-mas-info>' +
-        '<span>Más información</span>' +
-        '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" ' +
-             'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-          '<path d="m6 9 6 6 6-6"/>' +
-        '</svg>' +
-      '</button>' +
+         Y tiene razón en algo más de fondo: la tabla nutricional, el modo de
+         uso y las contraindicaciones no son material de lectura, son datos
+         que se consultan ANTES de decidir la compra. Estaban después del
+         botón de comprar, que es como poner la etiqueta del envase en la
+         caja del supermercado.
+
+         Ahora van pegados al botón, plegados. Se llenan más abajo en el
+         archivo, cuando ya están armados los tres acordeones. */
+      '<div class="producto__ficha" data-ficha-aqui></div>' +
     '</div>';
 
   var input = cont.querySelector('[data-cantidad]');
@@ -909,25 +909,45 @@
       'Valores de referencia. La información que manda siempre es la de la etiqueta del envase.</p>';
   }
 
-  var acordeones = acordeon('Ficha técnica', specsHTML, true) +
-                   acordeon('Información nutricional', nutriHTML, false);
+  /* --- Acordeón 3: precauciones y contraindicaciones --------------------
+     Agregado el 8/10/2026 con las fichas técnicas que mandó Martín.
 
-  var fichaHTML = acordeones
-    ? '<section class="seccion seccion--suave"><div class="contenedor">' +
-        '<div class="ficha-detalle">' +
-          '<div class="encabezado-seccion centrado">' +
-            '<p class="eyebrow">Detalle</p><h2>Ficha del producto</h2>' +
-          '</div>' +
-          acordeones +
-          '<div class="ficha-acciones" style="justify-content:center">' +
-            '<a class="btn btn--contorno" target="_blank" rel="noopener" href="' + Datos.linkCatalogo(p.id) + '">Ver en el catálogo completo</a>' +
-            '<a class="btn btn--whatsapp" target="_blank" rel="noopener" href="' +
-              Vitalica.linkWhatsapp('Hola Vitalica! Vengo de la web y quiero consultar la disponibilidad y precio de: ' + p.nombre) +
-              '">Consultar por este producto</a>' +
-          '</div>' +
-        '</div>' +
-      '</div></section>'
+     VA CERRADO, como los otros dos, pero con el título completo visible. No
+     se abre solo porque la mayoría de la gente no necesita leerlo: el que
+     toma anticoagulantes, está embarazada o es alérgico lo busca. Abrirlo de
+     entrada en todos los productos convertiría cada ficha en un prospecto y
+     la gente dejaría de leer justamente lo que importa.
+
+     Lo que sí es innegociable es que el alérgeno aparezca también arriba, en
+     la nota de la tabla nutricional, que es donde se mira. Acá va el detalle;
+     allá va el aviso. */
+  var precauciones = (typeof VITALICA_PRECAUCIONES !== 'undefined' &&
+                      VITALICA_PRECAUCIONES[p.id]) || [];
+  var precaucionesHTML = precauciones.length
+    ? '<ul class="ficha-precauciones">' +
+        precauciones.map(function (t) { return '<li>' + t + '</li>'; }).join('') +
+      '</ul>' +
+      '<p class="ficha-nota">Esta información sale de la ficha técnica del fabricante y no reemplaza ' +
+      'la indicación de un profesional. Ante cualquier duda, consultá con tu médico o tu nutricionista.</p>'
     : '';
+
+  var acordeones = acordeon('Ficha técnica', specsHTML, false) +
+                   acordeon('Información nutricional', nutriHTML, false) +
+                   acordeon('Precauciones y contraindicaciones', precaucionesHTML, false);
+
+  /* Los acordeones ya no arman una sección propia media página más abajo:
+     se meten en el hueco que dejó la columna de compra, al lado de la foto.
+     Es el cambio que pidió Facu el 8/10/2026 mirando la página de BPN.
+
+     El enlace al catálogo se va con la sección. No se pierde: está en el
+     menú y al pie. Lo que no corresponde es meter dos botones más justo
+     debajo del de comprar, compitiendo con él. */
+  var hueco = cont.querySelector('[data-ficha-aqui]');
+  if (hueco) {
+    if (acordeones) { hueco.innerHTML = '<div class="ficha-detalle">' + acordeones + '</div>'; }
+    else { hueco.remove(); }
+  }
+  var fichaHTML = '';
 
   /* ===== FICHA DE USO (fichas-uso.js) =====
      Contenido redactado y aprobado por marketing (Drive: FICHA TÉCNICA DE USO).
@@ -1100,6 +1120,9 @@
 
      Si el tema actual no pliega nada (el diseño de siempre no lo hace), el
      botón igual sirve: baja hasta la primera sección de contenido. */
+  /* El botón "Más información" se fue el 8/10/2026, cuando la ficha subió a
+     la columna de compra: ya no hay nada escondido abajo que anunciar. Esto
+     queda por si algún tema todavía lo dibuja; si no está, no hace nada. */
   (function masInfo() {
     var btn = document.querySelector('[data-mas-info]');
     if (!btn) return;
