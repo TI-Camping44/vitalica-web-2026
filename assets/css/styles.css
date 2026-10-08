@@ -4033,16 +4033,60 @@ p { color: var(--color-tinta); }
   margin-inline: auto;
 }
 .dif {
+  position: relative;
+  background: #fff;
+  border: 1px solid var(--color-linea);
+  border-left: 3px solid var(--color-primario);
+  border-radius: var(--radio);
+  padding: var(--space-5) var(--space-5) var(--space-5) var(--space-8);
+}
+/* EL NÚMERO  ·  8/10/2026
+   Grande, naranja y traslúcido. Ocupa el lugar que antes era margen vacío,
+   así que no empuja nada: la tarjeta mide lo mismo que antes y gana un
+   ancla visual. Va detrás del texto -z-index 0 contra 1- para que nunca
+   compita con lo que hay que leer. */
+.dif__n {
+  position: absolute;
+  left: var(--space-3);
+  top: var(--space-4);
+  z-index: 0;
+  font-family: var(--fuente-titulo);
+  font-weight: 900;
+  font-size: 2.1rem;
+  line-height: 1;
+  color: var(--color-primario);
+  opacity: 0.28;
+}
+.dif__titulo,
+.dif__texto { position: relative; z-index: 1; }
+.dif__titulo {
+  font-size: var(--fs-md);
+  margin-bottom: var(--space-2);
+}
+
+/* ==========================================================================
+   CÓMO SE TOMA  ·  el bloque que salió del acordeón
+   --------------------------------------------------------------------------
+   De toda la ficha de uso, la dosificación es lo único que se necesita
+   siempre. Estaba plegada en el segundo de siete acordeones. Acá queda a la
+   vista, con el fondo claro y el borde naranja que ya usan las tarjetas de
+   diferenciales, para que se lea como parte del mismo sistema y no como un
+   bloque pegado aparte.
+   ========================================================================== */
+.guia__destacado {
   background: #fff;
   border: 1px solid var(--color-linea);
   border-left: 3px solid var(--color-primario);
   border-radius: var(--radio);
   padding: var(--space-5);
+  margin-bottom: var(--space-5);
 }
-.dif__titulo {
+.guia__destacado-titulo {
   font-size: var(--fs-md);
-  margin-bottom: var(--space-2);
+  margin: 0 0 var(--space-3);
+  color: var(--color-primario-texto);
 }
+.guia__destacado .guia__cuerpo { padding: 0; }
 .dif__texto {
   font-size: var(--fs-sm);
   line-height: 1.65;

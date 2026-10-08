@@ -992,13 +992,40 @@
       });
       if (enLista) bloques += '</ul>';
 
-      // La primera va abierta; el resto plegadas, porque son fichas largas
-      // y de golpe empujarían todo lo demás fuera de la pantalla.
-      return '<details class="guia__seccion"' + (i === 0 ? ' open' : '') + '>' +
+      /* LA DOSIFICACIÓN NO SE PLIEGA  ·  8/10/2026
+         ------------------------------------------------------------------
+         De todo lo que trae la ficha de uso, cómo y cuánto tomar es lo
+         único que la persona necesita siempre, y estaba escondido en el
+         segundo acordeón de una pila de siete. El resto -por qué este
+         producto, qué no hacer, expectativas, conservación- se consulta
+         cuando surge la duda, y para eso el plegado está bien.
+
+         Se detecta por el título y no por la posición, porque el orden de
+         las secciones lo decide el documento de marketing y cambia entre
+         productos. */
+      var esDosificacion = /dosificaci|c[óo]mo (se )?(toma|usar)|modo de uso/i.test(sec.titulo || '');
+      if (esDosificacion) {
+        return '<div class="guia__destacado">' +
+                 '<h3 class="guia__destacado-titulo">' + (sec.titulo || 'Cómo se toma') + '</h3>' +
+                 '<div class="guia__cuerpo">' + bloques + '</div>' +
+               '</div>';
+      }
+
+      // El resto, plegado. Ninguno abierto: arriba ya está la dosificación a
+      // la vista, así que la caja nunca empieza con una lista de títulos
+      // cerrados y nada que mirar.
+      return '<details class="guia__seccion">' +
                '<summary class="guia__resumen">' + (sec.titulo || 'Sobre el producto') + '</summary>' +
                '<div class="guia__cuerpo">' + bloques + '</div>' +
              '</details>';
-    }).join('');
+    });
+
+    /* La dosificación va PRIMERA, aunque en el documento de marketing venga
+       segunda o tercera. Es lo que la persona busca; el orden del documento
+       responde a cómo se redactó, no a cómo se lee. */
+    secs = secs.filter(function (h) { return h.indexOf('guia__destacado') !== -1; })
+          .concat(secs.filter(function (h) { return h.indexOf('guia__destacado') === -1; }))
+          .join('');
 
     guiaHTML =
       '<section class="seccion seccion--suave" id="ficha-de-uso" style="scroll-margin-top:110px">' +
@@ -1024,8 +1051,13 @@
      Si un producto no los tiene, la sección no aparece. */
   var difHTML = '';
   if (fichaT.diferenciales && fichaT.diferenciales.length) {
-    var tarjetas = fichaT.diferenciales.map(function (d) {
+    /* El número no es decoración: son cuatro argumentos sueltos y numerarlos
+       los convierte en una lista que se recorre. Además es lo único de color
+       fuerte en toda la mitad de abajo de la página, que era el otro reclamo
+       de Facu: "no hay ni color". */
+    var tarjetas = fichaT.diferenciales.map(function (d, i) {
       return '<article class="dif">' +
+               '<span class="dif__n" aria-hidden="true">' + ('0' + (i + 1)) + '</span>' +
                '<h3 class="dif__titulo">' + d.titulo + '</h3>' +
                '<p class="dif__texto">' + d.texto + '</p>' +
              '</article>';
@@ -1087,9 +1119,25 @@
     // Los títulos que se pliegan. El resto de las secciones queda abierto:
     // la banda, "¿Qué hace por vos?" (tres tarjetas con ícono, ya es visual)
     // y la ficha técnica, que ya venía plegada de antes.
-    var plegables = ['Sobre el producto', 'Ingredientes destacados',
-                     'Lo que lo hace distinto', 'Lo que sí hace (y lo que no)',
-                     'Preguntas frecuentes'];
+    /* QUÉ SE PLIEGA Y QUÉ NO  ·  rehecho el 8/10/2026
+       --------------------------------------------------------------------
+       Antes se plegaban cinco. Resultado: la mitad de abajo era una pila de
+       barras cerradas y nada para mirar. Facu, viéndolo: "quedó más feo".
+
+       El criterio ahora es cuál es el trabajo de cada bloque:
+
+         Lo que convence va A LA VISTA. "Sobre el producto", "Ingredientes
+         destacados" y sobre todo "Lo que lo hace distinto" son el argumento
+         de venta, escrito y aprobado por marketing. Plegado, no lo lee
+         nadie: es contenido pago que no trabaja.
+
+         Lo que se consulta va plegado. "Lo que sí hace (y lo que no)" y las
+         preguntas frecuentes se buscan cuando surge la duda; mostrarlas
+         siempre solo agrega largo.
+
+       Dos plegados en vez de cinco, y tres secciones con contenido visible
+       entre medio que le dan ritmo a la página. */
+    var plegables = ['Lo que sí hace (y lo que no)', 'Preguntas frecuentes'];
 
     mk.querySelectorAll('section').forEach(function (sec) {
       var enc = sec.querySelector('.encabezado-seccion');
