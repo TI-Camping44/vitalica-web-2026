@@ -1101,6 +1101,113 @@
   var mk = document.querySelector('[data-producto-marketing]');
   if (mk) mk.innerHTML = marketing;
 
+  /* ========================================================================
+     TODO ARRIBA  ·  8/10/2026
+     ------------------------------------------------------------------------
+     Cuarta vuelta sobre lo mismo y la que acierta, porque esta vez la
+     pregunta fue la correcta. Facu venía diciendo "es muy largo", "hay que
+     bajar sí o sí", "no se entiende", y yo seguía moviendo bloques de lugar
+     dentro de una página de seis pantallas. El problema era la página, no el
+     orden de los bloques.
+
+     La referencia la tenía él desde el principio: en BPN, debajo del botón
+     de comprar no hay casi nada. Toda la información del producto vive en
+     tres renglones plegados al lado del precio, y la página entra en pantalla
+     y media.
+
+     NO SE PIERDE NADA, que fue lo que pidió al elegir. Todo el contenido que
+     estaba desparramado en nueve secciones se muda a los desplegables de la
+     columna, agrupado por lo que una persona va a buscar y no por el
+     documento del que salió:
+
+       Sobre el producto    descripción + por qué este + lo que lo hace
+                            distinto + ingredientes destacados
+       Información nutricional
+       Cómo se toma         modo de uso + dosificación + qué no hacer +
+                            conservación
+       Ficha técnica        marca, origen, formato, presentación
+       Precauciones y contraindicaciones
+       Preguntas frecuentes  preguntas + lo que sí hace y lo que no +
+                            gestión de expectativas
+
+     Abajo queda lo que se mira, no lo que se lee: la banda, las tres
+     tarjetas de beneficios, los relacionados y el cierre.
+     ======================================================================== */
+  (function todoArriba() {
+    var hueco = cont.querySelector('[data-ficha-aqui] .ficha-detalle');
+    if (!mk || !hueco) return;
+
+    /* Devuelve el contenido de una sección por su título -mira el h2 y el
+       eyebrow, porque cada sección usa uno distinto- y la saca de abajo.
+       Si no existe devuelve cadena vacía: hay productos sin ficha de uso y
+       sin diferenciales, y la página tiene que armarse igual. */
+    function sacar(titulos) {
+      var hallado = '';
+      mk.querySelectorAll('section').forEach(function (sec) {
+        if (hallado) return;
+        var enc = sec.querySelector('.encabezado-seccion');
+        if (!enc) return;
+        var h2  = enc.querySelector('h2');
+        var ojo = enc.querySelector('.eyebrow');
+        var t1 = h2  ? h2.textContent.trim()  : '';
+        var t2 = ojo ? ojo.textContent.trim() : '';
+        if (titulos.indexOf(t1) === -1 && titulos.indexOf(t2) === -1) return;
+        var caja = sec.querySelector('.contenedor') || sec;
+        enc.remove();
+        hallado = caja.innerHTML;
+        sec.remove();
+      });
+      return hallado;
+    }
+
+    /* La ficha de uso viene como un bloque con sus propios plegables. Acá
+       adentro no sirven plegables dentro de plegables, así que cada sección
+       se aplana a un subtítulo con su texto. */
+    function aplanarGuia(filtro) {
+      var caja = mk.querySelector('.guia');
+      if (!caja) return '';
+      var partes = [];
+      caja.querySelectorAll('.guia__seccion, .guia__destacado').forEach(function (el) {
+        var tit = el.querySelector('.guia__resumen, .guia__destacado-titulo');
+        var cue = el.querySelector('.guia__cuerpo');
+        if (!tit || !cue) return;
+        var texto = tit.textContent.trim();
+        if (!filtro(texto)) return;
+        partes.push('<h4 class="ficha-sub">' + texto + '</h4>' + cue.innerHTML);
+        el.remove();
+      });
+      return partes.join('');
+    }
+
+    var esUso = function (t) { return /dosificaci|c[óo]mo|no hacer|conservaci|preparaci/i.test(t); };
+    var esFaq = function (t) { return /expectativa|pregunta/i.test(t); };
+
+    var sobre = sacar(['Sobre el producto']) +
+                sacar(['Lo que lo hace distinto', 'Por qué este']) +
+                sacar(['Ingredientes destacados', 'Fórmula']) +
+                aplanarGuia(function (t) { return !esUso(t) && !esFaq(t); });
+
+    var uso = (p.modoDeUso ? '<p>' + p.modoDeUso + '</p>' : '') + aplanarGuia(esUso);
+
+    var faq = aplanarGuia(esFaq) +
+              sacar(['Lo que sí hace (y lo que no)']) +
+              sacar(['Preguntas frecuentes']);
+
+    /* Lo que queda de la ficha de uso ya está vacío: se saca con su título,
+       que si no queda un encabezado anunciando una caja sin nada. */
+    var resto = mk.querySelector('#ficha-de-uso');
+    if (resto && !resto.querySelector('.guia__seccion, .guia__destacado')) resto.remove();
+
+    /* El orden es el del recorrido de una persona que está por comprar:
+       qué es, qué trae, cómo se toma, la letra chica, y al final las dudas. */
+    var arriba = (sobre ? acordeon('Sobre el producto', sobre, false) : '') +
+                 (uso   ? acordeon('Cómo se toma', uso, false) : '');
+    var abajo  = faq ? acordeon('Preguntas frecuentes', faq, false) : '';
+
+    if (arriba) hueco.insertAdjacentHTML('afterbegin', arriba);
+    if (abajo)  hueco.insertAdjacentHTML('beforeend', abajo);
+  })();
+
   /* ===== Secciones plegadas (solo en el diseño propuesto) ==================
      La ficha tenía hasta trece secciones seguidas, casi todas de texto. Diego
      lo resumió bien: "todo es muy letra acá letra allá".
