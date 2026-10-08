@@ -858,18 +858,21 @@ const VITALICA_PRODUCTOS = [
     precio: null,
     imagen: 'assets/img/products/flex-xplode.webp',
     rating: 4.7, reviews: 0, tags: ['Nuevo'], destacado: false,
-    resumen: 'Fórmula para cartílago y articulaciones: MSM en dosis alta, ácido boswélico y colágeno Duoform.',
-    descripcion: 'Flex Xplode está pensado para las articulaciones de quien entrena fuerte y hace años. Combina MSM en dosis alta, extracto de boswellia y colágeno en formato Duoform, en polvo, que se absorbe más rápido que una cápsula y permite dosis más grandes.',
-    modoDeUso: 'Disolvé 1 porción en 300 ml de agua, una vez por día. Es un producto de uso sostenido: se nota con el tiempo, no en una semana.',
-    bandaBeneficio: 'MSM en dosis alta · ácido boswélico · colágeno Duoform',
+    /* Reescrito el 8/10/2026 con la ficha técnica de Martín. Lo anterior lo
+       había sacado del frente del envase, que destaca el MSM; el producto
+       son 10.000 mg de colágeno tipo I por servicio, y el MSM son 750 mg. */
+    resumen: '10.000 mg de colágeno tipo I por servicio, con vitamina C, glucosamina, condroitina y boswellia.',
+    descripcion: 'Flex Xplode está construido sobre 10.000 mg de hidrolizado de colágeno tipo I por servicio, que es la dosis con la que trabajan los estudios de tejido conectivo. Lo acompañan vitamina C —imprescindible para que el cuerpo fabrique su propio colágeno—, colágeno tipo II, MSM, glucosamina, condroitina, ácido hialurónico, boswellia, calcio, magnesio y vitamina D3. Para quien entrena fuerte y hace años, que es donde la articulación acumula.',
+    modoDeUso: '2 medidas (14,4 g) en 200 ml de agua, una vez por día. Si entrenás, tomalo una hora antes: es el momento que usan los estudios, cuando aumenta el riego sanguíneo al tendón y al ligamento.',
+    bandaBeneficio: '10.000 mg de colágeno tipo I · con vitamina C · 10 activos en una toma',
     beneficios: [
-      { icono: 'escudo',  titulo: 'Cartílago y huesos', texto: 'Formulado para las articulaciones que aguantan la carga.' },
-      { icono: 'hoja',    titulo: 'Ácido boswélico',    texto: 'Extracto de boswellia, usado tradicionalmente para las articulaciones.' },
-      { icono: 'balanza', titulo: 'En polvo',           texto: 'Permite dosis más altas que una cápsula y se absorbe antes.' }
+      { icono: 'escudo',  titulo: 'Colágeno en serio',   texto: '10.000 mg por servicio, no una pizca para poder nombrarlo en la etiqueta.' },
+      { icono: 'hoja',    titulo: 'Con vitamina C',      texto: 'Es el cofactor que el cuerpo necesita para armar colágeno propio. Sin ella, rinde menos.' },
+      { icono: 'balanza', titulo: 'Una hora antes',      texto: 'Tomado antes de entrenar aprovecha el momento de mayor riego al tendón.' }
     ],
     ingredientes: [
-      { nombre: 'MSM',               texto: 'Metilsulfonilmetano, en dosis alta.' },
-      { nombre: 'Colágeno Duoform',  texto: 'Dos formas de colágeno en la misma fórmula.' }
+      { nombre: 'Colágeno tipo I hidrolizado', texto: '10.000 mg por servicio, el 69% de la fórmula.' },
+      { nombre: 'Vitamina C (PureWay-C)',      texto: '108 mg, microencapsulada, cofactor de la síntesis de colágeno.' }
     ]
   },
   {

@@ -280,10 +280,12 @@ const VITALICA_FICHAS_TECNICAS = {
       'assets/img/products/galeria/pure-whey-isolate-95-2.jpg'
     ],
     nutricional: {
-      porcion: '35 g (1 medidor) en 115–150 ml de agua',
-      columnas: ['Por porción (35 g)'],
+      porcion: '35 g (1 medidor) en 250–300 ml de agua',
+      columnas: ['Por servicio (35 g)'],
       filas: [
-        ['Energía',                                '516 kJ / 123 kcal'],
+        /* 514, no 516: lo había leído de la foto de la etiqueta y la ficha
+           técnica de Vitalica dice 514. Manda el documento. */
+        ['Energía',                                '514 kJ / 123 kcal'],
         ['Grasas (de las cuales saturadas)',       'menos de 0,5 g (0,2 g)'],
         ['Carbohidratos (de los cuales azúcares)', 'menos de 0,5 g (menos de 0,5 g)'],
         ['Fibra alimentaria',                      '0 g'],
@@ -293,7 +295,7 @@ const VITALICA_FICHAS_TECNICAS = {
         ['Vitamina D',                             '0,26 µg'],
         ['Vitamina E',                             '0,63 mg']
       ],
-      nota: 'Valores de la etiqueta del envase, para una porción preparada con agua.'
+      nota: 'Contiene leche. Algunos sabores llevan además harina de maní o lecitina de soja: conviene mirar la lista del sabor elegido. Aislado al 97,5%: conserva lactosa residual, pero no es un producto libre de lactosa certificado, y no es apto para alergia a la proteína de la leche.'
     }
   },
 
@@ -382,28 +384,59 @@ const VITALICA_FICHAS_TECNICAS = {
     }
   },
 
+  /* FLEX XPLODE  ·  rehecho el 8/10/2026 con la ficha técnica que mandó
+     Martín (Drive: Fichas Técnicas Nutricionistas).
+     --------------------------------------------------------------------
+     Lo que yo había escrito leyendo el frente del envase tenía el orden al
+     revés: puse el MSM como ingrediente central porque es lo que dice el
+     pote en grande. El dato que manda son los 10.000 mg de colágeno tipo I
+     por servicio; el MSM son 750 mg. Una cosa es lo que el envase destaca y
+     otra lo que el producto es. */
   'flex-xplode': {
     formato: 'Polvo',
     presentacion: 'Pote de 360 g',
-    porcionesPorEnvase: '25 porciones',
+    porcionesPorEnvase: '25 servicios de 14,4 g (2 medidas)',
     codigo: '',   // dos sabores: ver VITALICA_VARIANTES en data.js
     diferenciales: [
-      { titulo: 'MSM en dosis alta',
-        texto: 'Metilsulfonilmetano, el ingrediente central de la fórmula, en cantidad que una cápsula no permitiría.' },
-      { titulo: 'Ácido boswélico',
-        texto: 'Extracto de boswellia, usado desde hace siglos para las articulaciones.' },
-      { titulo: 'Colágeno Duoform',
-        texto: 'Dos formas de colágeno en la misma fórmula, para cartílago y huesos.' },
-      { titulo: 'En polvo, no en cápsula',
-        texto: 'Se absorbe antes y permite llegar a dosis que en cápsulas serían seis o siete por día.' }
+      { titulo: '10.000 mg de colágeno tipo I por servicio',
+        texto: 'Hidrolizado, que es la dosis con la que trabaja la literatura sobre tejido conectivo. Es el 69% de la fórmula.' },
+      { titulo: 'Con vitamina C, y no por casualidad',
+        texto: 'La vitamina C es cofactor obligado de las enzimas que arman el colágeno propio. Sin ella, el colágeno que tomás rinde menos por mucho que sea.' },
+      { titulo: 'Una hora antes de entrenar',
+        texto: 'Es el momento que usan los estudios: aprovecha el aumento de riego sanguíneo al tendón y al ligamento durante el ejercicio.' },
+      { titulo: 'Diez activos en la misma toma',
+        texto: 'Colágeno tipo I y tipo II, MSM, glucosamina, condroitina, ácido hialurónico, boswellia, calcio, magnesio y vitamina D3.' }
     ],
-    galeria: []
+    galeria: [],
+    nutricional: {
+      porcion: '14,4 g (2 medidas) en 200 ml de agua, una vez por día',
+      columnas: ['Por servicio (14,4 g)'],
+      filas: [
+        ['Hidrolizado de colágeno tipo I', '10.000 mg'],
+        ['MSM (metilsulfonilmetano)',      '750 mg'],
+        ['Sulfato de glucosamina 2KCl',    '500 mg'],
+        ['Colágeno tipo II hidrolizado',   '250 mg'],
+        ['Sulfato de condroitina',         '150 mg'],
+        ['Calcio',                         '120 mg'],
+        ['Vitamina C (PureWay-C)',         '108 mg'],
+        ['Extracto de Boswellia serrata',  '100 mg'],
+        ['Magnesio',                       '57 mg'],
+        ['Ácido hialurónico',              '20 mg']
+      ],
+      /* El alérgeno va en la ficha del público, no solo en el documento para
+         nutricionistas: la glucosamina es de crustáceos y eso lo tiene que
+         saber el que compra, no solo el que receta. */
+      nota: 'Contiene crustáceos (la glucosamina deriva de crustáceos). Elaborado en una planta que procesa leche, huevo, soja, frutos secos, maní, cereales con gluten, pescado y moluscos.'
+    }
   },
 
   'l-glutamine': {
     formato: 'Polvo micronizado',
     presentacion: 'Pote de 250 g',
-    porcionesPorEnvase: '60 porciones',
+    /* 62, no 60. El nombre en Odoo dice "60 serv" y de ahí lo había sacado;
+       la ficha técnica dice 62 servicios de 4 g, que además da la cuenta
+       exacta con los 250 g del envase. */
+    porcionesPorEnvase: '62 servicios de 4 g',
     codigo: '5901330026430',
     diferenciales: [
       { titulo: 'Pura, sin agregados',
@@ -430,30 +463,51 @@ const VITALICA_FICHAS_TECNICAS = {
        tan falso como un número inventado. */
     nutricional: {
       porcion: '4 g (1½ medidas) en 100 ml de agua',
-      columnas: ['Por porción (4 g)', 'Por 3 porciones (12 g)'],
+      columnas: ['Por servicio (4 g)'],
       filas: [
-        ['L-glutamina', '4 g', '12 g']
+        ['L-glutamina micronizada', '4.000 mg (100% de la fórmula)'],
+        ['Valor energético',        '68 kJ / 16 kcal'],
+        ['Grasas',                  '0 g'],
+        ['Carbohidratos',           '0 g'],
+        ['Excipientes, aromas, colorantes y edulcorantes', 'Ninguno']
       ],
-      nota: 'La etiqueta declara únicamente el aporte de L-glutamina, porque el producto es L-glutamina pura.'
+      nota: 'Sin lactosa, sin gluten en la fórmula y sin ingredientes de origen animal. La ausencia total de excipientes es lo que la diferencia de las versiones saborizadas.'
     }
   },
 
   'collagen': {
     formato: 'Polvo saborizado',
     presentacion: 'Pote de 240 g',
-    porcionesPorEnvase: '30 porciones de 8 g',
+    porcionesPorEnvase: '30 servicios de 8 g',
     codigo: '',   // dos sabores: ver VITALICA_VARIANTES en data.js
     diferenciales: [
-      { titulo: '5.000 mg de colágeno marino',
-        texto: 'Por porción, de pescado. Es la dosis que usan los estudios, no una pizca para poder nombrarlo en la etiqueta.' },
-      { titulo: '10 mg de ácido hialurónico',
-        texto: 'En la misma toma, sin tener que sumar otro producto.' },
-      { titulo: 'Con vitamina C',
-        texto: 'El cuerpo la necesita para fabricar su propio colágeno: sin ella, el que tomás rinde menos.' },
-      { titulo: 'Se toma como bebida',
-        texto: 'Saborizado, disuelto en agua. Más fácil de sostener en el tiempo que una cápsula más.' }
+      { titulo: '5.000 mg de colágeno marino ECOllagen',
+        texto: 'Por servicio. Es la dosis que usan los estudios, no una pizca para poder nombrarlo en la etiqueta.' },
+      { titulo: 'Péptidos de 1.000 a 2.000 Dalton',
+        texto: 'Ese es el dato que decide: por debajo de 2.000 los péptidos se absorben enteros. El colágeno sin hidrolizar pesa unos 300.000 y se digiere como cualquier proteína.' },
+      { titulo: '160 mg de vitamina C',
+        texto: 'El 200% del valor diario. Sin vitamina C la síntesis de colágeno propio se frena, por mucho colágeno que entre.' },
+      { titulo: 'Complejo vitamínico completo',
+        texto: 'Con biotina y riboflavina, que contribuyen al mantenimiento de la piel y el cabello, y selenio, al de las uñas.' }
     ],
-    galeria: []
+    galeria: [],
+    nutricional: {
+      porcion: '8 g en agua u otra bebida, una vez por día después de una comida',
+      columnas: ['Por servicio (8 g)', '% VRN'],
+      filas: [
+        ['Colágeno marino hidrolizado (ECOllagen)', '5.000 mg', '—'],
+        ['Vitamina C',        '160 mg',   '200 %'],
+        ['Niacina',           '16 mg',    '100 %'],
+        ['Vitamina E',        '12 mg',    '100 %'],
+        ['Ácido hialurónico', '10 mg',    '—'],
+        ['Ácido pantoténico', '6 mg',     '100 %'],
+        ['Riboflavina (B2)',  '1,4 mg',   '100 %'],
+        ['Tiamina (B1)',      '1,1 mg',   '100 %'],
+        ['Vitamina A',        '800 µg ER','100 %'],
+        ['Vitamina D',        '5 µg',     '100 %']
+      ],
+      nota: 'Contiene pescado. Lleva además vitamina B6, ácido fólico, B12, biotina, cobre, selenio y extracto de semilla de uva. Sin azúcares añadidos.'
+    }
   },
 
   /* ---------------------------------------------------------------- 06 */
