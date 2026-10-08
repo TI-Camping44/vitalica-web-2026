@@ -415,18 +415,33 @@ const VITALICA_FICHAS_TECNICAS = {
       { titulo: 'Grado farmacéutico',
         texto: 'Fabricada por Olimp Labs bajo los mismos controles que un medicamento.' }
     ],
-    /* El dorso del pote. Trae la tabla nutricional, que todavía no está
-       transcrita acá porque la foto es de 1000x1000 y la letra no se lee con
-       certeza; entra en la galería para que el visor la pueda acercar. */
     galeria: [
       'assets/img/products/nutricional/l-glutamine.webp'
-    ]
+    ],
+    /* Leída del dorso del pote el 8/10/2026. Primero la había dado por
+       ilegible: el archivo es .webp y la herramienta con la que venía
+       ampliando las etiquetas no sabe abrir ese formato. WPF sí, y a 1,9x la
+       letra se lee perfecta. La foto ya estaba; el que no sabía mirarla era
+       yo.
+
+       Es la tabla más corta del sitio y está bien que lo sea: el producto
+       declara un solo ingrediente porque es un solo ingrediente. Olimp no
+       publica energía ni macros acá, así que no van: un cero inventado es
+       tan falso como un número inventado. */
+    nutricional: {
+      porcion: '4 g (1½ medidas) en 100 ml de agua',
+      columnas: ['Por porción (4 g)', 'Por 3 porciones (12 g)'],
+      filas: [
+        ['L-glutamina', '4 g', '12 g']
+      ],
+      nota: 'La etiqueta declara únicamente el aporte de L-glutamina, porque el producto es L-glutamina pura.'
+    }
   },
 
   'collagen': {
     formato: 'Polvo saborizado',
     presentacion: 'Pote de 240 g',
-    porcionesPorEnvase: '',   // la etiqueta del dorso todavía no está en el Drive
+    porcionesPorEnvase: '30 porciones de 8 g',
     codigo: '',   // dos sabores: ver VITALICA_VARIANTES en data.js
     diferenciales: [
       { titulo: '5.000 mg de colágeno marino',

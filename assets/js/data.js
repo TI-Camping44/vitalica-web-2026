@@ -889,7 +889,11 @@ const VITALICA_PRODUCTOS = [
     rating: 4.7, reviews: 0, tags: ['Nuevo'], destacado: false,
     resumen: 'L-glutamina micronizada pura: 60 porciones, sin sabor, para sumar a cualquier batido.',
     descripcion: 'La glutamina es el aminoácido más abundante del músculo y el que más cae cuando el entrenamiento es duro o largo. Esta es L-glutamina micronizada pura, sin sabor ni agregados, para mezclar con agua o sumar al batido de proteína sin cambiarle el gusto.',
-    modoDeUso: '1 porción por día, en agua o en tu batido. Los días de entrenamiento, después de entrenar.',
+    /* Corregido el 8/10/2026 contra la etiqueta del envase. Yo había puesto
+       "1 porción por día" de memoria; el pote dice 4 g (1½ medidas) en 100 ml
+       de agua, 2 a 3 veces por día, y nombra los tres momentos. En dosis, lo
+       que manda es la etiqueta, no lo que uno recuerda. */
+    modoDeUso: '4 g (1½ medidas) en 100 ml de agua, 2 a 3 veces por día: antes del desayuno, después de entrenar y antes de dormir.',
     bandaBeneficio: 'L-glutamina micronizada · 60 porciones · sin sabor',
     beneficios: [
       { icono: 'escudo', titulo: 'Recuperación',  texto: 'El aminoácido más abundante del músculo, y el que más se consume al entrenar.' },
@@ -1772,9 +1776,12 @@ const VITALICA_VARIANTES = {
     { codigo: '5901330078798', sabor: 'Naranja', icono: '🍊', tamano: '360 g' }
   ],
 
+  /* Los dos sabores sí tienen render propio: el de Piña estaba en el Drive
+     con nombre de folleto ("olimp-collagen-booklet-...") y por eso no lo
+     había encontrado buscando packshots. */
   'collagen': [
-    { codigo: '5901330097256', sabor: 'Sandía', icono: '🍉', tamano: '240 g' },
-    { codigo: '5901330093593', sabor: 'Piña',   icono: '🍍', tamano: '240 g' }
+    { codigo: '5901330097256', sabor: 'Sandía', icono: '🍉', tamano: '240 g', imagen: 'assets/img/products/variantes/5901330097256.webp' },
+    { codigo: '5901330093593', sabor: 'Piña',   icono: '🍍', tamano: '240 g', imagen: 'assets/img/products/variantes/5901330093593.webp' }
   ],
 
   /* Un solo formato y un solo sabor (no tiene): igual lleva su entrada para
