@@ -2847,8 +2847,34 @@ function aplicarOverrides(ov) {
       return p;
     });
 
+    /* LO PUBLICADO MANDA SOBRE LO QUE CONOCE, PERO NO BORRA LO QUE NO VIO.
+       ----------------------------------------------------------------------
+       Arreglado el 8/10/2026. Antes acá se vaciaba la lista y se ponía la
+       publicada, y eso tenía una consecuencia que no se veía venir: los seis
+       productos nuevos y los cuatro sobres se subieron a producción, el
+       archivo llegó bien, la versión era la correcta... y en el sitio seguían
+       apareciendo diez. La publicación que marketing había hecho desde el
+       panel tenía los diez de ese momento, y al reemplazar la lista entera
+       borraba todo lo que vino después.
+
+       Es la misma trampa que tenían los pop-ups y que ya se arregló allá: lo
+       publicado pisa campo por campo lo que conoce, y lo que no conoce queda.
+
+       EL PRECIO DE ESTO, dicho de frente: si alguien quita un producto desde
+       el panel, vuelve a aparecer en el próximo deploy. Es a propósito. Dar
+       de baja un producto es una decisión que dura, y el lugar donde dura es
+       este archivo, no una publicación que se rehace cada vez que alguien
+       toca otra cosa. Para discontinuar algo, se saca de VITALICA_PRODUCTOS.
+
+       El orden lo decide la publicación —marketing puede haber reordenado—,
+       y los que no estaban se agregan al final. */
+    var publicados = {};
+    nuevos.forEach(function (p) { publicados[p.id] = true; });
+    var sinPublicar = VITALICA_PRODUCTOS.filter(function (p) { return !publicados[p.id]; });
+
     VITALICA_PRODUCTOS.length = 0;
     nuevos.forEach(function (p) { VITALICA_PRODUCTOS.push(p); });
+    sinPublicar.forEach(function (p) { VITALICA_PRODUCTOS.push(p); });
   }
 
   /* VARIANTES (sabores y tamaños). Por producto, reemplazando la lista. */
