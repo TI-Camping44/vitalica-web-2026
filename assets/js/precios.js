@@ -20,7 +20,8 @@ window.VITALICA_PRECIOS = {
   "vitamin-multiple-sport": 290000,
   "vitamin-multiple-sport-40": 290000,
   "gold-omega-3-sport": 290000,
-  "arthroblock-forte": 300000
+  "arthroblock-forte": 300000,
+  "pure-whey-isolate-95": 450000
 };
 window.VITALICA_PRECIO_DESDE = {
   "whey-protein-complex": true,
@@ -32,7 +33,8 @@ window.VITALICA_PRECIO_DESDE = {
   "vitamin-multiple-sport": false,
   "vitamin-multiple-sport-40": false,
   "gold-omega-3-sport": false,
-  "arthroblock-forte": false
+  "arthroblock-forte": false,
+  "pure-whey-isolate-95": false
 };
 window.VITALICA_STOCK = {
   "whey-protein-complex": 947,

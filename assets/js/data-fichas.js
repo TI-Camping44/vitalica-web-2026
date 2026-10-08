@@ -246,6 +246,57 @@ const VITALICA_FICHAS_TECNICAS = {
     }
   },
 
+  /* ---------------------------------------------------------- 06 bis
+     PURE WHEY ISOLATE 95  ·  cargado el 8/10/2026
+     --------------------------------------------------------------------
+     La tabla NO está copiada de ningún catálogo: sale de leer la etiqueta
+     del envase, que es la foto que está en galeria. Olimp imprime cuatro
+     columnas (1, 2 y 3 porciones, y por 100 g); acá va solo la de una
+     porción, que es la que alguien mira antes de comprar. El resto está en
+     la foto, y el visor de la galería permite acercarla.
+
+     Los diferenciales los escribí yo a partir de la propia etiqueta, no del
+     catálogo oficial: este producto todavía no está en el catálogo que
+     aprobó marketing. Cuando lo esté, se reemplazan por el texto de ellos,
+     como en los demás. */
+  'pure-whey-isolate-95': {
+    formato: 'Polvo',
+    presentacion: 'Bolsa de 600 g',
+    porcionesPorEnvase: '17 medidas de 35 g',
+    codigo: '',   // tres sabores: el EAN de cada uno está en VITALICA_VARIANTES (data.js)
+    diferenciales: [
+      { titulo: 'Aislado puro, sin concentrado',
+        texto: 'Solo WPI. Otras proteínas mezclan aislado con concentrado, que es más barato y trae más grasa y lactosa.' },
+      { titulo: '30 g de proteína en 35 g de polvo',
+        texto: 'El 86% del envase es proteína. Lo que entra al vaso es casi todo lo que buscás.' },
+      { titulo: 'Menos de 0,5 g de carbohidratos y de grasa',
+        texto: 'Por porción. Sirve cuando las calorías del día están contadas.' },
+      { titulo: 'Estándar farmacéutico europeo',
+        texto: 'Fabricado por Olimp Labs bajo los mismos controles que un medicamento, con análisis de pureza validados.' }
+    ],
+    galeria: [
+      'assets/img/products/nutricional/pure-whey-isolate-95.jpg',
+      'assets/img/products/galeria/pure-whey-isolate-95-1.jpg',
+      'assets/img/products/galeria/pure-whey-isolate-95-2.jpg'
+    ],
+    nutricional: {
+      porcion: '35 g (1 medidor) en 115–150 ml de agua',
+      columnas: ['Por porción (35 g)'],
+      filas: [
+        ['Energía',                                '516 kJ / 123 kcal'],
+        ['Grasas (de las cuales saturadas)',       'menos de 0,5 g (0,2 g)'],
+        ['Carbohidratos (de los cuales azúcares)', 'menos de 0,5 g (menos de 0,5 g)'],
+        ['Fibra alimentaria',                      '0 g'],
+        ['Proteínas',                              '30 g'],
+        ['Sal',                                    '0,29 g'],
+        ['Vitamina A',                             '42 µg'],
+        ['Vitamina D',                             '0,26 µg'],
+        ['Vitamina E',                             '0,63 mg']
+      ],
+      nota: 'Valores de la etiqueta del envase, para una porción preparada con agua.'
+    }
+  },
+
   /* ---------------------------------------------------------------- 06 */
   'iso-plus-powder': {
     formato: 'Polvo',

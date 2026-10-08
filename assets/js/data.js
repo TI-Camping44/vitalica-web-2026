@@ -761,6 +761,40 @@ const VITALICA_PRODUCTOS = [
       { nombre: 'L-histidina + B6',  texto: 'Apoyan la síntesis de carnosina.' }
     ]
   },
+  /* PURE WHEY ISOLATE 95  ·  cargado el 8/10/2026
+     ------------------------------------------------------------------------
+     Primero de los productos que estaban en Odoo y no en la web. Los datos
+     salen del ERP (precio público y códigos de barra de las tres variantes);
+     la foto y la tabla nutricional, de la carpeta ISOLATE 95 del Drive de
+     marketing.
+
+     Va en 'construccion-muscular' junto al Whey Protein Complex, y no en una
+     categoría propia: para quien compra son la misma decisión —qué proteína
+     llevo— y separarlas obligaría a buscar en dos lados. La diferencia entre
+     las dos la explica el resumen: isolada, 30 g de proteína y casi sin
+     carbohidratos ni grasa. */
+  {
+    id: 'pure-whey-isolate-95',
+    nombre: 'Pure Whey Isolate 95',
+    categoria: 'construccion-muscular',
+    categoriasExtra: [],
+    precio: null,
+    imagen: 'assets/img/products/pure-whey-isolate-95.webp',
+    rating: 4.9, reviews: 0, tags: ['Nuevo'], destacado: true,
+    resumen: 'Aislado de suero al 95%: 30 g de proteína por porción, con menos de 0,5 g de carbohidratos y de grasa.',
+    descripcion: 'Pure Whey Isolate 95 es aislado puro de suero, sin concentrado. El proceso de filtrado deja 30 g de proteína por porción de 35 g y reduce los carbohidratos y la grasa a menos de medio gramo, además de bajar la lactosa casi a cero. Es la opción para quien cuida las calorías al detalle o le cae pesada una proteína común.',
+    modoDeUso: 'Mezclá 1 medida (35 g) con 115–150 ml de agua. 1 a 2 porciones por día, una de ellas después de entrenar.',
+    bandaBeneficio: 'Aislado de suero 95% · 30 g de proteína · casi sin carbohidratos ni grasa',
+    beneficios: [
+      { icono: 'pesa',   titulo: '30 g de proteína',  texto: 'Por porción de 35 g: casi todo lo que entra al vaso es proteína.' },
+      { icono: 'rayo',   titulo: 'Sin peso de más',   texto: 'Menos de 0,5 g de carbohidratos y menos de 0,5 g de grasa por porción.' },
+      { icono: 'escudo', titulo: 'Baja en lactosa',   texto: 'El aislado deja la lactosa al mínimo: cae liviana.' }
+    ],
+    ingredientes: [
+      { nombre: 'Aislado de suero (WPI)', texto: 'Proteína de suero filtrada hasta el 95%, sin concentrado.' },
+      { nombre: 'Vitaminas A, D y E',     texto: 'La fórmula las suma a la mezcla.' }
+    ]
+  },
   {
     id: 'iso-plus-powder',
     nombre: 'Iso Plus Powder',
@@ -1468,6 +1502,17 @@ const VITALICA_VARIANTES = {
 
   'beta-alanina-xplode': [
     { codigo: '5901330077739', sabor: 'Naranja', icono: '🍊', tamano: '250 g', imagen: 'assets/img/products/variantes/5901330077739.png' }
+  ],
+
+  /* Los tres códigos salen de Odoo (empresa 2, 8/10/2026) y los tres tienen
+     stock. Van sin foto propia a propósito: en el Drive hay un solo render
+     del envase de 600 g y es el mismo dibujo para los tres sabores, así que
+     una foto repetida tres veces haría creer que el selector no funciona.
+     Cuando marketing pase los renders por sabor, se agregan acá. */
+  'pure-whey-isolate-95': [
+    { codigo: '5901330038426', sabor: 'Vainilla',  icono: '🍦', tamano: '600 g' },
+    { codigo: '5901330038501', sabor: 'Frutilla',  icono: '🍓', tamano: '600 g' },
+    { codigo: '5901330038525', sabor: 'Chocolate', icono: '🍫', tamano: '600 g' }
   ],
 
   'iso-plus-powder': [
