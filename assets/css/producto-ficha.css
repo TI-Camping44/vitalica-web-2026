@@ -222,6 +222,62 @@
 .producto__ficha .ficha-tabla td:not(:first-child) { white-space: normal; }
 
 /* ==========================================================================
+   EL CONTENIDO QUE SE MUDÓ NO PUEDE EMPUJAR LA COLUMNA
+   --------------------------------------------------------------------------
+   Arreglado el 8/10/2026. Al abrir "Sobre el producto" se movía TODA la
+   página: la foto se achicaba y la columna de compra se ensanchaba de golpe.
+
+   El motivo es que ese contenido venía de secciones de ancho completo. Las
+   tarjetas de "Lo que lo hace distinto" declaran columnas de mínimo 320 px y
+   los ingredientes de 240: dos tarjetas de 320 son 640 px de ancho mínimo,
+   y una columna de 400 no puede con eso, así que el navegador le daba más
+   espacio quitándoselo a la foto.
+
+   Acá adentro van en una sola columna, sin ancho máximo y sin centrar. Y
+   min-width: 0 en la caja, porque sin eso un elemento de grilla se niega a
+   achicarse por debajo de su contenido y el problema vuelve por otro lado.
+   ========================================================================== */
+.producto__ficha,
+.producto__ficha .acordeon__cuerpo { min-width: 0; }
+
+.producto__ficha .dif-grid,
+.producto__ficha .ingredientes-lista {
+  grid-template-columns: 1fr;
+  gap: var(--space-3);
+  max-width: none;
+  margin: 0 0 var(--space-4);
+}
+.producto__ficha .prod-sobre { max-width: none; }
+/* Centrado funciona en un párrafo ancho y centrado en la página. En una
+   columna angosta pegada al botón de comprar, el texto se lee de corrido:
+   va alineado a la izquierda como todo lo demás de la ficha. */
+.producto__ficha .prod-sobre__texto,
+.producto__ficha .encabezado-seccion { text-align: left; }
+
+/* Las dos tarjetas de ingredientes conviven en el mismo cajón que las cuatro
+   numeradas, así que tienen que verse de la misma familia: fondo blanco,
+   borde completo y la misma raya naranja a la izquierda. Antes una era gris
+   sin borde y la otra blanca con borde, y juntas parecían un error. */
+.producto__ficha .ingrediente {
+  background: #fff;
+  border: 1px solid var(--color-linea);
+  border-left: 3px solid var(--color-primario);
+  border-radius: var(--radio);
+  padding: var(--space-4) var(--space-5);
+}
+.producto__ficha .ingrediente h3 { font-size: var(--fs-sm); margin-bottom: var(--space-1); }
+
+/* Subtítulos de los bloques que se aplanaron desde la ficha de uso. */
+.ficha-sub {
+  font-size: var(--fs-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-primario-texto);
+  margin: var(--space-5) 0 var(--space-2);
+}
+.producto__ficha .acordeon__cuerpo > .ficha-sub:first-child { margin-top: 0; }
+
+/* ==========================================================================
    PRECAUCIONES Y CONTRAINDICACIONES
    --------------------------------------------------------------------------
    Lista corrida, sin viñetas de color ni íconos de alerta. Es a propósito:

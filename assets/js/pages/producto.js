@@ -1182,10 +1182,33 @@
     var esUso = function (t) { return /dosificaci|c[óo]mo|no hacer|conservaci|preparaci/i.test(t); };
     var esFaq = function (t) { return /expectativa|pregunta/i.test(t); };
 
+    /* UN FORMATO POR CAJÓN  ·  corregido el 8/10/2026
+       --------------------------------------------------------------------
+       El primer intento metió todo junto en "Sobre el producto": el párrafo
+       de la descripción, las cuatro tarjetas numeradas, las dos tarjetas de
+       ingredientes y el texto corrido de la ficha de uso con sus propios
+       subtítulos. Cuatro formatos distintos apilados. Facu, viéndolo:
+       "feísimo", y tenía razón: parecía un volcadero.
+
+       Encima los tres dicen casi lo mismo —CFM, WPC+WPI, calidad
+       farmacéutica—, porque vienen de tres documentos distintos que
+       describen el mismo producto.
+
+       Ahora cada cajón tiene UN formato y UN trabajo:
+         Sobre el producto      texto corrido: la descripción y el por qué
+         Lo que lo hace distinto  solo tarjetas: los cuatro puntos y los
+                                  ingredientes, que son el mismo tipo de dato
+       Dos cajones en vez de uno, pero cada uno se lee de un vistazo. */
     var sobre = sacar(['Sobre el producto']) +
-                sacar(['Lo que lo hace distinto', 'Por qué este']) +
-                sacar(['Ingredientes destacados', 'Fórmula']) +
                 aplanarGuia(function (t) { return !esUso(t) && !esFaq(t); });
+
+    var ingr = sacar(['Ingredientes destacados', 'Fórmula']);
+    var distinto = sacar(['Lo que lo hace distinto', 'Por qué este']) +
+                   /* Las tarjetas de ingredientes van con subtítulo propio.
+                      Sin él quedaban pegadas a las cuatro numeradas y, como
+                      repiten lo que dicen la 01 y la 04 -CFM, WPC+WPI-,
+                      parecían las mismas sin número. */
+                   (ingr ? '<h4 class="ficha-sub">Ingredientes destacados</h4>' + ingr : '');
 
     var uso = (p.modoDeUso ? '<p>' + p.modoDeUso + '</p>' : '') + aplanarGuia(esUso);
 
@@ -1200,8 +1223,9 @@
 
     /* El orden es el del recorrido de una persona que está por comprar:
        qué es, qué trae, cómo se toma, la letra chica, y al final las dudas. */
-    var arriba = (sobre ? acordeon('Sobre el producto', sobre, false) : '') +
-                 (uso   ? acordeon('Cómo se toma', uso, false) : '');
+    var arriba = (sobre    ? acordeon('Sobre el producto', sobre, false) : '') +
+                 (distinto ? acordeon('Lo que lo hace distinto', distinto, false) : '') +
+                 (uso      ? acordeon('Cómo se toma', uso, false) : '');
     var abajo  = faq ? acordeon('Preguntas frecuentes', faq, false) : '';
 
     if (arriba) hueco.insertAdjacentHTML('afterbegin', arriba);
