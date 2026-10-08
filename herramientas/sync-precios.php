@@ -68,14 +68,30 @@ foreach ($mapeo as $id => $cods) {
         $v = (int)round((float)$p['list_price']);
         $s = (int)round((float)($p['qty_available'] ?? 0));
 
-        /* Un precio de 0 o 1 Gs no es un precio: es una carga a medias en el
-           ERP. Entra igual en la tabla por código (el selector lo necesita
-           para no romperse) pero NO cuenta para el precio del producto: si
-           contara, la ficha mostraría "Desde Gs. 1". */
         $precioVar[$cod] = $v;
         $stockVar[$cod]  = $s;
-        if ($v > 1) { $valores[] = $v; }
         $sumaStock += $s;
+
+        /* QUÉ CUENTA PARA EL "DESDE Gs." DE LA TARJETA
+           ------------------------------------------------------------------
+           Dos cosas quedan afuera del cálculo, y las dos siguen teniendo su
+           precio en la tabla por código, que es la que usa el selector de la
+           ficha. Afuera del promedio, no afuera del sitio.
+
+           1) Los cargados en 0 o 1 Gs. No son precios: son cargas a medias en
+              el ERP. Si contaran, la tarjeta diría "Desde Gs. 1".
+
+           2) LOS SOBRES. Decisión de Diego del 8/10/2026: el sobre va dentro
+              del producto como una presentación más, pero la tarjeta sigue
+              diciendo "Desde Gs. 330.000" y no 20.000. El "Desde" habla de
+              las presentaciones normales; el sobre es la muestra, y al
+              elegirlo en el selector aparece su precio real.
+
+              Se reconocen por el nombre en Odoo, que es donde está el dato de
+              verdad: todos se llaman "... Sachet ...". No por el precio ni
+              por el tamaño, que son cosas que cambian. */
+        $esSobre = (bool)preg_match('/sachet|sobre/i', (string)$p['name']);
+        if ($v > 1 && !$esSobre) { $valores[] = $v; }
     }
     if (!$valores) { $faltantes[] = "$id -> sin ningun precio valido"; continue; }
 

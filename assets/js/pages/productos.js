@@ -44,19 +44,18 @@
     var f = (typeof VITALICA_FICHAS_TECNICAS !== 'undefined' &&
              VITALICA_FICHAS_TECNICAS[p.id] &&
              VITALICA_FICHAS_TECNICAS[p.id].formato) || '';
-    /* El sobre se pregunta PRIMERO porque adentro también hay polvo: su ficha
-       dice "Sachet de polvo". Si se preguntara al revés, todos los sobres
-       caerían en "Polvo" y el filtro nuevo no filtraría nada. */
-    if (/sachet|sobre/i.test(f))  return 'sachets';
-    if (/c[áa]psula/i.test(f))    return 'capsulas';
-    if (/polvo/i.test(f))         return 'polvo';
+    if (/c[áa]psula/i.test(f)) return 'capsulas';
+    if (/polvo/i.test(f))      return 'polvo';
     return '';
   }
 
+  /* Hubo un tercer formato, "Sachets", mientras los sobres fueron productos
+     aparte. Diego los puso adentro de su producto como una presentación más,
+     así que el filtro se quedó sin nada que filtrar y se saca. El sobre ahora
+     se elige en el selector de la ficha, junto a los demás tamaños. */
   var FORMATOS = [
     { id: 'polvo',    nombre: 'Polvo' },
-    { id: 'capsulas', nombre: 'Cápsulas' },
-    { id: 'sachets',  nombre: 'Sachets' }
+    { id: 'capsulas', nombre: 'Cápsulas' }
   ];
 
   function tieneMeta(p, idMeta) {

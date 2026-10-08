@@ -520,18 +520,11 @@ const VITALICA_CATEGORIAS = [
   { id: 'resistencia',           nombre: 'Resistencia' },
   { id: 'fuerza',                nombre: 'Fuerza' },
   { id: 'enfoque',               nombre: 'Enfoque' },
-  { id: 'vitalidad',             nombre: 'Vitalidad' },
-  /* SACHETS  ·  agregada el 8/10/2026.
-     Es la única categoría que no habla de para qué sirve el producto sino de
-     en qué viene. Está porque los sobres son otra decisión de compra: el que
-     busca un sobre quiere probar un sabor o llevarse algo al gimnasio, no
-     comprar un pote de 700 g.
-
-     NUNCA va sola: cada sobre lleva además la categoría que le corresponde
-     -una proteína en sobre sigue siendo construcción muscular-, así aparece
-     igual en "Recuperación" y en los filtros de objetivo. La tarjeta muestra
-     las dos: "CONSTRUCCIÓN MUSCULAR · SACHETS". */
-  { id: 'sachets',               nombre: 'Sachets' }
+  { id: 'vitalidad',             nombre: 'Vitalidad' }
+  /* Hubo una categoría 'sachets' durante unas horas el 8/10/2026, cuando los
+     sobres eran productos aparte. Diego decidió que fueran una presentación
+     más dentro de su producto, así que la categoría se fue con ellos: una
+     categoría vacía en los filtros es peor que no tenerla. */
 ];
 
 
@@ -924,111 +917,6 @@ const VITALICA_PRODUCTOS = [
     ingredientes: [
       { nombre: 'Colágeno de pescado', texto: '5.000 mg por porción.' },
       { nombre: 'Ácido hialurónico',   texto: '10 mg, en la misma toma.' }
-    ]
-  },
-  /* LOS SOBRES  ·  cargados el 8/10/2026
-     ------------------------------------------------------------------------
-     Van como productos aparte y no como una presentación más de su producto
-     grande. Dos razones, y la segunda es la que decide:
-
-     1) Es otra compra. El que busca un sobre quiere probar un sabor antes de
-        gastar 330.000, o llevarse algo al bolso. No está eligiendo entre
-        700 g y 2.270 g.
-
-     2) Si fueran una variante, el precio del producto grande pasaría a ser el
-        del sobre: la ficha del Whey Protein Complex diría "Desde Gs. 20.000"
-        y el que entra se encuentra con 330.000. La regla del sitio es que el
-        precio mostrado sea el más bajo que se puede pagar, y está bien; lo
-        que no está bien es que ese precio sea de otra cosa.
-
-     Cada uno lleva la categoría 'sachets' ADEMÁS de la suya, así sale igual
-     en Recuperación y en los filtros de objetivo. En Odoo hay un segundo
-     código por sabor, cargado en 0 y sin stock; esos no entran: son cargas a
-     medias, no presentaciones. */
-  {
-    id: 'whey-protein-complex-sachet',
-    nombre: 'Whey Protein Complex · Sobre',
-    categoria: 'construccion-muscular',
-    categoriasExtra: ['sachets'],
-    precio: null,
-    imagen: 'assets/img/products/whey-protein-complex-sachet.webp',
-    rating: 4.8, reviews: 0, tags: ['Nuevo'], destacado: false,
-    resumen: 'La misma proteína del pote, en sobre de una porción. Para probar un sabor o llevarla al gimnasio.',
-    descripcion: 'Es el mismo Whey Protein Complex 100% —aislado y concentrado de suero filtrados en frío— en sobre de una sola porción. Sirve para probar un sabor antes de comprar el pote, para llevar en el bolso sin cargar el envase, o para tener uno en la mochila por si el entrenamiento se alarga.',
-    modoDeUso: 'Un sobre en 250–300 ml de agua o leche, después de entrenar.',
-    bandaBeneficio: 'Una porción · cinco sabores · la misma fórmula del pote',
-    beneficios: [
-      { icono: 'pesa',    titulo: 'La misma fórmula', texto: 'No es una versión reducida: es el mismo producto en otro envase.' },
-      { icono: 'balanza', titulo: 'Para probar',      texto: 'Conocé el sabor antes de llevarte 700 g.' },
-      { icono: 'rayo',    titulo: 'Para llevar',      texto: 'Entra en el bolso y no hay que medir nada.' }
-    ],
-    ingredientes: [
-      { nombre: 'WPI + WPC',      texto: 'Mezcla de aislado y concentrado de suero.' },
-      { nombre: 'Tecnología CFM', texto: 'Filtrado en frío que preserva las proteínas.' }
-    ]
-  },
-  {
-    id: 'pure-whey-isolate-95-sachet',
-    nombre: 'Pure Whey Isolate 95 · Sobre',
-    categoria: 'construccion-muscular',
-    categoriasExtra: ['sachets'],
-    precio: null,
-    imagen: 'assets/img/products/pure-whey-isolate-95-sachet.webp',
-    rating: 4.9, reviews: 0, tags: ['Nuevo'], destacado: false,
-    resumen: 'Aislado de suero al 95% en sobre de una porción: 30 g de proteína, casi sin carbohidratos ni grasa.',
-    descripcion: 'El mismo aislado puro de suero del envase de 600 g, en sobre de una porción. Útil para probarlo antes de comprar el formato grande, que es el más caro del catálogo, o para tener a mano los días que no querés cargar el pote.',
-    modoDeUso: 'Un sobre en 115–150 ml de agua.',
-    bandaBeneficio: 'Aislado 95% · 30 g de proteína en un sobre',
-    beneficios: [
-      { icono: 'pesa',    titulo: '30 g de proteína', texto: 'En un sobre de 35 g: casi todo es proteína.' },
-      { icono: 'rayo',    titulo: 'Sin peso de más',  texto: 'Menos de 0,5 g de carbohidratos y de grasa.' },
-      { icono: 'balanza', titulo: 'Para probar',      texto: 'Antes de llevarte el envase de 600 g.' }
-    ],
-    ingredientes: [
-      { nombre: 'Aislado de suero (WPI)', texto: 'Filtrado hasta el 95%, sin concentrado.' }
-    ]
-  },
-  {
-    id: 'veggie-protein-complex-sachet',
-    nombre: 'Veggie Protein Complex · Sobre',
-    categoria: 'construccion-muscular',
-    categoriasExtra: ['sachets'],
-    precio: null,
-    imagen: 'assets/img/products/veggie-protein-complex-sachet.webp',
-    rating: 4.6, reviews: 0, tags: ['Nuevo'], destacado: false,
-    resumen: 'Proteína 100% vegetal en sobre de una porción: 20 g de proteína, sin lácteos.',
-    descripcion: 'La misma proteína vegetal de arveja, calabaza y arroz del envase de 500 g, en sobre de una porción. Es la forma más barata de probar si te gusta antes de comprometerte con la bolsa entera.',
-    modoDeUso: 'Un sobre en 200–300 ml de agua.',
-    bandaBeneficio: '100% vegetal · 20 g de proteína en un sobre',
-    beneficios: [
-      { icono: 'hoja',    titulo: '100% vegetal',   texto: 'Sin lácteos ni nada de origen animal.' },
-      { icono: 'pesa',    titulo: '20 g de proteína', texto: 'En un sobre de 28 g.' },
-      { icono: 'balanza', titulo: 'Para probar',    texto: 'La proteína vegetal tiene un sabor propio: probala antes.' }
-    ],
-    ingredientes: [
-      { nombre: 'Arveja, calabaza y arroz', texto: 'Tres proteínas vegetales que se complementan.' }
-    ]
-  },
-  {
-    id: 'iso-plus-sachet',
-    nombre: 'Iso Plus · Sobre',
-    categoria: 'resistencia',
-    categoriasExtra: ['sachets'],
-    precio: null,
-    imagen: 'assets/img/products/iso-plus-sachet.webp',
-    rating: 4.6, reviews: 0, tags: ['Nuevo'], destacado: false,
-    resumen: 'La bebida isotónica en sobre de una porción. El más barato del catálogo: entra en cualquier bolsillo.',
-    descripcion: 'Iso Plus con L-carnitina en sobre de 35 g, para preparar medio litro. Es el formato pensado para la carrera o el entrenamiento largo: se lleva en el bolsillo, se abre y se disuelve en la botella sin tener que medir nada.',
-    modoDeUso: 'Un sobre en 500 ml de agua, durante o después del esfuerzo.',
-    bandaBeneficio: 'Un sobre, medio litro · electrolitos y L-carnitina',
-    beneficios: [
-      { icono: 'gota',    titulo: 'Hidratación',  texto: 'Repone líquidos y sales en el momento.' },
-      { icono: 'rayo',    titulo: 'Para llevar',  texto: 'Entra en el bolsillo de la calza o el short.' },
-      { icono: 'balanza', titulo: 'Sin medir',    texto: 'Un sobre, una botella: no hay cuchara que llevar.' }
-    ],
-    ingredientes: [
-      { nombre: 'Electrolitos', texto: 'Sodio, potasio y magnesio.' },
-      { nombre: 'L-carnitina',  texto: 'Apoya el metabolismo energético.' }
     ]
   },
   {
@@ -1712,7 +1600,26 @@ const VITALICA_VARIANTES = {
     { codigo: '5901330064029', sabor: 'Doble Chocolate',    icono: '🍫', tamano: '2270 g', imagen: 'assets/img/products/variantes/5901330064029.png' },
     { codigo: '5901330044496', sabor: 'Frutilla',           icono: '🍓', tamano: '2270 g' },
     { codigo: '5901330044373', sabor: 'Vainilla',           icono: '🍦', tamano: '2270 g' },
-    { codigo: '5901330087189', sabor: 'Vainilla Ice Cream', icono: '🍨', tamano: '2270 g' }
+    { codigo: '5901330087189', sabor: 'Vainilla Ice Cream', icono: '🍨', tamano: '2270 g' },
+
+    /* LOS SOBRES, COMO UNA PRESENTACIÓN MÁS  ·  decisión de Diego, 8/10/2026
+       --------------------------------------------------------------------
+       Primero los había cargado como productos aparte, con su propia
+       categoría. Diego los quiere acá adentro, como otro tamaño: para quien
+       compra, el sobre es el Whey Protein Complex en chico, no otra cosa.
+
+       Y EL PRECIO DE LA FICHA NO BAJA A 20.000. Eso es lo que obligó a tocar
+       el sincronizador: "Desde Gs." sale del más barato entre las variantes,
+       y con el sobre adentro la tarjeta iba a decir 20.000. Ahora los sobres
+       quedan afuera de ESE cálculo -se reconocen porque en Odoo se llaman
+       "Sachet"- pero conservan su precio propio, que es el que aparece al
+       elegirlos en el selector. La tarjeta habla de las presentaciones
+       normales; el sobre es la muestra. */
+    { codigo: '5901330073830', sabor: 'Vainilla',        icono: '🍦', tamano: 'Sobre 35 g', imagen: 'assets/img/products/variantes/5901330073830.webp' },
+    { codigo: '5901330073854', sabor: 'Frutilla',        icono: '🍓', tamano: 'Sobre 35 g', imagen: 'assets/img/products/variantes/5901330073854.webp' },
+    { codigo: '5901330073878', sabor: 'Cookies',         icono: '🍪', tamano: 'Sobre 35 g', imagen: 'assets/img/products/variantes/5901330073878.webp' },
+    { codigo: '5901330090035', sabor: 'Doble Chocolate', icono: '🍫', tamano: 'Sobre 37 g', imagen: 'assets/img/products/variantes/5901330090035.webp' },
+    { codigo: '5901330100338', sabor: 'Chocolate Dubai', icono: '🍫', tamano: 'Sobre 35 g' }
   ],
 
   'creatine-monohydrate': [
@@ -1753,7 +1660,11 @@ const VITALICA_VARIANTES = {
   'pure-whey-isolate-95': [
     { codigo: '5901330038426', sabor: 'Vainilla',  icono: '🍦', tamano: '600 g' },
     { codigo: '5901330038501', sabor: 'Frutilla',  icono: '🍓', tamano: '600 g' },
-    { codigo: '5901330038525', sabor: 'Chocolate', icono: '🍫', tamano: '600 g' }
+    { codigo: '5901330038525', sabor: 'Chocolate', icono: '🍫', tamano: '600 g' },
+    // Los sobres van sin foto propia: el Drive trae un frente igual para los
+    // dos sabores y dos dorsos, que son la tabla y no sirven para el selector.
+    { codigo: '5901330092411', sabor: 'Frutilla',  icono: '🍓', tamano: 'Sobre 35 g' },
+    { codigo: '5901330092459', sabor: 'Vainilla',  icono: '🍦', tamano: 'Sobre 35 g' }
   ],
 
   /* Los cuatro de abajo, cargados el 8/10/2026. Van sin foto por variante
@@ -1768,7 +1679,8 @@ const VITALICA_VARIANTES = {
 
   'veggie-protein-complex': [
     { codigo: '5901330063787', sabor: 'Chocolate', icono: '🍫', tamano: '500 g' },
-    { codigo: '5901330063770', sabor: 'Natural',   icono: '🌿', tamano: '500 g' }
+    { codigo: '5901330063770', sabor: 'Natural',   icono: '🌿', tamano: '500 g' },
+    { codigo: '5901330086700', sabor: 'Chocolate', icono: '🍫', tamano: 'Sobre 28 g', imagen: 'assets/img/products/variantes/5901330086700.webp' }
   ],
 
   'flex-xplode': [
@@ -1791,34 +1703,6 @@ const VITALICA_VARIANTES = {
     { codigo: '5901330026430', sabor: 'Sin sabor', icono: '💧', tamano: '250 g' }
   ],
 
-  /* LOS SOBRES. Acá sí hay un render por sabor en el Drive, así que cada
-     variante lleva su foto y el selector se ve distinto al tocarlo.
-     El sabor Dubai va sin foto: de ese solo existe el render del envase de
-     700 g. */
-  'whey-protein-complex-sachet': [
-    { codigo: '5901330073830', sabor: 'Vainilla',         icono: '🍦', tamano: '35 g', imagen: 'assets/img/products/variantes/5901330073830.webp' },
-    { codigo: '5901330073854', sabor: 'Frutilla',         icono: '🍓', tamano: '35 g', imagen: 'assets/img/products/variantes/5901330073854.webp' },
-    { codigo: '5901330073878', sabor: 'Cookies',          icono: '🍪', tamano: '35 g', imagen: 'assets/img/products/variantes/5901330073878.webp' },
-    { codigo: '5901330090035', sabor: 'Doble Chocolate',  icono: '🍫', tamano: '37 g', imagen: 'assets/img/products/variantes/5901330090035.webp' },
-    { codigo: '5901330100338', sabor: 'Chocolate Dubai',  icono: '🍫', tamano: '35 g' }
-  ],
-
-  /* Este va sin foto por sabor: del sobre del Isolate el Drive trae un solo
-     frente, que es igual para los dos sabores, y dos dorsos. Los dorsos son
-     la tabla nutricional, no sirven para el selector. */
-  'pure-whey-isolate-95-sachet': [
-    { codigo: '5901330092411', sabor: 'Frutilla', icono: '🍓', tamano: '35 g' },
-    { codigo: '5901330092459', sabor: 'Vainilla', icono: '🍦', tamano: '35 g' }
-  ],
-
-  'veggie-protein-complex-sachet': [
-    { codigo: '5901330086700', sabor: 'Chocolate', icono: '🍫', tamano: '28 g', imagen: 'assets/img/products/variantes/5901330086700.webp' }
-  ],
-
-  'iso-plus-sachet': [
-    { codigo: '5901330072857', sabor: 'Naranja',     icono: '🍊', tamano: '35 g', imagen: 'assets/img/products/variantes/5901330072857.webp' },
-    { codigo: '5901330072871', sabor: 'Tropic Blue', icono: '🫐', tamano: '35 g', imagen: 'assets/img/products/variantes/5901330072871.webp' }
-  ],
 
   'iso-plus-powder': [
     // Estas dos estaban en el Drive y no en el proyecto: las bajó
@@ -1828,7 +1712,9 @@ const VITALICA_VARIANTES = {
     { codigo: '5901330024207', sabor: 'Tropic Blue', icono: '🫐', tamano: '700 g', imagen: 'assets/img/products/variantes/5901330024207.webp' },
     { codigo: '5901330024221', sabor: 'Limón',       icono: '🍋', tamano: '700 g', imagen: 'assets/img/products/variantes/5901330024221.png' },
     { codigo: '5901330037726', sabor: 'Naranja',     icono: '🍊', tamano: '1505 g', imagen: 'assets/img/products/variantes/5901330037726.jpg' },
-    { codigo: '5901330037924', sabor: 'Tropic Blue', icono: '🫐', tamano: '1505 g', imagen: 'assets/img/products/variantes/5901330037924.jpg' }
+    { codigo: '5901330037924', sabor: 'Tropic Blue', icono: '🫐', tamano: '1505 g', imagen: 'assets/img/products/variantes/5901330037924.jpg' },
+    { codigo: '5901330072857', sabor: 'Naranja',     icono: '🍊', tamano: 'Sobre 35 g', imagen: 'assets/img/products/variantes/5901330072857.webp' },
+    { codigo: '5901330072871', sabor: 'Tropic Blue', icono: '🫐', tamano: 'Sobre 35 g', imagen: 'assets/img/products/variantes/5901330072871.webp' }
   ],
 
   'vitamin-multiple-sport':    [{ codigo: '5901330043628', sabor: '', icono: '💊', tamano: '60 cápsulas', imagen: 'assets/img/products/variantes/5901330043628.png' }],
