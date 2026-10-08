@@ -1,15 +1,16 @@
-/* GENERADO POR sync-odoo-precios.py — NO EDITAR A MANO */
-    /* Sincronizado desde Odoo el 21/08/2026 12:24. NO EDITAR A MANO:
-   este bloque lo reescribe sync-odoo-precios.py y cualquier
-   cambio manual se pierde. Los precios se cambian en Odoo.
+/* GENERADO POR herramientas/sync-precios.php — NO EDITAR A MANO */
+/* Sincronizado desde Odoo el 08/10/2026 16:32. NO EDITAR A MANO:
+   este archivo se reescribe entero y cualquier cambio manual se pierde.
+   Los precios se cambian en Odoo.
 
-   PRECIO = el más bajo entre las variantes (sabores y tamaños).
-   DESDE  = true si las variantes tienen precios distintos, para
-            que el sitio muestre "Desde Gs. X" y no mienta.
+   PRECIO = el más bajo entre las variantes (sabores y tamaños), salteando
+            las que están cargadas en 0 o 1 Gs, que no son precios.
+   DESDE  = true si las variantes tienen precios distintos, para que el
+            sitio muestre "Desde Gs. X" y no mienta.
 
-   Las dos tablas _VARIANTE van por código de barras y las usa
-   el selector de sabor/presentación de la página de producto.
-   Tienen que coincidir con VITALICA_VARIANTES de data.js. */
+   Las dos tablas _VARIANTE van por código de barras y las usa el selector
+   de sabor/presentación de la página de producto. Tienen que coincidir con
+   VITALICA_VARIANTES de data.js. */
 window.VITALICA_PRECIOS = {
   "whey-protein-complex": 330000,
   "creatine-monohydrate": 200000,
@@ -21,7 +22,12 @@ window.VITALICA_PRECIOS = {
   "vitamin-multiple-sport-40": 290000,
   "gold-omega-3-sport": 290000,
   "arthroblock-forte": 300000,
-  "pure-whey-isolate-95": 450000
+  "pure-whey-isolate-95": 450000,
+  "amino-eaa-xplode": 320000,
+  "veggie-protein-complex": 275000,
+  "flex-xplode": 275000,
+  "collagen": 275000,
+  "l-glutamine": 180000
 };
 window.VITALICA_PRECIO_DESDE = {
   "whey-protein-complex": true,
@@ -34,19 +40,30 @@ window.VITALICA_PRECIO_DESDE = {
   "vitamin-multiple-sport-40": false,
   "gold-omega-3-sport": false,
   "arthroblock-forte": false,
-  "pure-whey-isolate-95": false
+  "pure-whey-isolate-95": false,
+  "amino-eaa-xplode": false,
+  "veggie-protein-complex": false,
+  "flex-xplode": false,
+  "collagen": false,
+  "l-glutamine": false
 };
 window.VITALICA_STOCK = {
-  "whey-protein-complex": 947,
-  "creatine-monohydrate": 631,
-  "redweiler": 3,
-  "knockout-2": 148,
-  "beta-alanina-xplode": 858,
-  "iso-plus-powder": 447,
-  "vitamin-multiple-sport": 456,
-  "vitamin-multiple-sport-40": 529,
-  "gold-omega-3-sport": 642,
-  "arthroblock-forte": 643
+  "whey-protein-complex": 1615,
+  "creatine-monohydrate": 1341,
+  "redweiler": 562,
+  "knockout-2": 149,
+  "beta-alanina-xplode": 844,
+  "iso-plus-powder": 909,
+  "vitamin-multiple-sport": 441,
+  "vitamin-multiple-sport-40": 520,
+  "gold-omega-3-sport": 601,
+  "arthroblock-forte": 653,
+  "pure-whey-isolate-95": 878,
+  "amino-eaa-xplode": 519,
+  "veggie-protein-complex": 425,
+  "flex-xplode": 533,
+  "collagen": 1139,
+  "l-glutamine": 569
 };
 window.VITALICA_PRECIOS_VARIANTE = {
   "5901330063985": 330000,
@@ -58,6 +75,7 @@ window.VITALICA_PRECIOS_VARIANTE = {
   "5901330044496": 975000,
   "5901330044373": 975000,
   "5901330087189": 975000,
+  "5901330100277": 330000,
   "5901330026447": 200000,
   "5901330026461": 390000,
   "5901330044861": 490000,
@@ -73,32 +91,59 @@ window.VITALICA_PRECIOS_VARIANTE = {
   "5901330043628": 290000,
   "5901330054853": 290000,
   "5901330030581": 290000,
-  "5901330055270": 300000
+  "5901330055270": 300000,
+  "5901330038426": 450000,
+  "5901330038501": 450000,
+  "5901330038525": 450000,
+  "5901330062889": 320000,
+  "5901330070785": 320000,
+  "5901330062872": 320000,
+  "5901330063787": 275000,
+  "5901330063770": 275000,
+  "5901330078804": 275000,
+  "5901330078798": 275000,
+  "5901330097256": 275000,
+  "5901330093593": 275000,
+  "5901330026430": 180000
 };
 window.VITALICA_STOCK_VARIANTE = {
-  "5901330063985": 318,
-  "5901330037986": 324,
-  "5901330038006": 70,
-  "5901330088261": 107,
-  "5901330081705": 122,
-  "5901330064029": 1,
-  "5901330044496": 5,
-  "5901330044373": 0,
+  "5901330063985": 305,
+  "5901330037986": 295,
+  "5901330038006": 217,
+  "5901330088261": 112,
+  "5901330081705": 108,
+  "5901330064029": 142,
+  "5901330044496": 75,
+  "5901330044373": 70,
   "5901330087189": 0,
-  "5901330026447": 431,
-  "5901330026461": 200,
-  "5901330044861": 0,
-  "5901330046094": 2,
-  "5901330046599": 1,
-  "5901330056291": 148,
-  "5901330077739": 858,
-  "5901330024214": 179,
-  "5901330024207": 40,
-  "5901330024221": 204,
-  "5901330037726": 1,
-  "5901330037924": 23,
-  "5901330043628": 456,
-  "5901330054853": 529,
-  "5901330030581": 642,
-  "5901330055270": 643
+  "5901330100277": 291,
+  "5901330026447": 901,
+  "5901330026461": 440,
+  "5901330044861": 265,
+  "5901330046094": 283,
+  "5901330046599": 14,
+  "5901330056291": 149,
+  "5901330077739": 844,
+  "5901330024214": 309,
+  "5901330024207": 279,
+  "5901330024221": 304,
+  "5901330037726": 0,
+  "5901330037924": 17,
+  "5901330043628": 441,
+  "5901330054853": 520,
+  "5901330030581": 601,
+  "5901330055270": 653,
+  "5901330038426": 291,
+  "5901330038501": 294,
+  "5901330038525": 293,
+  "5901330062889": 173,
+  "5901330070785": 173,
+  "5901330062872": 173,
+  "5901330063787": 387,
+  "5901330063770": 38,
+  "5901330078804": 265,
+  "5901330078798": 268,
+  "5901330097256": 567,
+  "5901330093593": 572,
+  "5901330026430": 569
 };

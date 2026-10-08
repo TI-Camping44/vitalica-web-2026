@@ -297,6 +297,150 @@ const VITALICA_FICHAS_TECNICAS = {
     }
   },
 
+  /* ---------------------------------------------------------- 06 ter
+     LOS CINCO DE 8/10/2026. Mismo criterio que el Isolate: las tablas salen
+     de leer la etiqueta del envase, no de un catálogo.
+
+     TRES DE ELLOS VAN SIN TABLA, y eso es a propósito. De Flex Xplode,
+     Collagen y L-Glutamine el Drive trae solo la foto del frente; sin la
+     etiqueta del dorso no tengo los valores, y ponerlos "más o menos" en una
+     ficha nutricional es peor que no ponerlos: alguien decide una compra con
+     eso. El acordeón de nutrición simplemente no aparece hasta que marketing
+     pase la foto del dorso. */
+  'amino-eaa-xplode': {
+    formato: 'Polvo',
+    presentacion: 'Pote de 520 g',
+    porcionesPorEnvase: '40 porciones de 13 g',
+    codigo: '',   // tres sabores: ver VITALICA_VARIANTES en data.js
+    diferenciales: [
+      { titulo: 'Los nueve esenciales, no solo los BCAA',
+        texto: 'Muchos productos traen tres aminoácidos. Este trae los nueve que el cuerpo no sabe fabricar, con la matriz de BCAA adentro.' },
+      { titulo: '9.370 mg de aminoácidos por porción',
+        texto: 'De los cuales 6.360 mg son la matriz de esenciales, encabezada por 1.560 mg de leucina.' },
+      { titulo: 'Para tomar mientras entrenás',
+        texto: 'Se disuelve rápido y cae liviano: menos de 0,5 g de carbohidratos y de grasa por porción.' },
+      { titulo: 'Con niacina y vitamina B6',
+        texto: 'Las dos contribuyen a reducir el cansancio y la fatiga, y a un metabolismo energético normal.' }
+    ],
+    galeria: [
+      'assets/img/products/nutricional/amino-eaa-xplode.jpg',
+      'assets/img/products/galeria/amino-eaa-xplode-1.jpg'
+    ],
+    nutricional: {
+      porcion: '13 g en 300–400 ml de agua',
+      columnas: ['Por porción (13 g)'],
+      filas: [
+        ['Energía',                                '216 kJ / 51 kcal'],
+        ['Grasas (de las cuales saturadas)',       'menos de 0,5 g (menos de 0,1 g)'],
+        ['Carbohidratos (de los cuales azúcares)', 'menos de 0,5 g (menos de 0,5 g)'],
+        ['Proteínas',                              '8,0 g'],
+        ['Sal',                                    '0,25 g'],
+        ['Niacina',                                '4,8 mg'],
+        ['Vitamina B6',                            '0,5 mg'],
+        ['Aminoácidos totales',                    '9.370 mg'],
+        ['— de los cuales matriz EAA',             '6.360 mg'],
+        ['— L-leucina',                            '1.560 mg'],
+        ['— L-lisina',                             '1.200 mg'],
+        ['— L-valina',                             '1.040 mg'],
+        ['— L-isoleucina',                         '800 mg']
+      ],
+      nota: 'Valores de la etiqueta del envase.'
+    }
+  },
+
+  'veggie-protein-complex': {
+    formato: 'Polvo',
+    presentacion: 'Bolsa de 500 g',
+    porcionesPorEnvase: '17 porciones de 28 g',
+    codigo: '',   // dos sabores: ver VITALICA_VARIANTES en data.js
+    diferenciales: [
+      { titulo: 'Tres proteínas vegetales que se completan',
+        texto: 'Arveja, semilla de calabaza y arroz. Ninguna alcanza sola; juntas cubren el perfil de aminoácidos.' },
+      { titulo: 'Sin nada de origen animal',
+        texto: 'Apta para vegetarianos y veganos, y para quien no tolera bien los lácteos.' },
+      { titulo: '20 g de proteína por porción',
+        texto: 'En 28 g de polvo, con 3,1 g de carbohidratos y menos de 0,5 g de azúcares.' },
+      { titulo: 'Endulzada con xilitol y glucósidos de esteviol',
+        texto: 'Sin aspartamo. La versión Natural va directamente sin saborizantes.' }
+    ],
+    galeria: [
+      'assets/img/products/nutricional/veggie-protein-complex.jpg',
+      'assets/img/products/galeria/veggie-protein-complex-1.jpg'
+    ],
+    nutricional: {
+      porcion: '28 g en 200–300 ml de agua',
+      columnas: ['Por porción (28 g)'],
+      filas: [
+        ['Energía',                                '454 kJ / 109 kcal'],
+        ['Grasas (de las cuales saturadas)',       '1,7 g (0,2 g)'],
+        ['Carbohidratos (de los cuales azúcares)', '3,1 g (menos de 0,5 g)'],
+        ['Fibra alimentaria',                      '0,5 g'],
+        ['Proteínas',                              '20 g'],
+        ['Sal',                                    '0,50 g']
+      ],
+      nota: 'Valores de la etiqueta del envase, para una porción preparada con agua.'
+    }
+  },
+
+  'flex-xplode': {
+    formato: 'Polvo',
+    presentacion: 'Pote de 360 g',
+    porcionesPorEnvase: '25 porciones',
+    codigo: '',   // dos sabores: ver VITALICA_VARIANTES en data.js
+    diferenciales: [
+      { titulo: 'MSM en dosis alta',
+        texto: 'Metilsulfonilmetano, el ingrediente central de la fórmula, en cantidad que una cápsula no permitiría.' },
+      { titulo: 'Ácido boswélico',
+        texto: 'Extracto de boswellia, usado desde hace siglos para las articulaciones.' },
+      { titulo: 'Colágeno Duoform',
+        texto: 'Dos formas de colágeno en la misma fórmula, para cartílago y huesos.' },
+      { titulo: 'En polvo, no en cápsula',
+        texto: 'Se absorbe antes y permite llegar a dosis que en cápsulas serían seis o siete por día.' }
+    ],
+    galeria: []
+  },
+
+  'l-glutamine': {
+    formato: 'Polvo micronizado',
+    presentacion: 'Pote de 250 g',
+    porcionesPorEnvase: '60 porciones',
+    codigo: '5901330026430',
+    diferenciales: [
+      { titulo: 'Pura, sin agregados',
+        texto: 'Solo L-glutamina. Sin sabor, sin edulcorantes, sin colorantes: no le cambia el gusto a lo que ya tomás.' },
+      { titulo: 'Micronizada',
+        texto: 'Se disuelve sin grumos incluso en agua fría.' },
+      { titulo: 'El aminoácido más abundante del músculo',
+        texto: 'Y el que más cae cuando el entrenamiento es largo o muy intenso.' },
+      { titulo: 'Grado farmacéutico',
+        texto: 'Fabricada por Olimp Labs bajo los mismos controles que un medicamento.' }
+    ],
+    /* El dorso del pote. Trae la tabla nutricional, que todavía no está
+       transcrita acá porque la foto es de 1000x1000 y la letra no se lee con
+       certeza; entra en la galería para que el visor la pueda acercar. */
+    galeria: [
+      'assets/img/products/nutricional/l-glutamine.webp'
+    ]
+  },
+
+  'collagen': {
+    formato: 'Polvo saborizado',
+    presentacion: 'Pote de 240 g',
+    porcionesPorEnvase: '',   // la etiqueta del dorso todavía no está en el Drive
+    codigo: '',   // dos sabores: ver VITALICA_VARIANTES en data.js
+    diferenciales: [
+      { titulo: '5.000 mg de colágeno marino',
+        texto: 'Por porción, de pescado. Es la dosis que usan los estudios, no una pizca para poder nombrarlo en la etiqueta.' },
+      { titulo: '10 mg de ácido hialurónico',
+        texto: 'En la misma toma, sin tener que sumar otro producto.' },
+      { titulo: 'Con vitamina C',
+        texto: 'El cuerpo la necesita para fabricar su propio colágeno: sin ella, el que tomás rinde menos.' },
+      { titulo: 'Se toma como bebida',
+        texto: 'Saborizado, disuelto en agua. Más fácil de sostener en el tiempo que una cápsula más.' }
+    ],
+    galeria: []
+  },
+
   /* ---------------------------------------------------------------- 06 */
   'iso-plus-powder': {
     formato: 'Polvo',

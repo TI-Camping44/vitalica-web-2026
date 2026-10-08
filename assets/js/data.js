@@ -795,6 +795,122 @@ const VITALICA_PRODUCTOS = [
       { nombre: 'Vitaminas A, D y E',     texto: 'La fórmula las suma a la mezcla.' }
     ]
   },
+  /* LOS CINCO QUE SIGUEN se cargaron el 8/10/2026, junto con el Pure Whey
+     Isolate 95. Todos estaban vendiéndose en Odoo y no estaban en la web.
+     Precio público y códigos de barra salen del ERP; fotos y etiquetas, de
+     las carpetas por producto del Drive de marketing.
+
+     Reviews en 0 a propósito: no hay ninguna todavía y poner un número
+     inventado al lado de cinco estrellas es mentirle al que compra. */
+  {
+    id: 'amino-eaa-xplode',
+    nombre: 'Amino EAA Xplode',
+    categoria: 'construccion-muscular',
+    categoriasExtra: ['resistencia'],
+    precio: null,
+    imagen: 'assets/img/products/amino-eaa-xplode.webp',
+    rating: 4.7, reviews: 0, tags: ['Nuevo'], destacado: true,
+    resumen: 'Los nueve aminoácidos esenciales en polvo: 9.370 mg por porción, con BCAA y vitaminas B.',
+    descripcion: 'Amino EAA Xplode aporta los nueve aminoácidos esenciales —los que el cuerpo no sabe fabricar y tiene que recibir sí o sí de afuera—, con la matriz de BCAA adentro. Se toma durante o después de entrenar, se disuelve rápido y suma niacina y vitamina B6, que ayudan a reducir el cansancio.',
+    modoDeUso: 'Disolvé 1 porción (13 g) en 300–400 ml de agua. Durante o inmediatamente después del entrenamiento.',
+    bandaBeneficio: '9 aminoácidos esenciales · 9.370 mg por porción · con BCAA',
+    beneficios: [
+      { icono: 'pesa',   titulo: 'Los nueve esenciales', texto: 'El cuerpo no los fabrica: o entran con la comida, o no entran.' },
+      { icono: 'rayo',   titulo: 'Durante el entrenamiento', texto: 'Se disuelve rápido y se toma mientras entrenás.' },
+      { icono: 'escudo', titulo: 'Menos cansancio',       texto: 'Niacina y vitamina B6 contribuyen a reducir la fatiga.' }
+    ],
+    ingredientes: [
+      { nombre: 'EAA Mtrx (6.360 mg)', texto: 'Matriz de aminoácidos esenciales, con leucina a la cabeza.' },
+      { nombre: 'Niacina y vitamina B6', texto: 'Apoyan el metabolismo energético.' }
+    ]
+  },
+  {
+    id: 'veggie-protein-complex',
+    nombre: 'Veggie Protein Complex',
+    categoria: 'construccion-muscular',
+    categoriasExtra: [],
+    precio: null,
+    imagen: 'assets/img/products/veggie-protein-complex.webp',
+    rating: 4.6, reviews: 0, tags: ['Nuevo'], destacado: false,
+    resumen: 'Proteína 100% vegetal de arveja, calabaza y arroz: 20 g por porción, sin lácteos.',
+    descripcion: 'Veggie Protein Complex combina proteína de arveja, semilla de calabaza y arroz para armar un perfil de aminoácidos completo sin ningún ingrediente de origen animal. Aporta 20 g de proteína por porción y suma xilitol y fibra de achicoria. Es la opción para quien es vegano, vegetariano o simplemente no tolera bien los lácteos.',
+    modoDeUso: 'Disolvé 1 porción (28 g) en 200–300 ml de agua, según qué tan intenso lo quieras. 1 a 2 porciones por día.',
+    bandaBeneficio: 'Proteína 100% vegetal · arveja, calabaza y arroz · 20 g por porción',
+    beneficios: [
+      { icono: 'hoja',   titulo: '100% vegetal',     texto: 'Sin lácteos, sin huevo, sin nada de origen animal.' },
+      { icono: 'pesa',   titulo: '20 g de proteína', texto: 'Por porción de 28 g, con perfil completo de aminoácidos.' },
+      { icono: 'escudo', titulo: 'Tres fuentes',     texto: 'Arveja, calabaza y arroz se complementan entre sí.' }
+    ],
+    ingredientes: [
+      { nombre: 'Arveja, calabaza y arroz', texto: 'Tres proteínas vegetales que juntas cubren todos los aminoácidos.' },
+      { nombre: 'Fibra de achicoria',       texto: 'Fructooligosacáridos que suman fibra a la porción.' }
+    ]
+  },
+  {
+    id: 'flex-xplode',
+    nombre: 'Flex Xplode',
+    categoria: 'vitalidad',
+    categoriasExtra: [],
+    precio: null,
+    imagen: 'assets/img/products/flex-xplode.webp',
+    rating: 4.7, reviews: 0, tags: ['Nuevo'], destacado: false,
+    resumen: 'Fórmula para cartílago y articulaciones: MSM en dosis alta, ácido boswélico y colágeno Duoform.',
+    descripcion: 'Flex Xplode está pensado para las articulaciones de quien entrena fuerte y hace años. Combina MSM en dosis alta, extracto de boswellia y colágeno en formato Duoform, en polvo, que se absorbe más rápido que una cápsula y permite dosis más grandes.',
+    modoDeUso: 'Disolvé 1 porción en 300 ml de agua, una vez por día. Es un producto de uso sostenido: se nota con el tiempo, no en una semana.',
+    bandaBeneficio: 'MSM en dosis alta · ácido boswélico · colágeno Duoform',
+    beneficios: [
+      { icono: 'escudo',  titulo: 'Cartílago y huesos', texto: 'Formulado para las articulaciones que aguantan la carga.' },
+      { icono: 'hoja',    titulo: 'Ácido boswélico',    texto: 'Extracto de boswellia, usado tradicionalmente para las articulaciones.' },
+      { icono: 'balanza', titulo: 'En polvo',           texto: 'Permite dosis más altas que una cápsula y se absorbe antes.' }
+    ],
+    ingredientes: [
+      { nombre: 'MSM',               texto: 'Metilsulfonilmetano, en dosis alta.' },
+      { nombre: 'Colágeno Duoform',  texto: 'Dos formas de colágeno en la misma fórmula.' }
+    ]
+  },
+  {
+    id: 'l-glutamine',
+    nombre: 'L-Glutamine Powder',
+    categoria: 'construccion-muscular',
+    categoriasExtra: ['vitalidad'],
+    precio: null,
+    imagen: 'assets/img/products/l-glutamine.webp',
+    rating: 4.7, reviews: 0, tags: ['Nuevo'], destacado: false,
+    resumen: 'L-glutamina micronizada pura: 60 porciones, sin sabor, para sumar a cualquier batido.',
+    descripcion: 'La glutamina es el aminoácido más abundante del músculo y el que más cae cuando el entrenamiento es duro o largo. Esta es L-glutamina micronizada pura, sin sabor ni agregados, para mezclar con agua o sumar al batido de proteína sin cambiarle el gusto.',
+    modoDeUso: '1 porción por día, en agua o en tu batido. Los días de entrenamiento, después de entrenar.',
+    bandaBeneficio: 'L-glutamina micronizada · 60 porciones · sin sabor',
+    beneficios: [
+      { icono: 'escudo', titulo: 'Recuperación',  texto: 'El aminoácido más abundante del músculo, y el que más se consume al entrenar.' },
+      { icono: 'rayo',   titulo: 'Micronizada',   texto: 'Se disuelve sin grumos en agua fría.' },
+      { icono: 'hoja',   titulo: 'Sin sabor',     texto: 'No le cambia el gusto a nada: se suma a lo que ya tomás.' }
+    ],
+    ingredientes: [
+      { nombre: 'L-glutamina', texto: 'Pura y micronizada, sin saborizantes ni edulcorantes.' }
+    ]
+  },
+  {
+    id: 'collagen',
+    nombre: 'Collagen',
+    categoria: 'vitalidad',
+    categoriasExtra: [],
+    precio: null,
+    imagen: 'assets/img/products/collagen.webp',
+    rating: 4.6, reviews: 0, tags: ['Nuevo'], destacado: false,
+    resumen: 'Colágeno marino 5.000 mg con 10 mg de ácido hialurónico y vitamina C, en polvo saborizado.',
+    descripcion: 'Collagen de Olimp Labs aporta 5.000 mg de colágeno de pescado por porción, con 10 mg de ácido hialurónico y vitamina C, que el cuerpo necesita para producir su propio colágeno. Viene saborizado y se toma como una bebida, no como una cápsula más.',
+    modoDeUso: 'Disolvé 1 porción en 200–250 ml de agua, una vez por día.',
+    bandaBeneficio: 'Colágeno marino 5.000 mg · ácido hialurónico · con vitamina C',
+    beneficios: [
+      { icono: 'hoja',    titulo: 'Colágeno marino',   texto: '5.000 mg por porción, de pescado.' },
+      { icono: 'gota',    titulo: 'Ácido hialurónico', texto: '10 mg en la misma porción.' },
+      { icono: 'escudo',  titulo: 'Con vitamina C',    texto: 'El cuerpo la necesita para fabricar su propio colágeno.' }
+    ],
+    ingredientes: [
+      { nombre: 'Colágeno de pescado', texto: '5.000 mg por porción.' },
+      { nombre: 'Ácido hialurónico',   texto: '10 mg, en la misma toma.' }
+    ]
+  },
   {
     id: 'iso-plus-powder',
     nombre: 'Iso Plus Powder',
@@ -1468,6 +1584,11 @@ const VITALICA_VARIANTES = {
     // De la carpeta PROTEINA OTROS SABORES / 700 g / Vainilla Ice Cream del
     // Drive de marketing. Bajada el 16/9/2026.
     { codigo: '5901330081705', sabor: 'Vainilla Ice Cream', icono: '🍨', tamano: '700 g', imagen: 'assets/img/products/variantes/5901330081705.jpg' },
+    /* Sabor nuevo, agregado el 8/10/2026: estaba en Odoo con 291 unidades y
+       la web no lo ofrecía. El render sale de PROTEÍNAS / CHOCOLATE DUBAI del
+       Drive. Mismo precio que los demás de 700 g, así que no mueve el "Desde"
+       de la ficha. */
+    { codigo: '5901330100277', sabor: 'Chocolate Dubai',    icono: '🍫', tamano: '700 g', imagen: 'assets/img/products/variantes/5901330100277.webp' },
     { codigo: '5901330064029', sabor: 'Doble Chocolate',    icono: '🍫', tamano: '2270 g', imagen: 'assets/img/products/variantes/5901330064029.png' },
     { codigo: '5901330044496', sabor: 'Frutilla',           icono: '🍓', tamano: '2270 g' },
     { codigo: '5901330044373', sabor: 'Vainilla',           icono: '🍦', tamano: '2270 g' },
@@ -1513,6 +1634,38 @@ const VITALICA_VARIANTES = {
     { codigo: '5901330038426', sabor: 'Vainilla',  icono: '🍦', tamano: '600 g' },
     { codigo: '5901330038501', sabor: 'Frutilla',  icono: '🍓', tamano: '600 g' },
     { codigo: '5901330038525', sabor: 'Chocolate', icono: '🍫', tamano: '600 g' }
+  ],
+
+  /* Los cuatro de abajo, cargados el 8/10/2026. Van sin foto por variante
+     por el mismo motivo que el Isolate: el Drive trae un render por producto,
+     no por sabor, y repetir la misma imagen haría creer que el selector no
+     responde. */
+  'amino-eaa-xplode': [
+    { codigo: '5901330062889', sabor: 'Fruit Punch', icono: '🍹', tamano: '520 g' },
+    { codigo: '5901330070785', sabor: 'Naranja',     icono: '🍊', tamano: '520 g' },
+    { codigo: '5901330062872', sabor: 'Piña',        icono: '🍍', tamano: '520 g' }
+  ],
+
+  'veggie-protein-complex': [
+    { codigo: '5901330063787', sabor: 'Chocolate', icono: '🍫', tamano: '500 g' },
+    { codigo: '5901330063770', sabor: 'Natural',   icono: '🌿', tamano: '500 g' }
+  ],
+
+  'flex-xplode': [
+    { codigo: '5901330078804', sabor: 'Pomelo',  icono: '🍊', tamano: '360 g' },
+    { codigo: '5901330078798', sabor: 'Naranja', icono: '🍊', tamano: '360 g' }
+  ],
+
+  'collagen': [
+    { codigo: '5901330097256', sabor: 'Sandía', icono: '🍉', tamano: '240 g' },
+    { codigo: '5901330093593', sabor: 'Piña',   icono: '🍍', tamano: '240 g' }
+  ],
+
+  /* Un solo formato y un solo sabor (no tiene): igual lleva su entrada para
+     que el pedido viaje con el código de barras y Odoo cargue la línea
+     correcta sin que nadie la busque a mano. */
+  'l-glutamine': [
+    { codigo: '5901330026430', sabor: 'Sin sabor', icono: '💧', tamano: '250 g' }
   ],
 
   'iso-plus-powder': [
