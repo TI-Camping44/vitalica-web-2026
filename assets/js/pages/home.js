@@ -242,12 +242,22 @@
 
        Va acá además de en productos.js porque son dos listas distintas: esta
        es la del home, que muestra la línea entera sin filtros. Facu lo pidió
-       mirando justamente esta. */
+       mirando justamente esta.
+
+       El segundo criterio es "destacado", que antes se aplicaba con `order`
+       desde tema-2026.css. Eran dos órdenes peleando: el HTML decía una cosa
+       y el CSS dibujaba otra, y ganaba el CSS. Por eso el Vita-min 40+ salía
+       en la fila de abajo siendo la segunda tarjeta. Ahora los dos criterios
+       viven acá, en el mismo sort, y el orden del HTML es el que se ve.
+
+       Array.sort es estable desde ES2019, así que adentro de cada bloque se
+       respeta el orden de data.js, que es el que eligió marketing. */
     var nuevoPrimero = VITALICA_PRODUCTOS.slice().sort(function (a, b) {
       function esNuevo(p) {
         return (p.tags || []).some(function (t) { return /nuevo/i.test(t); }) ? 1 : 0;
       }
-      return esNuevo(b) - esNuevo(a);
+      return (esNuevo(b) - esNuevo(a)) ||
+             ((b.destacado ? 1 : 0) - (a.destacado ? 1 : 0));
     });
     contProductos.innerHTML = nuevoPrimero.map(function (p) {
       return Vitalica.cardProducto(p);

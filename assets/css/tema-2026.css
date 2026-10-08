@@ -857,8 +857,18 @@
   color: #fff;
 }
 
-[data-tema="2026"] [data-productos] .card-producto              { order: 2; }
-[data-tema="2026"] [data-productos] .card-producto[data-destacado] { order: 1; }
+/* El orden ya NO se hace acá.  ·  8/10/2026
+   --------------------------------------------------------------------------
+   Estas dos reglas ponian los destacados adelante con `order`, sin tocar los
+   datos. Funcionó mientras el único criterio fue "destacado", pero al pedir
+   que los productos nuevos vayan primero quedaron dos ordenes peleando: el
+   HTML decia una cosa y el CSS dibujaba otra. En la grilla se veia que el
+   Vita-min 40+ era la segunda tarjeta del HTML y aparecia en la fila de
+   abajo.
+
+   Ahora ordena home.js, primero por "Nuevo" y despues por destacado, y acá
+   no queda nada: el orden del HTML es el que se ve. Un solo lugar donde
+   mirar cuando el orden no sea el esperado. */
 
 
 /* ==========================================================================
