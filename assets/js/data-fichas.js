@@ -315,39 +315,64 @@ const VITALICA_FICHAS_TECNICAS = {
   'amino-eaa-xplode': {
     formato: 'Polvo',
     presentacion: 'Pote de 520 g',
-    porcionesPorEnvase: '40 porciones de 13 g',
+    porcionesPorEnvase: '43 porciones de 12 g',
     codigo: '',   // tres sabores: ver VITALICA_VARIANTES en data.js
     diferenciales: [
       { titulo: 'Los nueve esenciales, no solo los BCAA',
         texto: 'Muchos productos traen tres aminoácidos. Este trae los nueve que el cuerpo no sabe fabricar, con la matriz de BCAA adentro.' },
-      { titulo: '9.370 mg de aminoácidos por porción',
-        texto: 'De los cuales 6.360 mg son la matriz de esenciales, encabezada por 1.560 mg de leucina.' },
+      { titulo: '8.430 mg de aminoácidos por porción',
+        texto: 'Con 2.125 mg de leucina, que es el aminoácido que dispara la síntesis de proteína muscular.' },
       { titulo: 'Para tomar mientras entrenás',
         texto: 'Se disuelve rápido y cae liviano: menos de 0,5 g de carbohidratos y de grasa por porción.' },
       { titulo: 'Con niacina y vitamina B6',
         texto: 'Las dos contribuyen a reducir el cansancio y la fatiga, y a un metabolismo energético normal.' }
     ],
     galeria: [
-      'assets/img/products/nutricional/amino-eaa-xplode.jpg',
-      'assets/img/products/galeria/amino-eaa-xplode-1.jpg'
+      'assets/img/products/nutricional/amino-eaa-xplode.webp'
     ],
+    /* REEMPLAZADA EL 8/10/2026 con la foto del envase que vende Vitalica.
+       -----------------------------------------------------------------------
+       La tabla anterior la había leído de una foto del Drive que resultó ser
+       de OTRA versión del producto: decía 40 porciones de 13 g, 9.370 mg de
+       aminoácidos y 51 kcal. Lo marqué como discrepancia contra la ficha
+       técnica de Martín, que decía 43 porciones de 12 g y 8.430 mg, y pedí
+       que confirmaran cuál entra al país.
+       Mandaron la foto del envase real y coincide con la ficha técnica. Así
+       que manda esta, y de paso se cambió la foto del producto: la que
+       estaba publicada era la del envase viejo.
+
+       Las vitaminas salieron de la tabla. La ficha técnica las menciona y la
+       etiqueta anterior las declaraba, pero esta no las incluye en la
+       información nutricional, y lo que se publica tiene que ser lo que dice
+       el envase que la persona va a recibir. */
     nutricional: {
-      porcion: '13 g en 300–400 ml de agua',
-      columnas: ['Por porción (13 g)'],
+      porcion: '12 g en 150 ml de agua fría',
+      columnas: ['Por porción (12 g)'],
       filas: [
-        ['Energía',                                '216 kJ / 51 kcal'],
+        ['Energía',                                '188 kJ / 44 kcal'],
         ['Grasas (de las cuales saturadas)',       'menos de 0,5 g (menos de 0,1 g)'],
         ['Carbohidratos (de los cuales azúcares)', 'menos de 0,5 g (menos de 0,5 g)'],
-        ['Proteínas',                              '8,0 g'],
-        ['Sal',                                    '0,25 g'],
-        ['Niacina',                                '4,8 mg'],
-        ['Vitamina B6',                            '0,5 mg'],
-        ['Aminoácidos totales',                    '9.370 mg'],
-        ['— de los cuales matriz EAA',             '6.360 mg'],
-        ['— L-leucina',                            '1.560 mg'],
-        ['— L-lisina',                             '1.200 mg'],
-        ['— L-valina',                             '1.040 mg'],
-        ['— L-isoleucina',                         '800 mg']
+        ['Proteínas',                              '6,1 g'],
+        ['Sal',                                    '0,40 g'],
+        ['Aminoácidos totales',                    '8.430 mg'],
+        ['— L-leucina',                            '2.125 mg'],
+        ['— L-valina',                             '1.418 mg'],
+        ['— L-lisina',                             '1.325 mg'],
+        ['— L-isoleucina',                         '1.120 mg'],
+        ['— L-treonina',                           '683 mg'],
+        ['— L-fenilalanina',                       '630 mg'],
+        ['— L-metionina',                          '426 mg'],
+        ['— ácido L-glutámico',                    '227 mg'],
+        ['— ácido L-aspártico',                    '132 mg'],
+        ['— L-prolina',                            '76 mg'],
+        ['— L-alanina',                            '62 mg'],
+        ['— L-serina',                             '62 mg'],
+        ['— L-arginina',                           '30 mg'],
+        ['— L-tirosina',                           '30 mg'],
+        ['— L-cisteína',                           '24 mg'],
+        ['— glicina',                              '23 mg'],
+        ['— L-histidina',                          '22 mg'],
+        ['— L-triptófano',                         '16 mg']
       ],
       nota: 'Contiene leche: lleva hidrolizado de suero, así que no es apto en alergia a la proteína láctea ni para veganos. No apto en fenilcetonuria, por la fenilalanina libre. Valores de la etiqueta del envase.'
     }

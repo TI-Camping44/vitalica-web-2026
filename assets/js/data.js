@@ -814,10 +814,10 @@ const VITALICA_PRODUCTOS = [
     precio: null,
     imagen: 'assets/img/products/amino-eaa-xplode.webp',
     rating: 4.7, reviews: 0, tags: ['Nuevo'], destacado: true,
-    resumen: 'Los nueve aminoácidos esenciales en polvo: 9.370 mg por porción, con BCAA y vitaminas B.',
+    resumen: 'Los nueve aminoácidos esenciales en polvo: 8.430 mg por porción, con 2.125 mg de leucina.',
     descripcion: 'Amino EAA Xplode aporta los nueve aminoácidos esenciales —los que el cuerpo no sabe fabricar y tiene que recibir sí o sí de afuera—, con la matriz de BCAA adentro. Se toma durante o después de entrenar, se disuelve rápido y suma niacina y vitamina B6, que ayudan a reducir el cansancio.',
-    modoDeUso: 'Disolvé 1 porción (13 g) en 300–400 ml de agua. Durante o inmediatamente después del entrenamiento.',
-    bandaBeneficio: '9 aminoácidos esenciales · 9.370 mg por porción · con BCAA',
+    modoDeUso: 'Disolvé 1 porción (12 g, medida y media) en 150 ml de agua fría y tomalo enseguida. Durante o inmediatamente después del entrenamiento.',
+    bandaBeneficio: '9 aminoácidos esenciales · 8.430 mg por porción · 43 porciones',
     beneficios: [
       { icono: 'pesa',   titulo: 'Los nueve esenciales', texto: 'El cuerpo no los fabrica: o entran con la comida, o no entran.' },
       { icono: 'rayo',   titulo: 'Durante el entrenamiento', texto: 'Se disuelve rápido y se toma mientras entrenás.' },
