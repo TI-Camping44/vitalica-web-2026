@@ -2696,3 +2696,17 @@
     grid-column: 1 / -1;
   }
 }
+
+
+/* ==========================================================================
+   23. LA BANDA DE AVISO, EN EL ORDEN DEL HOME 2026
+   --------------------------------------------------------------------------
+   En este tema el <main> es una grilla y el orden de las secciones lo decide
+   `order`, no el HTML (ver la sección 16). Una sección sin regla cae al 6, o
+   sea al final, y el aviso terminaba abajo de todo.
+
+   Va con order 2, el mismo que #productos: cuando dos elementos comparten
+   order, manda el orden del HTML, y la banda está escrita antes. Así queda
+   justo arriba de los productos sin tener que renumerar todo lo demás.
+   ========================================================================== */
+[data-tema="2026"] main > .banda-aviso { order: 2; }

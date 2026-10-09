@@ -5162,3 +5162,85 @@ body.con-visor { overflow: hidden; }
 @media (min-width: 1180px) {
   .pilares-grid--angosta { grid-template-columns: repeat(3, 1fr); }
 }
+
+
+/* ==========================================================================
+   BANDA DE AVISO — la pieza terminada que manda Olimp
+   --------------------------------------------------------------------------
+   Ancho completo y sin contenedor: la pieza viene compuesta hasta el borde y
+   meterla en una caja centrada con márgenes la convertiría en una foto más.
+
+   El alto sale del 16:9 de la pieza, no de un número elegido a mano, así que
+   nunca se recorta: lo que mandó la marca es lo que se ve, con su titular
+   arriba y su letra legal abajo. Se planta en 760 px porque más que eso, en
+   un monitor ancho, el aviso solo empuja los productos fuera de la pantalla.
+   ========================================================================== */
+.banda-aviso { background: #000; }
+
+.banda-aviso__pieza {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 760px;
+  overflow: hidden;
+}
+
+/* La imagen y el video ocupan el mismo lugar, uno encima del otro. La imagen
+   es la que está siempre; el video, cuando puede, la tapa. */
+.banda-aviso__medio {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* --- El botón ------------------------------------------------------------
+   Abajo y centrado. No va sobre la pieza sino apoyado en una franja oscura
+   que nace de la nada: sin ella, un botón naranja sobre el verde claro del
+   aviso queda flotando, y sobre el verde oscuro se pierde. La franja es
+   suave y arranca al 62% para no tocar el envase ni el titular. */
+.banda-aviso__pie {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  justify-content: center;
+  padding: var(--space-6) var(--space-4) var(--space-5);
+  background: linear-gradient(180deg,
+    rgba(10, 10, 12, 0.00) 0%,
+    rgba(10, 10, 12, 0.42) 62%,
+    rgba(10, 10, 12, 0.72) 100%);
+  pointer-events: none;      /* la franja no roba clics */
+}
+.banda-aviso__pie .btn { pointer-events: auto; }
+
+/* En celular el 16:9 queda una tira muy baja y la pieza se vuelve ilegible:
+   el envase mide dos centímetros. Se deja crecer a 4:5, que es vertical, y el
+   recorte toma el centro, donde está el producto. El titular de la izquierda
+   se pierde en parte, pero entre leer "Royal taste" y ver qué se vende, se ve
+   qué se vende. */
+@media (max-width: 760px) {
+  .banda-aviso__pieza { aspect-ratio: 4 / 5; max-height: none; }
+  .banda-aviso__medio { object-position: 62% 50%; }
+
+  /* "Ver el Whey Chocolate Dubai" con el cuerpo grande mide más que la
+     pantalla y se cortaba contra el borde derecho. Acá el botón se achica
+     hasta donde haga falta en vez de desbordar, y si aun así no entra, el
+     texto parte en dos líneas: un botón de dos renglones se lee, uno
+     cortado por la mitad no. */
+  .banda-aviso__pie { padding-inline: var(--space-4); }
+  .banda-aviso__pie .btn {
+    max-width: 100%;
+    font-size: var(--fs-sm);
+    padding-inline: var(--space-5);
+    white-space: normal;
+    text-align: center;
+  }
+}
+
+/* Quien pidió reducir movimiento no recibe el video (lo decide home.js), pero
+   por si el navegador igual lo reproduce, acá se queda quieto. */
+@media (prefers-reduced-motion: reduce) {
+  .banda-aviso__video { display: none; }
+}

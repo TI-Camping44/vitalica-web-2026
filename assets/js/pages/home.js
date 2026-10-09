@@ -202,6 +202,89 @@
     reiniciarAutoplay();
   }
 
+  /* ---------- AVISO DE OLIMP (banda de ancho completo) ----------
+     La pieza que manda la marca, entera y sin nada escrito encima. Ver el
+     porqué en VITALICA_CONFIG.avisoHome, en data.js.
+
+     El video arranca solo pero con las mismas reservas que el del hero: no
+     se descarga ni un byte si el visitante pidió "reducir movimiento" o si
+     el navegador avisa que la conexión es cara o lenta. En esos casos queda
+     la imagen, que es la misma pieza quieta, y no se pierde nada más que el
+     movimiento. */
+  var contAviso = document.querySelector('[data-aviso-home]');
+  var aviso = VITALICA_CONFIG.avisoHome;
+  if (contAviso) {
+    if (!aviso || !aviso.activo || !aviso.imagen) {
+      // Sin aviso no queda una sección vacía ocupando lugar: se saca del todo.
+      contAviso.remove();
+    } else {
+      function movimientoPermitido() {
+        try {
+          if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+        } catch (e) {}
+        var c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+        if (c) {
+          if (c.saveData) return false;
+          if (/(^|-)(2g|3g)$/.test(String(c.effectiveType || ''))) return false;
+        }
+        return true;
+      }
+
+      var conVideoAviso = aviso.video && movimientoPermitido();
+
+      contAviso.hidden = false;
+      contAviso.innerHTML =
+        '<div class="banda-aviso__pieza">' +
+          /* La imagen está siempre, también cuando hay video: es el poster,
+             y es lo que se ve mientras el video baja. */
+          '<img class="banda-aviso__medio" src="' + aviso.imagen + '" ' +
+               'alt="' + (aviso.alt || '') + '" width="1920" height="1080" loading="lazy">' +
+          (conVideoAviso
+            ? '<video class="banda-aviso__medio banda-aviso__video" ' +
+                     'muted playsinline loop preload="none" ' +
+                     'poster="' + aviso.imagen + '" aria-hidden="true" tabindex="-1">' +
+                '<source src="' + aviso.video + '" type="video/mp4">' +
+              '</video>'
+            : '') +
+          (aviso.cta
+            ? '<div class="banda-aviso__pie">' +
+                '<a class="btn btn--primario btn--grande" href="' + aviso.cta.href + '">' +
+                  aviso.cta.texto +
+                '</a>' +
+              '</div>'
+            : '') +
+        '</div>';
+
+      /* El video se descarga recién cuando la banda está por entrar en
+         pantalla. Arriba de todo hay un hero que también puede tener video:
+         bajar los dos a la vez le saca ancho de banda al que el visitante
+         está mirando. Y si nunca baja hasta acá, no gastó nada. */
+      var vid = contAviso.querySelector('video');
+      if (vid) {
+        var encender = function () {
+          if (vid.dataset.arrancado) return;
+          vid.dataset.arrancado = '1';
+          vid.load();
+          var intento = vid.play();
+          // play() puede ser rechazada (política de autoplay del navegador).
+          // No es un error que haya que mostrar: queda la imagen y listo.
+          if (intento && intento.catch) intento.catch(function () {});
+        };
+
+        if ('IntersectionObserver' in window) {
+          var obs = new IntersectionObserver(function (entradas) {
+            entradas.forEach(function (e) {
+              if (e.isIntersecting) { encender(); obs.disconnect(); }
+            });
+          }, { rootMargin: '200px' });
+          obs.observe(contAviso);
+        } else {
+          encender();
+        }
+      }
+    }
+  }
+
   /* ---------- METAS ("¿Qué querés lograr?") ---------- */
   var contMetas = document.querySelector('[data-metas]');
   if (contMetas) {

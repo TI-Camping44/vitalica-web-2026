@@ -63,6 +63,43 @@ const VITALICA_CONFIG = {
   // Catálogo PDF (cada producto enlaza a su página con #page=N)
   catalogo: { archivo: 'catalogo-vitalica-ligera.pdf.pdf' },
 
+  /* AVISO DE OLIMP EN EL HOME  ·  9/10/2026
+     ------------------------------------------------------------------------
+     Una banda de ancho completo, arriba de los productos, para las piezas que
+     Olimp manda ya terminadas.
+
+     POR QUÉ NO VA EN EL HERO, que era lo primero que probamos. El hero es una
+     banda de 3:1 y estas piezas vienen en 16:9. Para que entre entera había
+     que estirar el hero de 448 a 680 px, y eso se lo come también a las otras
+     tres diapositivas, empujando los productos abajo del pliegue. Y dejarla
+     recortada tampoco servía: el corte se lleva la línea legal de abajo
+     ("FOOD SUPPLEMENT", "*imagen, producto saborizado y coloreado"), que en un
+     suplemento no es decorativa.
+
+     Acá la pieza manda. La banda toma el alto que su 16:9 pide y no hay texto
+     nuestro encima: el aviso ya trae el suyo, con su tipografía y su dorado.
+     Lo único que le agregamos es el botón, que es lo único que le falta:
+     decir dónde se compra.
+
+     'activo' en false apaga la banda sin borrar nada. Se vuelve a prender el
+     día que Olimp mande la próxima pieza, cambiando las tres líneas de abajo.
+
+     EL VIDEO NO VIAJA EN LOS PAQUETES, igual que el del hero. Se sube una sola
+     vez por cPanel a public_html/assets/video/. La imagen SÍ viaja: es liviana
+     y es lo que se ve mientras el video carga, si falla, o si el visitante
+     pidió reducir movimiento. */
+  avisoHome: {
+    activo: true,
+    // Whey Protein Complex 100% sabor Chocolate Dubai. El original que pasó
+    // Martín pesaba 26,7 MB (export de master a 22 Mbps); convertido a 1,41 MB
+    // sin audio, con la imagen intacta.
+    video: 'assets/video/whey-dubai.mp4',
+    imagen: 'assets/img/hero/portada-whey-dubai.jpg',
+    // Para quien no ve la pieza: lectores de pantalla y buscadores.
+    alt: 'Whey Protein Complex 100% de Olimp, nuevo sabor Chocolate Dubai',
+    cta: { texto: 'Ver el Whey Chocolate Dubai', href: 'producto.html?id=whey-protein-complex' }
+  },
+
   // Google Analytics 4 (el mismo ID que ya corre en producción)
   analytics: { ga4: 'G-TE97P39PW1' },
 
