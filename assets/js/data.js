@@ -1749,6 +1749,16 @@ const VITALICA_IMAGEN_POR_TAMANO = {
   },
   'redweiler': {
     '480 g': 'assets/img/products/variantes/redweiler-480g.png'
+  },
+  /* El sobre del Isolate estaba en el repo desde siempre y no lo usaba nadie:
+     elegir "Sobre 35 g" mostraba la bolsa de 600 g. Acá el sobre no depende
+     del sabor —el render es el mismo para vainilla y frutilla— así que va por
+     tamaño y no por variante.
+     Y sí, el sobre sigue siendo el amarillo de la Black Series aunque la
+     bolsa haya pasado al dorado: lo confirmé contra el render que marketing
+     subió al Drive el 7/10/2026. No es una foto vieja. */
+  'pure-whey-isolate-95': {
+    'Sobre 35 g': 'assets/img/products/pure-whey-isolate-95-sachet.webp'
   }
   // Iso Plus 700 g queda afuera a propósito: el único archivo que hay de ese
   // tamaño es el de limón, y usarlo como genérico mostraría un envase amarillo
@@ -2657,14 +2667,24 @@ const Datos = {
        mismo producto en otra medida, es otra cosa, y al lado del precio de
        la bolsa se lee como un error.
 
-       Un sobre solo ilustra a otro sobre. Para una bolsa o un pote es mejor
-       la foto genérica del producto, que al menos tiene la forma correcta. */
+       El bloqueo va en UN SOLO SENTIDO, y esto costó una vuelta: primero lo
+       puse simétrico y salió peor. Elegir Chocolate Dubai en sobre se
+       quedaba sin candidato y caía en la foto genérica, que es la bolsa
+       Doble Chocolate: se perdía el sabor, que es justo lo que este paso
+       vino a salvar.
+
+       La asimetría tiene sentido. Un sobre no puede hacer de bolsa porque
+       al lado del precio de la bolsa se lee como un error de carga. Una
+       bolsa sí puede hacer de sobre: muestra el sabor correcto, que es lo
+       que la persona acaba de tocar, y abajo el sitio aclara de qué
+       presentación es la foto. */
     function esSobre(x) { return /sobre|sachet/i.test(String(x.tamano || '')); }
     var vEsSobre = esSobre(v);
 
     var otras = this.variantes(idProducto).filter(function (x) {
       if (x.sabor !== v.sabor || !x.imagen || x.tamano === v.tamano) return false;
-      return esSobre(x) === vEsSobre;
+      if (esSobre(x) && !vEsSobre) return false;   // un sobre no hace de bolsa
+      return true;
     });
     return otras.length ? otras[0] : null;
   },
