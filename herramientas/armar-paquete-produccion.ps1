@@ -125,7 +125,12 @@ foreach ($n in ($nombradas | Sort-Object)) {
 # nunca entraba en el paquete, así que en el servidor daba 404: es el archivo
 # que el navegador pide solo cuando una página no declara su ícono, y también
 # el que usan los marcadores y algunos lectores de feeds.
-$sueltos = @('*.html', '*.php', 'htaccess', 'robots.txt', 'sitemap.xml', 'odoo-mapeo.json', 'favicon.ico')
+# Los PDF tampoco viajaban, y eso dejaba el botón "Ver catálogo" apuntando a
+# un archivo que en el servidor daba 404. Va el catálogo por nombre y no
+# '*.pdf' a propósito: en la raíz hay otros PDF de trabajo (la guía del
+# equipo, por ejemplo) que no tienen por qué quedar públicos.
+$sueltos = @('*.html', '*.php', 'htaccess', 'robots.txt', 'sitemap.xml', 'odoo-mapeo.json',
+             'favicon.ico', 'catalogo-vitalica.pdf')
 foreach ($p in $sueltos) {
   Get-ChildItem $raiz -Filter $p -File -ErrorAction SilentlyContinue |
     ForEach-Object { Copy-Item $_.FullName -Destination $destino -Force }

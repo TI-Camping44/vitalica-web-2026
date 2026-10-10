@@ -61,7 +61,19 @@ const VITALICA_CONFIG = {
   },
 
   // Catálogo PDF (cada producto enlaza a su página con #page=N)
-  catalogo: { archivo: 'catalogo-vitalica-ligera.pdf.pdf' },
+  /* CATÁLOGO NUEVO  ·  10/10/2026
+     El anterior (catalogo-vitalica-ligera.pdf.pdf) quedó obsoleto: no tenía
+     los seis productos que entraron en octubre ni el sabor Chocolate Dubai.
+     Este trae 29 páginas y es el que mandó marketing.
+
+     Ojo con dos cosas si algún día se cambia de nuevo:
+       · Las páginas cambian. Cada ficha tiene su `paginaCatalogo` y el botón
+         "Ver catálogo" salta ahí con #page=. Si el PDF cambia y los números
+         no, el botón abre la página equivocada, que es peor que no saltar.
+       · El PDF tiene que estar en la lista de archivos sueltos del
+         empaquetador. Hasta hoy no estaba y por eso el catálogo viejo daba
+         404 en el servidor: el enlace existía y el archivo no. */
+  catalogo: { archivo: 'catalogo-vitalica.pdf' },
 
   /* AVISO DE OLIMP EN EL HOME  ·  9/10/2026
      ------------------------------------------------------------------------
@@ -1480,7 +1492,7 @@ const VITALICA_COMBOS = [
    -------------------------------------------------------------------------- */
 const VITALICA_FICHAS = {
   'whey-protein-complex': {
-    paginaCatalogo: 5,
+    paginaCatalogo: 7,
     porcion: 'Por porción (35 g): 26 g de proteínas, 3,9 g de carbohidratos y 1,5 g de grasas.',
     stats: [
       { label: 'Proteínas', valor: '26 g' },
@@ -1496,7 +1508,7 @@ const VITALICA_FICHAS = {
     ]
   },
   'creatine-monohydrate': {
-    paginaCatalogo: 13,
+    paginaCatalogo: 17,
     porcion: 'Por porción (3,4 g): 3,4 g de creatina monohidrato, 0 kcal.',
     stats: [
       { label: 'Creatina', valor: '3,4 g' },
@@ -1506,7 +1518,7 @@ const VITALICA_FICHAS = {
     sabores: [{ icono: '⚪', nombre: 'Sin sabor' }]
   },
   'redweiler': {
-    paginaCatalogo: 10,
+    paginaCatalogo: 14,
     porcion: 'Por porción (12 g): beta-alanina 2200 mg, creatina total 1845 mg, cafeína 200 mg.',
     stats: [
       { label: 'Beta alanina', valor: '2200 mg' },
@@ -1520,7 +1532,7 @@ const VITALICA_FICHAS = {
     ]
   },
   'knockout-2': {
-    paginaCatalogo: 11,
+    paginaCatalogo: 15,
     porcion: 'Por porción (6,1 g): beta-alanina 2100 mg, L-arginina 1100 mg, L-citrulina 600 mg, taurina 600 mg, cafeína 200 mg.',
     stats: [
       { label: 'Beta alanina', valor: '2100 mg' },
@@ -1530,7 +1542,7 @@ const VITALICA_FICHAS = {
     sabores: [{ icono: '🍋', nombre: 'Fresh Citrus' }]
   },
   'beta-alanina-xplode': {
-    paginaCatalogo: 15,
+    paginaCatalogo: 19,
     porcion: 'Por porción (9,6 g): beta-alanina 1600 mg, L-histidina 80 mg, bicarbonato de sodio 400 mg, vitamina B6 0,98 mg.',
     stats: [
       { label: 'Beta alanina', valor: '1600 mg' },
@@ -1540,7 +1552,7 @@ const VITALICA_FICHAS = {
     sabores: [{ icono: '🍊', nombre: 'Naranja' }]
   },
   'iso-plus-powder': {
-    paginaCatalogo: 8,
+    paginaCatalogo: 12,
     // 15 g, no 18. El badge decía 18 g mientras la tabla nutricional de más
     // abajo en la MISMA página decía 15 g. El catálogo oficial (p08) confirma
     // 15 g, de los cuales 12 g de azúcares. Corregido el 16/9/2026.
@@ -1557,7 +1569,7 @@ const VITALICA_FICHAS = {
     ]
   },
   'vitamin-multiple-sport': {
-    paginaCatalogo: 17,
+    paginaCatalogo: 23,
     porcion: 'Por porción (1 cápsula): Vit. A 800 µg, Vit. D 10 µg, Vit. E 24 mg, Vit. C 290 mg, Vit. B1 19,4 mg, Vit. B2 19,6 mg, niacina 31 mg, Vit. B6 18,8 mg, Vit. B12 23 µg.',
     stats: [
       { label: 'Vitamina C', valor: '290 mg' },
@@ -1567,7 +1579,7 @@ const VITALICA_FICHAS = {
     sabores: [{ icono: '💊', nombre: 'Cápsulas (sin sabor)' }]
   },
   'vitamin-multiple-sport-40': {
-    paginaCatalogo: 18,
+    paginaCatalogo: 24,
     porcion: 'Por porción (2 cápsulas): Vit. C 290 mg, Vit. B1 19,4 mg, Vit. B6 18,8 mg, Vit. B12 23 µg, saw palmetto 100 mg, ashwagandha KSM-66 50 mg.',
     stats: [
       { label: 'Saw palmetto', valor: '100 mg' },
@@ -1577,7 +1589,7 @@ const VITALICA_FICHAS = {
     sabores: [{ icono: '💊', nombre: 'Cápsulas (sin sabor)' }]
   },
   'gold-omega-3-sport': {
-    paginaCatalogo: 19,
+    paginaCatalogo: 25,
     porcion: 'Por porción (1 cápsula): aceite de pescado 1000 mg, EPA 330 mg, DHA 220 mg, vitamina E 12 mg.',
     stats: [
       { label: 'EPA', valor: '330 mg' },
@@ -1587,7 +1599,7 @@ const VITALICA_FICHAS = {
     sabores: [{ icono: '💊', nombre: 'Cápsulas (sin sabor)' }]
   },
   'arthroblock-forte': {
-    paginaCatalogo: 20,
+    paginaCatalogo: 26,
     porcion: 'Por porción: glucosamina 1000 mg, condroitina 200 mg, ácido hialurónico 50 mg, boswellia 100 mg, jengibre 100 mg.',
     stats: [
       { label: 'Glucosamina', valor: '1000 mg' },
@@ -1595,6 +1607,95 @@ const VITALICA_FICHAS = {
       { label: 'Ác. hialurónico', valor: '50 mg' }
     ],
     sabores: [{ icono: '💊', nombre: 'Cápsulas (sin sabor)' }]
+  },
+
+  /* LOS SEIS QUE ENTRARON EN OCTUBRE  ·  10/10/2026
+     ------------------------------------------------------------------------
+     Se cargaron el 8/10 pero quedaron sin paginaCatalogo porque el catálogo
+     de entonces era el viejo y no los tenía. El nuevo sí, así que ahora el
+     botón "Ver catálogo" de estas seis fichas abre el PDF en su página y no
+     en la portada.
+
+     Los valores de stats y porción salen de esas mismas páginas del catálogo
+     nuevo, que es la fuente oficial. */
+  'pure-whey-isolate-95': {
+    paginaCatalogo: 9,
+    porcion: 'Por porción (35 g): 30 g de proteínas, menos de 0,5 g de carbohidratos y menos de 0,5 g de grasas. 516 kJ / 123 kcal.',
+    stats: [
+      { label: 'Proteínas', valor: '30 g' },
+      { label: 'Carbohidratos', valor: '< 0,5 g' },
+      { label: 'Grasas', valor: '< 0,5 g' }
+    ],
+    sabores: [
+      { icono: '🍫', nombre: 'Chocolate' },
+      { icono: '🍓', nombre: 'Frutilla' },
+      { icono: '🍦', nombre: 'Vainilla' }
+    ]
+  },
+  'veggie-protein-complex': {
+    paginaCatalogo: 10,
+    porcion: 'Por porción (35 g): 20 g de proteínas, 3,1 g de carbohidratos y 1,7 g de grasas. 454 kJ / 109 kcal.',
+    stats: [
+      { label: 'Proteínas', valor: '20 g' },
+      { label: 'Carbohidratos', valor: '3,1 g' },
+      { label: 'Grasas', valor: '1,7 g' }
+    ],
+    /* "Natural", no "Vainilla". El catálogo (p10) lo llama Natural y es el
+       sabor sin saborizar; poner Vainilla sería vender otra cosa. */
+    sabores: [
+      { icono: '🍫', nombre: 'Chocolate' },
+      { icono: '🌱', nombre: 'Natural' }
+    ]
+  },
+  'amino-eaa-xplode': {
+    paginaCatalogo: 20,
+    porcion: 'Por porción (12 g): 8.430 mg de aminoácidos totales, de los cuales 4.663 mg de BCAA. L-leucina 2.125 mg, L-lisina 1.325 mg.',
+    stats: [
+      { label: 'Aminoácidos', valor: '8.430 mg' },
+      { label: 'BCAA', valor: '4.663 mg' },
+      { label: 'L-leucina', valor: '2.125 mg' }
+    ],
+    sabores: [
+      { icono: '🍍', nombre: 'Piña' },
+      { icono: '🍊', nombre: 'Naranja' },
+      { icono: '🍹', nombre: 'Fruit Punch' }
+    ]
+  },
+  'l-glutamine': {
+    paginaCatalogo: 21,
+    porcion: 'Por porción (4 g): 4 g de L-glutamina pura. 62 tomas por envase.',
+    stats: [
+      { label: 'L-glutamina', valor: '4 g' },
+      { label: 'Tomas', valor: '62' },
+      { label: 'Sabor', valor: 'Neutro' }
+    ],
+    sabores: [{ icono: '⚪', nombre: 'Sin sabor' }]
+  },
+  'flex-xplode': {
+    paginaCatalogo: 27,
+    porcion: 'Por porción (14,4 g): colágeno tipo I 10.000 mg, colágeno tipo II 250 mg, MSM 750 mg, sulfato de glucosamina 500 mg, boswellia 100 mg, ácido hialurónico 20 mg.',
+    stats: [
+      { label: 'Colágeno tipo I', valor: '10.000 mg' },
+      { label: 'MSM', valor: '750 mg' },
+      { label: 'Vitamina C', valor: '108 mg' }
+    ],
+    sabores: [
+      { icono: '🍊', nombre: 'Naranja' },
+      { icono: '🍈', nombre: 'Pomelo' }
+    ]
+  },
+  'collagen': {
+    paginaCatalogo: 28,
+    porcion: 'Por porción (8 g): colágeno de pescado 5.000 mg, ácido hialurónico 10 mg, vitamina C 160 mg, biotina 250 µg.',
+    stats: [
+      { label: 'Colágeno', valor: '5.000 mg' },
+      { label: 'Ác. hialurónico', valor: '10 mg' },
+      { label: 'Vitamina C', valor: '160 mg' }
+    ],
+    sabores: [
+      { icono: '🍍', nombre: 'Piña' },
+      { icono: '🍉', nombre: 'Sandía' }
+    ]
   }
 };
 

@@ -480,8 +480,22 @@ const Vitalica = {
             '</div>' +
           '</div>' +
 
+          /* EL CATÁLOGO NO TENÍA PUERTA  ·  10/10/2026
+             Datos.linkCatalogo() existía desde siempre y no lo llamaba nadie:
+             el botón "Ver catálogo" se había perdido en alguna reescritura de
+             la ficha de producto. O sea que el PDF estaba cargado y ningún
+             visitante podía llegar a él. Va acá, en "Comprar", que es donde
+             alguien que está mirando qué llevar lo va a buscar.
+
+             Se abre en pestaña aparte: son 6,6 MB y 29 páginas, y sacar a
+             alguien de la web para eso es perderlo. */
           '<div class="footer-sitio__col">' +
-            '<h4>Comprar</h4><ul>' + cats + '<li><a href="productos.html">Todos los productos</a></li></ul>' +
+            '<h4>Comprar</h4><ul>' + cats +
+              '<li><a href="productos.html">Todos los productos</a></li>' +
+              ((VITALICA_CONFIG.catalogo && VITALICA_CONFIG.catalogo.archivo)
+                ? '<li><a href="' + VITALICA_CONFIG.catalogo.archivo + '" target="_blank" rel="noopener">Catálogo en PDF</a></li>'
+                : '') +
+            '</ul>' +
           '</div>' +
 
           '<div class="footer-sitio__col">' +
