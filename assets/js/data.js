@@ -97,7 +97,23 @@ const VITALICA_CONFIG = {
     imagen: 'assets/img/hero/portada-whey-dubai.jpg',
     // Para quien no ve la pieza: lectores de pantalla y buscadores.
     alt: 'Whey Protein Complex 100% de Olimp, nuevo sabor Chocolate Dubai',
-    cta: { texto: 'Ver el Whey Chocolate Dubai', href: 'producto.html?id=whey-protein-complex' }
+    cta: { texto: 'Ver el Whey Chocolate Dubai', href: 'producto.html?id=whey-protein-complex' },
+
+    /* LA CINTA QUE DESFILA debajo de la pieza. No es decoración: son los
+       datos que el aviso no dice y que deciden la compra. Van cortos, en
+       mayúsculas y separados por un rombo, como el tablero de un aeropuerto.
+
+       Cuatro o cinco entradas es el número: con menos la cinta se repite
+       demasiado seguido y se nota el truco, con más nadie llega al final
+       antes de perder interés. Cambiarlas no requiere tocar el CSS: el
+       desfile se mide solo. */
+    cinta: [
+      'Nuevo sabor',
+      '26 g de proteína por porción',
+      '20 porciones',
+      'Sin azúcar añadido',
+      'WPC + WPI'
+    ]
   },
 
   // Google Analytics 4 (el mismo ID que ya corre en producción)

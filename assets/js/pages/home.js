@@ -248,12 +248,41 @@
             : '') +
           (aviso.cta
             ? '<div class="banda-aviso__pie">' +
-                '<a class="btn btn--primario btn--grande" href="' + aviso.cta.href + '">' +
+                '<a class="btn btn--primario btn--grande banda-aviso__btn" href="' + aviso.cta.href + '">' +
                   aviso.cta.texto +
                 '</a>' +
               '</div>'
             : '') +
-        '</div>';
+        '</div>' +
+
+        /* LA CINTA. El contenido va DOS VECES, una atrás de la otra, y la
+           pista se corre media pista hacia la izquierda: cuando la primera
+           copia terminó de salir, la segunda está exactamente donde empezó
+           la primera, y el salto al reiniciar no se ve. Es la única forma de
+           que un desfile se vea infinito sin medir nada en JavaScript.
+
+           aria-hidden porque para un lector de pantalla esto sería el mismo
+           texto repetido dos veces y sin orden de lectura claro. Los datos
+           que importan ya están en la ficha del producto, que es adonde
+           lleva el botón. */
+        (Array.isArray(aviso.cinta) && aviso.cinta.length
+          ? (function () {
+              /* El rombo va DESPUÉS de cada dato, no entre datos. Con join()
+                 el último quedaría sin rombo, y al empalmar con la segunda
+                 copia se verían dos textos pegados justo en la costura, que
+                 es lo único que delata que el desfile es un truco. */
+              var tanda = aviso.cinta.map(function (t) {
+                return '<span class="banda-aviso__dato">' + t + '</span>' +
+                       '<span class="banda-aviso__rombo">◆</span>';
+              }).join('');
+              return '<div class="banda-aviso__cinta" aria-hidden="true">' +
+                       '<div class="banda-aviso__pista">' +
+                         '<div class="banda-aviso__tanda">' + tanda + '</div>' +
+                         '<div class="banda-aviso__tanda">' + tanda + '</div>' +
+                       '</div>' +
+                     '</div>';
+            })()
+          : '');
 
       /* El video se descarga recién cuando la banda está por entrar en
          pantalla. Arriba de todo hay un hero que también puede tener video:
@@ -281,6 +310,31 @@
         } else {
           encender();
         }
+      }
+
+      /* LA ENTRADA. La banda llega apagada —el botón y la cinta un poco más
+         abajo y transparentes— y se arma cuando entra en pantalla. Es la
+         diferencia entre encontrarse algo que ya estaba ahí y que algo
+         aparezca: lo segundo se mira.
+
+         Es un umbral distinto al del video: ese enciende 200 px ANTES de
+         llegar, para que cuando aparezca ya esté reproduciendo. Este tiene
+         que dispararse cuando la banda se está viendo de verdad, con un 25%
+         a la vista, o la animación pasaría fuera de cuadro.
+
+         Sin IntersectionObserver la clase se pone de una y la banda se ve
+         armada desde el principio: se pierde la entrada, no el contenido. */
+      if ('IntersectionObserver' in window) {
+        var obsEntrada = new IntersectionObserver(function (entradas) {
+          entradas.forEach(function (e) {
+            if (!e.isIntersecting) return;
+            contAviso.classList.add('es-visible');
+            obsEntrada.disconnect();
+          });
+        }, { threshold: 0.25 });
+        obsEntrada.observe(contAviso);
+      } else {
+        contAviso.classList.add('es-visible');
       }
     }
   }
