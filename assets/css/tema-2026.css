@@ -2709,4 +2709,4 @@
    order, manda el orden del HTML, y la banda está escrita antes. Así queda
    justo arriba de los productos sin tener que renumerar todo lo demás.
    ========================================================================== */
-[data-tema="2026"] main > .banda-aviso { order: 2; }
+[data-tema="2026"] main > .aviso-nuevo { order: 2; }

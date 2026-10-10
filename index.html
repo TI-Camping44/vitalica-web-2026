@@ -29,12 +29,12 @@
 
   <!-- Hoja de estilos del sitio. Es la MISMA que usan todas las páginas:
        antes acá había una copia embebida que se desincronizaba. -->
-  <link rel="stylesheet" href="assets/css/styles.css?v=122">
+  <link rel="stylesheet" href="assets/css/styles.css?v=124">
 
   <!-- PROPUESTA DE REDISEÑO (estilo BPN). Inerte hasta que tema.js pone
        data-tema="2026" en el <html>. Ver assets/css/tema-2026.css -->
-  <link rel="stylesheet" href="assets/css/tema-2026.css?v=122">
-  <script src="assets/js/tema.js?v=122"></script>
+  <link rel="stylesheet" href="assets/css/tema-2026.css?v=124">
+  <script src="assets/js/tema.js?v=124"></script>
 
   <!-- Open Graph: cómo se ve el link al compartirlo en WhatsApp / redes -->
   <link rel="icon" type="image/png" href="assets/img/logo-vitalica.png">
@@ -86,12 +86,13 @@
          El contenido lo arma home.js desde VITALICA_CONFIG.ciencia. -->
     <section class="seccion ciencia" data-ciencia aria-label="Respaldo científico"></section>
 
-    <!-- 1c) AVISO DE OLIMP — banda de ancho completo con la pieza terminada
-         que mandó la marca. Va acá, entre el respaldo y los productos: ya
-         dijimos por qué creernos, y lo que sigue es qué hay para comprar.
+    <!-- 1c) AVISO DE OLIMP — la pieza que manda la marca, a un costado, y al
+         lado lo que decimos nosotros en castellano. Va acá, entre el respaldo
+         y los productos: ya dijimos por qué creernos, y lo que sigue es qué
+         hay para comprar.
          Vacía hasta que home.js la arma desde VITALICA_CONFIG.avisoHome; si
          el aviso está apagado, la sección se borra sola y no deja hueco. -->
-    <section class="banda-aviso" data-aviso-home hidden></section>
+    <section class="seccion aviso-nuevo" data-aviso-home hidden></section>
 
     <!-- 2) PRODUCTOS OLIMP (los 10, cada card abre su página) -->
     <section class="seccion" id="productos">
@@ -229,16 +230,16 @@
        y data.js lo lee para completar los precios de Odoo.
        Ese archivo lo regenera sync-odoo-precios.py.
        ============================================================ -->
-  <script src="assets/js/precios.js?v=122"></script>
+  <script src="assets/js/precios.js?v=124"></script>
   <!-- Lo que se publico desde el panel. Va antes de data.js, que es quien lo aplica. -->
-  <script src="assets/js/data-overrides.js?v=122"></script>
-  <script src="assets/js/data.js?v=122"></script>
-  <script src="assets/js/analitica.js?v=122"></script>
-  <script src="assets/js/cart.js?v=122"></script>
-  <script src="assets/js/components.js?v=122"></script>
-  <script src="assets/js/main.js?v=122"></script>
-  <script src="assets/js/popups.js?v=122"></script>
-  <script src="assets/js/pages/home.js?v=122"></script>
+  <script src="assets/js/data-overrides.js?v=124"></script>
+  <script src="assets/js/data.js?v=124"></script>
+  <script src="assets/js/analitica.js?v=124"></script>
+  <script src="assets/js/cart.js?v=124"></script>
+  <script src="assets/js/components.js?v=124"></script>
+  <script src="assets/js/main.js?v=124"></script>
+  <script src="assets/js/popups.js?v=124"></script>
+  <script src="assets/js/pages/home.js?v=124"></script>
 
 
 </body>

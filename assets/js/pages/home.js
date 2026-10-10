@@ -202,15 +202,25 @@
     reiniciarAutoplay();
   }
 
-  /* ---------- AVISO DE OLIMP (banda de ancho completo) ----------
-     La pieza que manda la marca, entera y sin nada escrito encima. Ver el
-     porqué en VITALICA_CONFIG.avisoHome, en data.js.
+  /* ---------- AVISO DE OLIMP: mitad pieza, mitad palabra nuestra ----------
+     La pieza que manda la marca a un costado, y al lado lo que decimos
+     nosotros. Ver el porqué completo en VITALICA_CONFIG.avisoHome, en
+     data.js.
 
-     El video arranca solo pero con las mismas reservas que el del hero: no
-     se descarga ni un byte si el visitante pidió "reducir movimiento" o si
-     el navegador avisa que la conexión es cara o lenta. En esos casos queda
-     la imagen, que es la misma pieza quieta, y no se pierde nada más que el
-     movimiento. */
+     EL RESUMEN DE POR QUÉ ES ASÍ Y NO UNA BANDA. Primero fue una banda de
+     ancho completo con la pieza sola. Se probó de tres formas —estirada,
+     con techo, enmarcada sobre negro— y las tres se veían igual: una
+     publicidad pegada en el medio de la página, que es justo lo que la
+     gente aprendió a saltear. Y encima muda, porque la pieza habla en
+     inglés en un sitio en castellano.
+
+     Partida en dos se arregla solo: el video pasa a ser la ilustración de
+     una sección como cualquier otra, con su volanta, su título y su botón
+     en castellano. Deja de competir con la página y empieza a formar parte.
+
+     El video mantiene las reservas del hero: con "reducir movimiento",
+     saveData o 2G/3G no se escribe el <video> y queda la foto, que es la
+     misma pieza quieta. No se pierde nada más que el movimiento. */
   var contAviso = document.querySelector('[data-aviso-home]');
   var aviso = VITALICA_CONFIG.avisoHome;
   if (contAviso) {
@@ -234,10 +244,12 @@
 
       contAviso.hidden = false;
       contAviso.innerHTML =
-        '<div class="banda-aviso__pieza">' +
+        '<div class="contenedor">' +
+        '<div class="aviso-nuevo__caja">' +
+        '<div class="aviso-nuevo__pieza">' +
           /* La imagen está siempre, también cuando hay video: es el poster,
              y es lo que se ve mientras el video baja. */
-          '<img class="banda-aviso__medio" src="' + aviso.imagen + '" ' +
+          '<img class="aviso-nuevo__medio" src="' + aviso.imagen + '" ' +
                'alt="' + (aviso.alt || '') + '" width="1920" height="1080" loading="lazy">' +
           /* EL ARRANQUE LO MANEJA EL NAVEGADOR  ·  10/10/2026
              ------------------------------------------------------------
@@ -263,62 +275,57 @@
              arriba: con "reducir movimiento", saveData o conexión 2G/3G el
              <video> no se escribe, y entonces no hay nada que bajar. */
           (conVideoAviso
-            ? '<video class="banda-aviso__medio banda-aviso__video" ' +
+            ? '<video class="aviso-nuevo__medio aviso-nuevo__video" ' +
                      'autoplay muted playsinline loop preload="none" ' +
                      'poster="' + aviso.imagen + '" aria-hidden="true" tabindex="-1">' +
                 '<source src="' + aviso.video + '" type="video/mp4">' +
               '</video>'
             : '') +
-          (aviso.cta
-            ? '<div class="banda-aviso__pie">' +
-                '<a class="btn btn--primario btn--grande banda-aviso__btn" href="' + aviso.cta.href + '">' +
-                  aviso.cta.texto +
-                '</a>' +
-              '</div>'
-            : '') +
         '</div>' +
 
-        /* LA CINTA. El contenido va DOS VECES, una atrás de la otra, y la
-           pista se corre media pista hacia la izquierda: cuando la primera
-           copia terminó de salir, la segunda está exactamente donde empezó
-           la primera, y el salto al reiniciar no se ve. Es la única forma de
-           que un desfile se vea infinito sin medir nada en JavaScript.
+        /* LA COLUMNA DE TEXTO. Lo que la pieza no dice y lo que no puede
+           decir: que esto se consigue acá, en castellano, y con el botón
+           que lleva al sabor exacto.
 
-           aria-hidden porque para un lector de pantalla esto sería el mismo
-           texto repetido dos veces y sin orden de lectura claro. Los datos
-           que importan ya están en la ficha del producto, que es adonde
-           lleva el botón. */
-        (Array.isArray(aviso.cinta) && aviso.cinta.length
-          ? (function () {
-              /* El rombo va DESPUÉS de cada dato, no entre datos. Con join()
-                 el último quedaría sin rombo, y al empalmar con la segunda
-                 copia se verían dos textos pegados justo en la costura, que
-                 es lo único que delata que el desfile es un truco. */
-              var tanda = aviso.cinta.map(function (t) {
-                return '<span class="banda-aviso__dato">' + t + '</span>' +
-                       '<span class="banda-aviso__rombo">◆</span>';
-              }).join('');
-              return '<div class="banda-aviso__cinta" aria-hidden="true">' +
-                       '<div class="banda-aviso__pista">' +
-                         '<div class="banda-aviso__tanda">' + tanda + '</div>' +
-                         '<div class="banda-aviso__tanda">' + tanda + '</div>' +
-                       '</div>' +
-                     '</div>';
-            })()
-          : '');
+           Los datos van como fichitas y no como una cinta que desfila. La
+           cinta era vistosa pero reforzaba justo lo que queríamos sacar:
+           una tira de publicidad cruzando la página. Acá son tres datos
+           quietos al lado del título, que es como los lee alguien que está
+           decidiendo si le sirve. */
+        '<div class="aviso-nuevo__texto">' +
+          /* La volanta va como chapita encendida y no como un renglón gris.
+             Es la que tiene que gritar "esto es nuevo": si eso no se ve en
+             el primer golpe de vista, el resto de la sección da igual. */
+          (aviso.eyebrow ? '<p class="aviso-nuevo__chapa">' + aviso.eyebrow + '</p>' : '') +
+          '<h2 class="aviso-nuevo__titulo">' + (aviso.titulo || '') + '</h2>' +
+          (aviso.texto ? '<p class="aviso-nuevo__bajada">' + aviso.texto + '</p>' : '') +
+          (Array.isArray(aviso.datos) && aviso.datos.length
+            ? '<ul class="aviso-nuevo__datos">' +
+                aviso.datos.map(function (d) {
+                  return '<li>' + d + '</li>';
+                }).join('') +
+              '</ul>'
+            : '') +
+          (aviso.cta
+            ? '<a class="btn btn--primario btn--grande aviso-nuevo__btn" href="' + aviso.cta.href + '">' +
+                aviso.cta.texto +
+              '</a>'
+            : '') +
+        '</div>' +
+        '</div>' +
+        '</div>';
 
-      /* LA ENTRADA. La banda llega apagada —el botón y la cinta un poco más
-         abajo y transparentes— y se arma cuando entra en pantalla. Es la
+      /* LA ENTRADA. La sección llega apagada —la pieza y el texto un poco
+         corridos y transparentes— y se arma cuando entra en pantalla. Es la
          diferencia entre encontrarse algo que ya estaba ahí y que algo
          aparezca: lo segundo se mira.
 
-         Es un umbral distinto al del video: ese enciende 200 px ANTES de
-         llegar, para que cuando aparezca ya esté reproduciendo. Este tiene
-         que dispararse cuando la banda se está viendo de verdad, con un 25%
-         a la vista, o la animación pasaría fuera de cuadro.
+         Con un 25% a la vista, no apenas asoma: si se dispara antes, la
+         animación pasa fuera de cuadro y el visitante llega tarde, cuando
+         ya terminó.
 
-         Sin IntersectionObserver la clase se pone de una y la banda se ve
-         armada desde el principio: se pierde la entrada, no el contenido. */
+         Sin IntersectionObserver la clase se pone de una y se ve armada
+         desde el principio: se pierde la entrada, no el contenido. */
       if ('IntersectionObserver' in window) {
         var obsEntrada = new IntersectionObserver(function (entradas) {
           entradas.forEach(function (e) {

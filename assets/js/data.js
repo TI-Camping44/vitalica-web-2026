@@ -104,20 +104,25 @@ const VITALICA_CONFIG = {
       href: 'producto.html?id=whey-protein-complex&sabor=chocolate-dubai'
     },
 
-    /* LA CINTA QUE DESFILA debajo de la pieza. No es decoración: son los
-       datos que el aviso no dice y que deciden la compra. Van cortos, en
-       mayúsculas y separados por un rombo, como el tablero de un aeropuerto.
+    /* LO QUE DECIMOS NOSOTROS, al lado de la pieza. Hace falta porque el
+       aviso de Olimp habla en inglés y no dice lo único que importa acá:
+       que esto se consigue en Paraguay y dónde tocar para comprarlo.
 
-       Cuatro o cinco entradas es el número: con menos la cinta se repite
-       demasiado seguido y se nota el truco, con más nadie llega al final
-       antes de perder interés. Cambiarlas no requiere tocar el CSS: el
-       desfile se mide solo. */
-    cinta: [
-      'Nuevo sabor',
-      '26 g de proteína por porción',
+       Tres datos, no cinco. Son los que deciden la compra de una proteína
+       —cuánta proteína trae, para cuántos días alcanza, si lleva azúcar— y
+       con tres se leen de un vistazo. El resto está en la ficha, que es
+       adonde lleva el botón. */
+    /* Sin punto final. Lo heredó de los títulos del hero ("Más potencia."),
+       donde cierra una frase. Acá no es una frase, es el nombre del sabor:
+       el punto lo achica y lo deja pidiendo permiso. */
+    eyebrow: 'Nuevo sabor',
+    titulo: 'Chocolate Dubai',
+    texto: 'El sabor del momento, en la proteína de suero que ya conocés. ' +
+           'Pistacho y chocolate, con la misma fórmula WPC + WPI de siempre.',
+    datos: [
+      '26 g de proteína',
       '20 porciones',
-      'Sin azúcar añadido',
-      'WPC + WPI'
+      'Sin azúcar añadido'
     ]
   },
 

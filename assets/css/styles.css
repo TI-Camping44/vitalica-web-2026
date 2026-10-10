@@ -5165,101 +5165,94 @@ body.con-visor { overflow: hidden; }
 
 
 
+
 /* ==========================================================================
-   BANDA DE AVISO — la pieza terminada que manda Olimp
+   AVISO DE OLIMP — la pieza a un costado, nuestra palabra al otro
    --------------------------------------------------------------------------
-   Ancho completo y sin contenedor: la pieza viene compuesta hasta el borde y
-   meterla en una caja centrada con márgenes la convertiría en una foto más.
+   Antes esto era una banda de ancho completo con la pieza sola. Se probó
+   estirada, con techo y enmarcada sobre negro, y las tres veces se veía lo
+   mismo: una publicidad pegada en el medio de la página. Que es exactamente
+   lo que la gente aprendió a saltear.
 
-   El alto sale del 16:9 de la pieza, no de un número elegido a mano, así que
-   nunca se recorta: lo que mandó la marca es lo que se ve, con su titular
-   arriba y su letra legal abajo. Se planta en 760 px porque más que eso, en
-   un monitor ancho, el aviso solo empuja los productos fuera de la pantalla.
+   Partida en dos deja de serlo: el video pasa a ser la ilustración de una
+   sección con volanta, título, datos y botón, en castellano y en el mismo
+   contenedor que el resto del home.
 
-   TODO EL MOVIMIENTO DE ACÁ tiene un freno al final de la hoja: quien pidió
-   "reducir movimiento" en su sistema recibe la banda quieta, con la misma
-   información y el mismo botón. Nada de lo que se mueve lleva contenido que
-   no esté también escrito.
+   Y VA EN OSCURO. Partida pero sobre blanco quedaba correcta y apagada: una
+   sección más entre otras, cuando lo que tiene que hacer es avisar que entró
+   un sabor nuevo. El fondo negro la despega de la página sin necesidad de
+   agrandarla, deja que la luz verde de la pieza se derrame de verdad y pone
+   el naranja del botón a brillar en vez de competir con el blanco. Es el
+   mismo recurso que usa cualquier marca para un lanzamiento: bajar las luces
+   alrededor de lo que se quiere mostrar.
    ========================================================================== */
-/* min-width y overflow no son adorno acá. La pista de la cinta mide
-   `max-content` —lo que midan las dos copias del texto juntas, más de 1600 px—
-   y un elemento de grilla se niega por defecto a achicarse por debajo de su
-   contenido. Resultado: la banda ensanchaba el <main>, y con él TODA la
-   página, que aparecía con barra horizontal y 292 px de aire a la derecha en
-   cada sección. Es el mismo vicio que ya nos había pasado con las tarjetas
-   dentro de la ficha de producto. */
-.banda-aviso {
-  background: #050506;
-  min-width: 0;
-  max-width: 100%;
+
+.aviso-nuevo {
+  position: relative;
   overflow: hidden;
-  padding: var(--space-7) var(--space-5) 0;
+  background: #0A0A0B;
+  color: #fff;
 }
 
-/* LA PIEZA VA ENMARCADA, NO ESTIRADA  ·  corregido el 10/10/2026
-   --------------------------------------------------------------------------
-   Primero iba de borde a borde. En un monitor de 1900 px eso obliga a elegir:
-   o la banda mide 1070 px de alto y se come la pantalla entera, o se le pone
-   un techo y el recorte le corta a la pieza el "700 g", el sello FOOD
-   SUPPLEMENT y la letra legal. Las dos opciones son malas, y la segunda era
-   la que estaba puesta.
+/* El resplandor verde detrás de la pieza. Sale del propio aviso —ese verde
+   es el del packshot— y es lo que hace que la sección se vea iluminada desde
+   adentro en vez de ser un rectángulo negro. */
+.aviso-nuevo::before {
+  content: "";
+  position: absolute;
+  inset: -20% -10% auto -10%;
+  height: 120%;
+  pointer-events: none;
+  background: radial-gradient(60% 55% at 28% 45%,
+    rgba(170, 205, 60, 0.20) 0%,
+    rgba(170, 205, 60, 0.07) 42%,
+    rgba(10, 10, 11, 0) 72%);
+}
 
-   Entonces la pieza tiene un ancho máximo y se centra sobre el negro. Nunca
-   pasa de 1100 px, así que su 16:9 entra completo en cualquier pantalla: lo
-   que mandó Olimp se ve entero, con su titular, su envase y su letra chica.
-   En pantallas más chicas que eso ocupa el 92% del ancho y sigue sin
-   recortarse.
+.aviso-nuevo .contenedor { position: relative; z-index: 1; }
 
-   El negro alrededor no es relleno: es lo que la hace leer como una pieza
-   puesta ahí a propósito y no como una foto estirada hasta los bordes. */
-.banda-aviso__pieza {
+.aviso-nuevo__caja {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: clamp(var(--space-5), 4vw, var(--space-7));
+  align-items: center;
+}
+
+/* --- La pieza ------------------------------------------------------------
+   Conserva su 16:9 exacto, así que nunca se recorta: se ve el titular de
+   Olimp, el envase y la letra legal de abajo, que en un suplemento no es
+   decoración. Al ocupar poco más de la mitad del ancho, en un monitor grande
+   mide unos 600 px y deja de comerse la pantalla. */
+.aviso-nuevo__pieza {
   position: relative;
-  width: min(1100px, 92vw);
-  margin-inline: auto;
   aspect-ratio: 16 / 9;
   overflow: hidden;
   border-radius: var(--radio-lg, 18px);
-  /* La sombra negra la despega del fondo; el halo verde es la luz de la
-     propia pieza derramándose, como la de un televisor en una pieza a
-     oscuras. Es lo que la hace parecer encendida en vez de pegada. */
+  background: #0d0f08;
   box-shadow:
-    0 30px 70px rgba(0, 0, 0, 0.55),
-    0 0 110px rgba(170, 205, 60, 0.16);
+    0 24px 60px rgba(0, 0, 0, 0.55),
+    0 0 90px rgba(170, 205, 60, 0.18);
 }
 
 /* La imagen y el video ocupan el mismo lugar, uno encima del otro. La imagen
-   es la que está siempre; el video, cuando puede, la tapa. */
-.banda-aviso__medio {
+   está siempre; el video, cuando se puede, la tapa. */
+.aviso-nuevo__medio {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
-  /* RESPIRACIÓN. Un acercamiento lentísimo, de ida y vuelta, que nunca se
-     detiene. Son 20 segundos para un 5%: nadie lo ve moverse, pero la banda
-     deja de parecer una captura de pantalla pegada en el medio del home. Y
-     sigue vivo aunque el video no cargue, porque la que respira es también
-     la imagen. */
-  animation: aviso-respirar 20s ease-in-out infinite alternate;
-  will-change: transform;
-}
-@keyframes aviso-respirar {
-  from { transform: scale(1); }
-  to   { transform: scale(1.05); }
 }
 
-/* --- El filo de arriba ---------------------------------------------------
-   Una línea de tres píxeles con un degradado que cruza sin parar: naranja
-   nuestro, verde de Olimp, naranja otra vez. Es lo que ata la pieza de la
-   marca al resto del sitio sin ponerle un logo encima, y lo que avisa que
-   acá empieza otra cosa. Tres píxeles alcanzan: más es un cartel. */
-.banda-aviso__pieza::before {
+/* El filo de arriba, en el naranja nuestro cruzando el verde de Olimp. Ata
+   la pieza de la marca al sitio sin ponerle un logo encima. */
+.aviso-nuevo__pieza::before {
   content: "";
   position: absolute;
   inset: 0 0 auto 0;
   height: 3px;
-  z-index: 3;
+  z-index: 2;
   background: linear-gradient(90deg,
     var(--color-primario) 0%,
     #BFD73A 25%,
@@ -5274,44 +5267,83 @@ body.con-visor { overflow: hidden; }
   to   { background-position: -200% 0; }
 }
 
-/* --- El botón ------------------------------------------------------------
-   Abajo y centrado, apoyado en una franja oscura que nace de la nada: sin
-   ella, un botón naranja sobre el verde claro del aviso queda flotando. La
-   franja arranca al 55% para no tocar el envase ni el titular. */
-.banda-aviso__pie {
-  position: absolute;
-  inset: auto 0 0 0;
-  z-index: 2;
-  display: flex;
-  justify-content: center;
-  padding: var(--space-7) var(--space-4) var(--space-5);
-  background: linear-gradient(180deg,
-    rgba(5, 5, 6, 0.00) 0%,
-    rgba(5, 5, 6, 0.38) 55%,
-    rgba(5, 5, 6, 0.72) 100%);
-  pointer-events: none;      /* la franja no roba clics */
+/* --- La chapita de NUEVO SABOR -------------------------------------------
+   Es lo primero que tiene que entrar por el ojo, así que es una chapita
+   encendida y no un renglón gris como las volantas del resto del sitio. El
+   halo late una vez cada tres segundos: lo suficiente para que el ojo
+   vuelva, poco para que moleste. */
+.aviso-nuevo__chapa {
+  display: inline-block;
+  margin: 0 0 var(--space-3);
+  padding: 0.4rem 0.9rem;
+  border-radius: var(--radio-pill, 999px);
+  background: var(--color-primario);
+  color: #0A0A0B;
+  font-family: var(--fuente-titulo);
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  animation: aviso-chapa 3s ease-in-out infinite;
 }
-.banda-aviso__pie .btn { pointer-events: auto; }
+@keyframes aviso-chapa {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(242, 123, 32, 0.50); }
+  55%      { box-shadow: 0 0 26px 5px rgba(242, 123, 32, 0.45); }
+}
 
-/* El botón respira naranja. El halo no está para despegarlo del fondo —eso
-   ya lo hace la franja— sino para que se lea como encendido: late una vez
-   cada cuatro segundos, lo justo para que el ojo vuelva ahí después de
-   haber mirado el envase. */
-.banda-aviso__btn {
+/* --- El título -----------------------------------------------------------
+   Grande de verdad. Es un lanzamiento: si el nombre del sabor no se lee
+   desde el otro lado de la habitación, no hay noticia. */
+.aviso-nuevo__titulo {
+  font-size: clamp(2.6rem, 5.4vw, 4.2rem);
+  line-height: 0.98;
+  letter-spacing: -0.015em;
+  text-transform: uppercase;
+  color: #fff;
+  margin: 0 0 var(--space-3);
+}
+
+.aviso-nuevo__bajada {
+  color: rgba(255, 255, 255, 0.72);
+  line-height: 1.6;
+  margin: 0 0 var(--space-5);
+  max-width: 44ch;
+}
+
+/* Los datos van como fichitas quietas y no como una cinta que desfila. La
+   cinta era vistosa pero reforzaba justo lo que queríamos sacar: una tira de
+   publicidad cruzando la página. */
+.aviso-nuevo__datos {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-6);
+  padding: 0;
+}
+.aviso-nuevo__datos li {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: var(--radio-pill, 999px);
+  font-family: var(--fuente-titulo);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* Al botón le pasa un brillo cada tanto. Está quieto el 78% del tiempo a
+   propósito: un destello permanente es una luz de emergencia, uno espaciado
+   es una invitación. */
+.aviso-nuevo__btn {
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  animation: aviso-latido 4s ease-in-out infinite;
+  box-shadow: 0 10px 30px rgba(242, 123, 32, 0.28);
 }
-@keyframes aviso-latido {
-  0%, 100% { box-shadow: 0 8px 24px rgba(5, 5, 6, 0.35), 0 0 0 0 rgba(242, 123, 32, 0.45); }
-  50%      { box-shadow: 0 8px 24px rgba(5, 5, 6, 0.35), 0 0 34px 4px rgba(242, 123, 32, 0.45); }
-}
-
-/* Y cada tanto le pasa un brillo por encima, como a una chapa. Está quieto
-   el 78% del tiempo a propósito: un destello permanente es una luz de
-   emergencia, uno espaciado es una invitación. */
-.banda-aviso__btn::after {
+.aviso-nuevo__btn::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -5328,165 +5360,52 @@ body.con-visor { overflow: hidden; }
   100%    { transform: translateX(130%); }
 }
 
-/* --- La cinta de datos ---------------------------------------------------
-   Lo que el aviso no dice y decide la compra: cuánta proteína, cuántas
-   porciones, si lleva azúcar. Desfila de derecha a izquierda, sin principio
-   ni final visibles.
-
-   El truco: el contenido está escrito dos veces y la pista se corre media
-   pista. Cuando la primera copia terminó de salir por la izquierda, la
-   segunda está exactamente donde arrancó la primera, así que el reinicio
-   cae en un fotograma idéntico y no se ve el corte.
-
-   width: max-content es lo que impide que la pista se achique al ancho de
-   la pantalla: tiene que medir lo que midan las dos copias juntas, o el
-   desplazamiento del 50% no coincide con una copia entera. */
-/* La cinta sí cruza de borde a borde, al revés que la pieza. Es a propósito:
-   la pieza es de Olimp y tiene su marco, la cinta es nuestra y es la que
-   cose la banda con el resto de la página. Por eso rompe el margen que el
-   padding de la sección le pone a los costados. */
-.banda-aviso__cinta {
-  position: relative;
-  overflow: hidden;
-  background: #050506;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  padding: var(--space-3) 0;
-  margin-top: var(--space-7);
-  margin-inline: calc(var(--space-5) * -1);
-}
-
-.banda-aviso__pista {
-  display: flex;
-  width: max-content;
-  animation: aviso-desfile 32s linear infinite;
-  will-change: transform;
-}
-@keyframes aviso-desfile {
-  from { transform: translate3d(0, 0, 0); }
-  to   { transform: translate3d(-50%, 0, 0); }
-}
-
-.banda-aviso__tanda { display: flex; align-items: center; }
-
-.banda-aviso__dato {
-  padding: 0 var(--space-4);
-  font-family: var(--fuente-titulo);
-  font-size: var(--fs-xs);
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: rgba(255, 255, 255, 0.92);
-}
-
-.banda-aviso__rombo {
-  font-size: 0.55em;
-  color: var(--color-primario);
-  transform: translateY(-0.1em);
-}
-
-/* Los bordes se desvanecen contra el negro: sin esto, los textos aparecen y
-   desaparecen de golpe contra el filo de la pantalla y el desfile se ve
-   recortado en vez de continuo. */
-.banda-aviso__cinta::before,
-.banda-aviso__cinta::after {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: clamp(40px, 8vw, 120px);
-  z-index: 1;
-  pointer-events: none;
-  background: linear-gradient(90deg, #050506, rgba(5, 5, 6, 0));
-}
-.banda-aviso__cinta::after {
-  inset: 0 0 0 auto;
-  background: linear-gradient(270deg, #050506, rgba(5, 5, 6, 0));
-}
-
 /* --- La entrada ----------------------------------------------------------
-   La banda llega con el botón y la cinta un poco más abajo y transparentes,
-   y se arma cuando entra en pantalla (home.js pone .es-visible). La cinta
-   entra después del botón: primero se entiende qué hacer, después los datos
-   que lo justifican. */
-.banda-aviso__pie,
-.banda-aviso__cinta {
+   Llega apagada y se arma cuando entra en pantalla (home.js pone
+   .es-visible). La pieza viene desde la izquierda y el texto desde la
+   derecha, hacia el centro: el gesto arma la sección en vez de solo
+   mostrarla. */
+.aviso-nuevo__pieza,
+.aviso-nuevo__texto {
   opacity: 0;
-  transform: translateY(14px);
-  transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.75s ease, transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.banda-aviso__cinta { transition-delay: 0.18s; }
+.aviso-nuevo__pieza { transform: translateX(-18px); }
+.aviso-nuevo__texto { transform: translateX(18px); transition-delay: 0.12s; }
 
-.banda-aviso.es-visible .banda-aviso__pie,
-.banda-aviso.es-visible .banda-aviso__cinta {
+.aviso-nuevo.es-visible .aviso-nuevo__pieza,
+.aviso-nuevo.es-visible .aviso-nuevo__texto {
   opacity: 1;
   transform: none;
 }
 
-/* En celular el 16:9 queda una tira muy baja y la pieza se vuelve ilegible:
-   el envase mide dos centímetros. Se deja crecer a 4:5, que es vertical, y
-   el recorte toma el centro, donde está el producto. El titular de la
-   izquierda se pierde en parte, pero entre leer "Royal taste" y ver qué se
-   vende, se ve qué se vende. */
-@media (max-width: 760px) {
-  /* En celular el marco se va: 16 px de negro a cada lado de una pantalla de
-     390 no enmarcan nada, solo achican la pieza. Vuelve a borde a borde, que
-     es donde el 4:5 rinde. */
-  .banda-aviso { padding-inline: 0; padding-top: 0; }
-  .banda-aviso__pieza {
-    width: 100%;
-    aspect-ratio: 4 / 5;
-    border-radius: 0;
-    box-shadow: none;
-  }
-  .banda-aviso__cinta { margin-top: 0; margin-inline: 0; }
-  .banda-aviso__medio { object-position: 62% 50%; }
-
-  /* El rótulo del botón con el cuerpo grande mide más que la pantalla y se
-     cortaba contra el borde derecho. Acá se achica hasta donde haga falta en
-     vez de desbordar, y si aun así no entra, el texto parte en dos líneas:
-     un botón de dos renglones se lee, uno cortado por la mitad no. */
-  .banda-aviso__pie { padding-inline: var(--space-4); }
-  .banda-aviso__pie .btn {
-    max-width: 100%;
-    font-size: var(--fs-sm);
-    padding-inline: var(--space-5);
-    white-space: normal;
-    text-align: center;
-  }
-
-  /* La cinta desfila más rápido porque la pantalla es angosta: a 32 s un
-     dato tarda una eternidad en cruzar y parece trabada. */
-  .banda-aviso__pista { animation-duration: 22s; }
-  .banda-aviso__dato  { padding-inline: var(--space-3); letter-spacing: 0.1em; }
+/* --- Celular -------------------------------------------------------------
+   Una columna: el video arriba, el texto abajo. Y acá está la otra ganancia
+   del formato partido: la pieza mantiene su 16:9 en vez de recortarse a 4:5,
+   que era lo que en el teléfono dejaba el envase gigante y se comía el
+   titular de Olimp y la letra legal. Son 210 px de alto en una pantalla de
+   375, que alcanzan de sobra porque lo que hay que leer está debajo, escrito
+   en castellano. */
+@media (max-width: 860px) {
+  .aviso-nuevo__caja { grid-template-columns: 1fr; gap: var(--space-5); }
+  .aviso-nuevo__pieza { transform: translateY(16px); }
+  .aviso-nuevo__texto { transform: translateY(16px); }
+  .aviso-nuevo__bajada { max-width: none; }
+  .aviso-nuevo__btn { width: 100%; justify-content: center; text-align: center; }
 }
 
-/* --- EL FRENO ------------------------------------------------------------
-   Quien pidió "reducir movimiento" en su sistema operativo lo pidió por algo:
-   hay gente a la que el movimiento en pantalla le da mareo de verdad. Acá se
-   apaga TODO lo de arriba —el video, la respiración, el filo, el latido, el
-   brillo y el desfile— y la banda queda quieta.
-
-   No se pierde nada: la pieza se ve igual, el botón dice lo mismo y los
-   datos de la cinta quedan a la vista en vez de desfilar. Lo único que
-   desaparece es el movimiento, que es exactamente lo que pidieron. */
+/* --- El freno ------------------------------------------------------------
+   Quien pidió "reducir movimiento" lo pidió por algo: hay gente a la que el
+   movimiento en pantalla le da mareo. Se apagan el filo, el latido de la
+   chapita, el brillo del botón y la entrada; la sección queda quieta con
+   todo su contenido a la vista. El <video> directamente no se escribe (lo
+   decide home.js). */
 @media (prefers-reduced-motion: reduce) {
-  .banda-aviso__video { display: none; }
-
-  .banda-aviso__medio,
-  .banda-aviso__pieza::before,
-  .banda-aviso__btn,
-  .banda-aviso__btn::after,
-  .banda-aviso__pista { animation: none; }
-
-  .banda-aviso__medio { transform: none; }
-  .banda-aviso__btn::after { display: none; }
-
-  /* Sin desfile, la pista se centra y se deja partir en varias líneas: así
-     los datos se leen todos, que es de lo que se trataba. */
-  .banda-aviso__pista { width: 100%; justify-content: center; }
-  .banda-aviso__pista .banda-aviso__tanda:last-child { display: none; }
-  .banda-aviso__tanda { flex-wrap: wrap; justify-content: center; }
-
-  .banda-aviso__pie,
-  .banda-aviso__cinta { opacity: 1; transform: none; transition: none; }
+  .aviso-nuevo__video { display: none; }
+  .aviso-nuevo__pieza::before,
+  .aviso-nuevo__chapa,
+  .aviso-nuevo__btn::after { animation: none; }
+  .aviso-nuevo__btn::after { display: none; }
+  .aviso-nuevo__pieza,
+  .aviso-nuevo__texto { opacity: 1; transform: none; transition: none; }
 }
