@@ -277,10 +277,18 @@ const VITALICA_FICHAS_TECNICAS = {
       { titulo: 'Estándar farmacéutico europeo',
         texto: 'Fabricado por Olimp Labs bajo los mismos controles que un medicamento, con análisis de pureza validados.' }
     ],
+    /* GALERÍA RECORTADA  ·  10/10/2026
+       Quedaba solo la etiqueta. Las otras dos fotos eran de la presentación
+       vieja —la Black Series amarilla y negra— y el envase que se vende hoy
+       es el dorado, como confirma la página 9 del catálogo nuevo. Mostrar el
+       envase equivocado al lado del correcto es peor que no mostrar nada:
+       quien recibe el pedido cree que le mandaron otra cosa.
+
+       Las cinco fotos de la carpeta del Drive son todas de la versión vieja;
+       la única con el envase nuevo es la que ya quedó como foto principal.
+       Cuando marketing consiga más tomas del dorado, se agregan acá. */
     galeria: [
-      'assets/img/products/nutricional/pure-whey-isolate-95.jpg',
-      'assets/img/products/galeria/pure-whey-isolate-95-1.jpg',
-      'assets/img/products/galeria/pure-whey-isolate-95-2.jpg'
+      'assets/img/products/nutricional/pure-whey-isolate-95.jpg'
     ],
     nutricional: {
       porcion: '35 g (1 medidor) en 250–300 ml de agua',

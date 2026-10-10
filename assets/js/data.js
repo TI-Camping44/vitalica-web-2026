@@ -1737,8 +1737,15 @@ const VITALICA_FICHAS = {
    Los archivos los genera herramientas/generar-variantes-tamano.ps1 */
 const VITALICA_IMAGEN_POR_TAMANO = {
   'whey-protein-complex': {
-    '700 g':  'assets/img/products/variantes/whey-protein-complex-700g.png',
-    '2270 g': 'assets/img/products/variantes/whey-protein-complex-2270g.png'
+    '700 g':  'assets/img/products/variantes/whey-protein-complex-700g.png'
+    /* Los 2270 g se sacaron el 10/10/2026: el archivo que había era la bolsa
+       amarilla y negra de la Black Series, la presentación anterior. Olimp
+       pasó al envase dorado y del grande todavía no hay foto del nuevo en
+       ninguna carpeta del Drive.
+       Sin esta entrada, un sabor en 2270 g cae en la foto dorada de 700 g de
+       su mismo sabor y el sitio avisa abajo de qué presentación es. Mostrar
+       el tamaño correcto con el diseño equivocado era peor: el envase viejo
+       ya no existe en góndola. */
   },
   'redweiler': {
     '480 g': 'assets/img/products/variantes/redweiler-480g.png'
@@ -1764,7 +1771,15 @@ const VITALICA_VARIANTES = {
        Drive. Mismo precio que los demás de 700 g, así que no mueve el "Desde"
        de la ficha. */
     { codigo: '5901330100277', sabor: 'Chocolate Dubai',    icono: '🍫', tamano: '700 g', imagen: 'assets/img/products/variantes/5901330100277.webp' },
-    { codigo: '5901330064029', sabor: 'Doble Chocolate',    icono: '🍫', tamano: '2270 g', imagen: 'assets/img/products/variantes/5901330064029.png' },
+    /* SIN FOTO A PROPÓSITO  ·  10/10/2026
+       La que había era la bolsa amarilla y negra de la Black Series, o sea
+       la presentación anterior. Olimp cambió el envase al dorado y de los
+       2270 g todavía no tenemos foto del nuevo en ninguna carpeta del
+       Drive. Entre mostrar el envase viejo y mostrar el del producto en
+       otro tamaño, va el segundo: el diseño es el correcto y abajo de la
+       foto el sitio avisa de qué presentación es. El archivo viejo queda en
+       el repo para cuando se quiera comparar. */
+    { codigo: '5901330064029', sabor: 'Doble Chocolate',    icono: '🍫', tamano: '2270 g' },
     { codigo: '5901330044496', sabor: 'Frutilla',           icono: '🍓', tamano: '2270 g' },
     { codigo: '5901330044373', sabor: 'Vainilla',           icono: '🍦', tamano: '2270 g' },
     { codigo: '5901330087189', sabor: 'Vainilla Ice Cream', icono: '🍨', tamano: '2270 g' },
@@ -2629,8 +2644,27 @@ const Datos = {
      entera (no solo la ruta) para poder decir de qué presentación es. */
   _fotoDeOtroTamano: function (idProducto, v) {
     if (!v || !v.sabor) return null;
+
+    /* UN SOBRE NUNCA REEMPLAZA A UNA BOLSA  ·  10/10/2026
+       -------------------------------------------------------------------
+       Este paso existe para que el SABOR mande sobre el tamaño: entre la
+       foto correcta del sabor en otro tamaño y la del tamaño en otro sabor,
+       gana el sabor, porque es lo que cambia el color del envase.
+
+       Con los sobres el razonamiento se cae. El Veggie Chocolate de 500 g
+       no tiene foto propia y caía en la del sobre de 28 g: la ficha decía
+       "500 g" arriba y abajo se veía un sobrecito. No es un envase del
+       mismo producto en otra medida, es otra cosa, y al lado del precio de
+       la bolsa se lee como un error.
+
+       Un sobre solo ilustra a otro sobre. Para una bolsa o un pote es mejor
+       la foto genérica del producto, que al menos tiene la forma correcta. */
+    function esSobre(x) { return /sobre|sachet/i.test(String(x.tamano || '')); }
+    var vEsSobre = esSobre(v);
+
     var otras = this.variantes(idProducto).filter(function (x) {
-      return x.sabor === v.sabor && x.imagen && x.tamano !== v.tamano;
+      if (x.sabor !== v.sabor || !x.imagen || x.tamano === v.tamano) return false;
+      return esSobre(x) === vEsSobre;
     });
     return otras.length ? otras[0] : null;
   },
