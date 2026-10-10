@@ -1735,6 +1735,28 @@ const VITALICA_FICHAS = {
    Las claves de tamaño tienen que escribirse EXACTO igual que en el campo
    'tamano' de las variantes de abajo (con el espacio: '700 g', no '700g').
    Los archivos los genera herramientas/generar-variantes-tamano.ps1 */
+/* FOTOS JUBILADAS  ·  10/10/2026
+   --------------------------------------------------------------------------
+   Archivos que existen en el repo pero que el sitio NO debe volver a mostrar.
+   Son packshots de la presentación anterior: Olimp pasó del envase amarillo y
+   negro (Black Series) al dorado, y mostrar el viejo al lado del nuevo hace
+   pensar que llegó otro producto.
+
+   No se borran del disco a propósito. Sirven para comparar cuando alguien
+   pregunta "¿pero no era amarillo?", y borrarlos rompería cualquier
+   publicación vieja del panel que todavía los nombre.
+
+   Lo que hace esta lista es que aplicarOverrides() los ignore aunque una
+   publicación del panel los traiga. Sin ella, sacar una foto del archivo no
+   alcanza: lo publicado pisa a data.js y la foto vieja vuelve sola. */
+const VITALICA_FOTOS_RETIRADAS = [
+  // Whey Protein Complex 2270 g Doble Chocolate, envase Black Series.
+  'assets/img/products/variantes/5901330064029.png',
+  // El genérico por tamaño de 2270 g, mismo envase viejo.
+  'assets/img/products/variantes/whey-protein-complex-2270g.png'
+];
+
+
 const VITALICA_IMAGEN_POR_TAMANO = {
   'whey-protein-complex': {
     '700 g':  'assets/img/products/variantes/whey-protein-complex-700g.png'
@@ -3059,12 +3081,31 @@ function aplicarOverrides(ov) {
       /* La imagen de cada variante no se edita en el panel: son archivos en
          assets/img/products/variantes/ nombrados por código de barras. Se
          recupera de la lista de fábrica buscando por código, para no
-         perderlas al guardar. */
+         perderlas al guardar.
+
+         Y antes de eso se tiran las jubiladas. Pasó el 10/10/2026: saqué del
+         archivo la foto del Whey Doble Chocolate de 2270 g —era el envase
+         amarillo viejo— y en producción seguía apareciendo, porque la
+         publicación del panel la traía adentro y lo publicado pisa al
+         archivo. Borrar la línea de data.js no alcanzaba.
+
+         VITALICA_FOTOS_RETIRADAS es la forma de decirlo una sola vez: si
+         una publicación vieja todavía apunta a un archivo de esa lista, se
+         ignora y la variante cae en el respaldo normal. Sin esto habría que
+         pedirle a marketing que vuelva a publicar cada vez que se jubila
+         una foto, y marketing no tiene por qué enterarse de eso. */
       var viejas = VITALICA_VARIANTES[id] || [];
+      var retiradas = (typeof VITALICA_FOTOS_RETIRADAS !== 'undefined')
+        ? VITALICA_FOTOS_RETIRADAS : [];
+      function vigente(ruta) { return !!ruta && retiradas.indexOf(ruta) === -1; }
+
       var publicadas = lista.map(function (v) {
-        if (v.imagen) return v;
+        var limpia = vigente(v.imagen) ? v : Object.assign({}, v, { imagen: undefined });
+        if (limpia.imagen) return limpia;
         var vieja = viejas.filter(function (x) { return x.codigo && x.codigo === v.codigo; })[0];
-        return vieja && vieja.imagen ? Object.assign({}, v, { imagen: vieja.imagen }) : v;
+        return (vieja && vigente(vieja.imagen))
+          ? Object.assign({}, limpia, { imagen: vieja.imagen })
+          : limpia;
       });
 
       var conocidos = {};
