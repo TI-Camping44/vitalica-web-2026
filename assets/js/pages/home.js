@@ -239,9 +239,32 @@
              y es lo que se ve mientras el video baja. */
           '<img class="banda-aviso__medio" src="' + aviso.imagen + '" ' +
                'alt="' + (aviso.alt || '') + '" width="1920" height="1080" loading="lazy">' +
+          /* EL ARRANQUE LO MANEJA EL NAVEGADOR  ·  10/10/2026
+             ------------------------------------------------------------
+             Antes había acá un IntersectionObserver que llamaba a play()
+             cuando la banda se acercaba. Se veía prolijo y no andaba: el
+             observador guarda el nodo del video en un cierre, y cualquier
+             cosa que vuelva a dibujar la banda deja en pantalla un video
+             nuevo que nadie enciende. En producción la banda se veía
+             quieta, con el video cargado y en pausa.
+
+             `autoplay` + `muted` + `playsinline` lo resuelve el navegador,
+             sin cierres ni nodos guardados que se vuelvan viejos: arranca
+             cuando el video está a la vista y lo pausa al salir.
+
+             LO QUE SE PAGA: con autoplay el navegador se baja el archivo
+             aunque el visitante nunca llegue a la banda. preload="none" no
+             alcanza para evitarlo —autoplay le gana— así que son 1,4 MB en
+             cada visita al home. Medido, no supuesto.
+
+             Se acepta porque la banda está apenas debajo del hero y casi
+             todo el mundo la cruza, y porque la alternativa era un video
+             que no se reproduce. Lo que sí se respeta es el filtro de más
+             arriba: con "reducir movimiento", saveData o conexión 2G/3G el
+             <video> no se escribe, y entonces no hay nada que bajar. */
           (conVideoAviso
             ? '<video class="banda-aviso__medio banda-aviso__video" ' +
-                     'muted playsinline loop preload="none" ' +
+                     'autoplay muted playsinline loop preload="none" ' +
                      'poster="' + aviso.imagen + '" aria-hidden="true" tabindex="-1">' +
                 '<source src="' + aviso.video + '" type="video/mp4">' +
               '</video>'
@@ -283,34 +306,6 @@
                      '</div>';
             })()
           : '');
-
-      /* El video se descarga recién cuando la banda está por entrar en
-         pantalla. Arriba de todo hay un hero que también puede tener video:
-         bajar los dos a la vez le saca ancho de banda al que el visitante
-         está mirando. Y si nunca baja hasta acá, no gastó nada. */
-      var vid = contAviso.querySelector('video');
-      if (vid) {
-        var encender = function () {
-          if (vid.dataset.arrancado) return;
-          vid.dataset.arrancado = '1';
-          vid.load();
-          var intento = vid.play();
-          // play() puede ser rechazada (política de autoplay del navegador).
-          // No es un error que haya que mostrar: queda la imagen y listo.
-          if (intento && intento.catch) intento.catch(function () {});
-        };
-
-        if ('IntersectionObserver' in window) {
-          var obs = new IntersectionObserver(function (entradas) {
-            entradas.forEach(function (e) {
-              if (e.isIntersecting) { encender(); obs.disconnect(); }
-            });
-          }, { rootMargin: '200px' });
-          obs.observe(contAviso);
-        } else {
-          encender();
-        }
-      }
 
       /* LA ENTRADA. La banda llega apagada —el botón y la cinta un poco más
          abajo y transparentes— y se arma cuando entra en pantalla. Es la
