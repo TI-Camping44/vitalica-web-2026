@@ -29,15 +29,14 @@
 
   <!-- Hoja de estilos del sitio. Es la MISMA que usan todas las páginas:
        antes acá había una copia embebida que se desincronizaba. -->
-  <link rel="stylesheet" href="assets/css/styles.css?v=124">
+  <link rel="stylesheet" href="assets/css/styles.css?v=125">
 
   <!-- PROPUESTA DE REDISEÑO (estilo BPN). Inerte hasta que tema.js pone
        data-tema="2026" en el <html>. Ver assets/css/tema-2026.css -->
-  <link rel="stylesheet" href="assets/css/tema-2026.css?v=124">
-  <script src="assets/js/tema.js?v=124"></script>
+  <link rel="stylesheet" href="assets/css/tema-2026.css?v=125">
+  <script src="assets/js/tema.js?v=125"></script>
 
   <!-- Open Graph: cómo se ve el link al compartirlo en WhatsApp / redes -->
-  <link rel="icon" type="image/png" href="assets/img/logo-vitalica.png">
 
   <!-- Datos estructurados: le dice a Google qué es este negocio -->
   <script type="application/ld+json">
@@ -58,6 +57,17 @@
     "description": "Suplementos de grado farmacéutico europeo en Paraguay. Representante exclusivo de OLIMP Sport Nutrition: proteínas, creatina y pre-entrenos. Sin atajos."
   }
   </script>
+
+  <!-- EL ÍCONO DE LA PESTAÑA. Va en TODAS las páginas: hasta el 10/10/2026
+       estaba solo en index.html, así que la flor aparecía en la portada y
+       desaparecía apenas entrabas a un producto. El navegador no lo hereda
+       de una página a otra; cada documento tiene que declararlo.
+       Tampoco servía el respaldo de /favicon.ico, porque ese archivo nunca
+       se subía en los paquetes: daba 404.
+       Es la flor sola, sin la palabra "Vitalica": a 32 px el texto es una
+       mancha. -->
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/img/icono-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/img/icono-180.png">
 
 </head>
 <body>
@@ -230,16 +240,16 @@
        y data.js lo lee para completar los precios de Odoo.
        Ese archivo lo regenera sync-odoo-precios.py.
        ============================================================ -->
-  <script src="assets/js/precios.js?v=124"></script>
+  <script src="assets/js/precios.js?v=125"></script>
   <!-- Lo que se publico desde el panel. Va antes de data.js, que es quien lo aplica. -->
-  <script src="assets/js/data-overrides.js?v=124"></script>
-  <script src="assets/js/data.js?v=124"></script>
-  <script src="assets/js/analitica.js?v=124"></script>
-  <script src="assets/js/cart.js?v=124"></script>
-  <script src="assets/js/components.js?v=124"></script>
-  <script src="assets/js/main.js?v=124"></script>
-  <script src="assets/js/popups.js?v=124"></script>
-  <script src="assets/js/pages/home.js?v=124"></script>
+  <script src="assets/js/data-overrides.js?v=125"></script>
+  <script src="assets/js/data.js?v=125"></script>
+  <script src="assets/js/analitica.js?v=125"></script>
+  <script src="assets/js/cart.js?v=125"></script>
+  <script src="assets/js/components.js?v=125"></script>
+  <script src="assets/js/main.js?v=125"></script>
+  <script src="assets/js/popups.js?v=125"></script>
+  <script src="assets/js/pages/home.js?v=125"></script>
 
 
 </body>

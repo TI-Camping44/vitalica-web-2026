@@ -121,7 +121,11 @@ foreach ($n in ($nombradas | Sort-Object)) {
 # --- Archivos sueltos de la raíz ---------------------------------------------
 # El 'htaccess' sin punto se copia acá con el resto y más abajo se vuelve a
 # poner con el punto delante. Ver el bloque de los .htaccess.
-$sueltos = @('*.html', '*.php', 'htaccess', 'robots.txt', 'sitemap.xml', 'odoo-mapeo.json')
+# favicon.ico se agregó el 10/10/2026. Estaba en el repo desde julio pero
+# nunca entraba en el paquete, así que en el servidor daba 404: es el archivo
+# que el navegador pide solo cuando una página no declara su ícono, y también
+# el que usan los marcadores y algunos lectores de feeds.
+$sueltos = @('*.html', '*.php', 'htaccess', 'robots.txt', 'sitemap.xml', 'odoo-mapeo.json', 'favicon.ico')
 foreach ($p in $sueltos) {
   Get-ChildItem $raiz -Filter $p -File -ErrorAction SilentlyContinue |
     ForEach-Object { Copy-Item $_.FullName -Destination $destino -Force }

@@ -31,6 +31,17 @@
     .tarjeta-doc { border:1px solid var(--color-linea); border-radius: var(--radio-lg); padding: var(--space-6); }
     .escala-tipo > * { margin-bottom: var(--space-2); }
   </style>
+  <!-- EL ÍCONO DE LA PESTAÑA. Va en TODAS las páginas: hasta el 10/10/2026
+       estaba solo en index.html, así que la flor aparecía en la portada y
+       desaparecía apenas entrabas a un producto. El navegador no lo hereda
+       de una página a otra; cada documento tiene que declararlo.
+       Tampoco servía el respaldo de /favicon.ico, porque ese archivo nunca
+       se subía en los paquetes: daba 404.
+       Es la flor sola, sin la palabra "Vitalica": a 32 px el texto es una
+       mancha. -->
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/img/icono-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/img/icono-180.png">
+
 </head>
 <body>
 
