@@ -5193,14 +5193,38 @@ body.con-visor { overflow: hidden; }
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
+  padding: var(--space-7) var(--space-5) 0;
 }
 
+/* LA PIEZA VA ENMARCADA, NO ESTIRADA  ·  corregido el 10/10/2026
+   --------------------------------------------------------------------------
+   Primero iba de borde a borde. En un monitor de 1900 px eso obliga a elegir:
+   o la banda mide 1070 px de alto y se come la pantalla entera, o se le pone
+   un techo y el recorte le corta a la pieza el "700 g", el sello FOOD
+   SUPPLEMENT y la letra legal. Las dos opciones son malas, y la segunda era
+   la que estaba puesta.
+
+   Entonces la pieza tiene un ancho máximo y se centra sobre el negro. Nunca
+   pasa de 1100 px, así que su 16:9 entra completo en cualquier pantalla: lo
+   que mandó Olimp se ve entero, con su titular, su envase y su letra chica.
+   En pantallas más chicas que eso ocupa el 92% del ancho y sigue sin
+   recortarse.
+
+   El negro alrededor no es relleno: es lo que la hace leer como una pieza
+   puesta ahí a propósito y no como una foto estirada hasta los bordes. */
 .banda-aviso__pieza {
   position: relative;
-  width: 100%;
+  width: min(1100px, 92vw);
+  margin-inline: auto;
   aspect-ratio: 16 / 9;
-  max-height: 760px;
   overflow: hidden;
+  border-radius: var(--radio-lg, 18px);
+  /* La sombra negra la despega del fondo; el halo verde es la luz de la
+     propia pieza derramándose, como la de un televisor en una pieza a
+     oscuras. Es lo que la hace parecer encendida en vez de pegada. */
+  box-shadow:
+    0 30px 70px rgba(0, 0, 0, 0.55),
+    0 0 110px rgba(170, 205, 60, 0.16);
 }
 
 /* La imagen y el video ocupan el mismo lugar, uno encima del otro. La imagen
@@ -5317,12 +5341,18 @@ body.con-visor { overflow: hidden; }
    width: max-content es lo que impide que la pista se achique al ancho de
    la pantalla: tiene que medir lo que midan las dos copias juntas, o el
    desplazamiento del 50% no coincide con una copia entera. */
+/* La cinta sí cruza de borde a borde, al revés que la pieza. Es a propósito:
+   la pieza es de Olimp y tiene su marco, la cinta es nuestra y es la que
+   cose la banda con el resto de la página. Por eso rompe el margen que el
+   padding de la sección le pone a los costados. */
 .banda-aviso__cinta {
   position: relative;
   overflow: hidden;
   background: #050506;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   padding: var(--space-3) 0;
+  margin-top: var(--space-7);
+  margin-inline: calc(var(--space-5) * -1);
 }
 
 .banda-aviso__pista {
@@ -5398,7 +5428,17 @@ body.con-visor { overflow: hidden; }
    izquierda se pierde en parte, pero entre leer "Royal taste" y ver qué se
    vende, se ve qué se vende. */
 @media (max-width: 760px) {
-  .banda-aviso__pieza { aspect-ratio: 4 / 5; max-height: none; }
+  /* En celular el marco se va: 16 px de negro a cada lado de una pantalla de
+     390 no enmarcan nada, solo achican la pieza. Vuelve a borde a borde, que
+     es donde el 4:5 rinde. */
+  .banda-aviso { padding-inline: 0; padding-top: 0; }
+  .banda-aviso__pieza {
+    width: 100%;
+    aspect-ratio: 4 / 5;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .banda-aviso__cinta { margin-top: 0; margin-inline: 0; }
   .banda-aviso__medio { object-position: 62% 50%; }
 
   /* El rótulo del botón con el cuerpo grande mide más que la pantalla y se

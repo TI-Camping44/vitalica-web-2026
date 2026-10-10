@@ -93,6 +93,57 @@
   var sabores      = Datos.sabores(p.id);
   var tamanos      = Datos.tamanos(p.id);
   var mostrarSabor = sabores.length > 1;
+
+  /* ---- Qué sabor y qué presentación arrancan elegidos --------------------
+     Va ACÁ ARRIBA, antes de dibujar nada, porque los botones del selector
+     necesitan saber cuál marcar. Antes se decidía más abajo y el marcado era
+     "el primero de la lista" escrito a mano: la variable decía una cosa y la
+     pantalla mostraba otra.
+
+     UN SABOR PEDIDO DESDE LA DIRECCIÓN  ·  10/10/2026
+     producto.html?id=whey-protein-complex&sabor=chocolate-dubai abre la
+     ficha con ese sabor ya elegido.
+
+     Hizo falta por el aviso del home: el botón decía "Ver el Whey Chocolate
+     Dubai" y caía en Doble Chocolate. Prometer un sabor y entregar otro es
+     de las pocas cosas que de verdad enojan a alguien que vino a comprar, y
+     encima había que adivinar que el sabor se cambiaba más abajo.
+
+     Se compara sin tildes, sin mayúsculas y con guiones en vez de espacios,
+     así la dirección se puede escribir a mano sin pelearse con el acento de
+     "Vainilla Ice Cream" ni con el de cualquiera que venga después. Si el
+     sabor pedido no existe, queda el de siempre: un enlace viejo con un
+     sabor discontinuado abre la ficha igual. */
+  var saborSel  = sabores.length ? sabores[0].nombre : '';
+  var tamanoSel = tamanos.length ? tamanos[0]        : '';
+
+  (function () {
+    var saborURL = new URLSearchParams(location.search).get('sabor');
+    if (!saborURL || !sabores.length) return;
+
+    function normalizar(s) {
+      return String(s)
+        .normalize('NFD').replace(/[̀-ͯ]/g, '')   // saca las tildes
+        .toLowerCase().trim().replace(/\s+/g, '-');
+    }
+    var pedido  = normalizar(saborURL);
+    var hallado = sabores.filter(function (s) { return normalizar(s.nombre) === pedido; })[0];
+    if (!hallado) return;
+
+    saborSel = hallado.nombre;
+
+    /* La presentación por defecto es la primera de TODAS, y puede no existir
+       para este sabor: el Chocolate Dubai no viene en 2270 g. Sin esto la
+       ficha abriría en una combinación inexistente y caería en la variante
+       equivocada, que es el mismo error que vinimos a arreglar. */
+    var existe = variantes.some(function (v) {
+      return v.sabor === saborSel && v.tamano === tamanoSel;
+    });
+    if (!existe) {
+      var otra = variantes.filter(function (v) { return v.sabor === saborSel; })[0];
+      if (otra) tamanoSel = otra.tamano;
+    }
+  })();
   var mostrarTamano = tamanos.length > 1;
 
   function filaOpciones(titulo, tipo, lista) {
@@ -124,7 +175,11 @@
 
           return '<button type="button" class="variante-chip" data-tipo="' + tipo + '" ' +
                  'data-valor="' + val.replace(/"/g, '&quot;') + '"' +
-                 (i === 0 ? ' aria-pressed="true"' : ' aria-pressed="false"') + '>' +
+                 /* Marcado contra el estado, no contra la posición. Con
+                    `i === 0` el botón resaltado era siempre el primero,
+                    aunque el elegido fuera otro porque lo pidió la URL. */
+                 ((val === (tipo === 'sabor' ? saborSel : tamanoSel))
+                   ? ' aria-pressed="true"' : ' aria-pressed="false"') + '>' +
                  foto +
                  (o.icono ? '<span class="variante-chip__emoji">' + o.icono + '</span> ' : '') +
                  '<span class="variante-chip__texto">' + o.texto + '</span>' +
@@ -254,8 +309,6 @@
      Guardamos qué sabor y qué presentación están elegidos, y de ahí sale la
      variante (el código de barras). Si el producto tiene una sola variante,
      igual la usamos: así el pedido siempre lleva la identidad exacta. */
-  var saborSel  = sabores.length  ? sabores[0].nombre : '';
-  var tamanoSel = tamanos.length  ? tamanos[0]        : '';
 
   function varianteActual() {
     if (!variantes.length) return null;

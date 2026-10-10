@@ -97,7 +97,12 @@ const VITALICA_CONFIG = {
     imagen: 'assets/img/hero/portada-whey-dubai.jpg',
     // Para quien no ve la pieza: lectores de pantalla y buscadores.
     alt: 'Whey Protein Complex 100% de Olimp, nuevo sabor Chocolate Dubai',
-    cta: { texto: 'Ver el Whey Chocolate Dubai', href: 'producto.html?id=whey-protein-complex' },
+    /* El &sabor= no es opcional acá: sin él, el botón dice "Chocolate Dubai"
+       y la ficha abre en Doble Chocolate, que es el primero de la lista. */
+    cta: {
+      texto: 'Ver el Whey Chocolate Dubai',
+      href: 'producto.html?id=whey-protein-complex&sabor=chocolate-dubai'
+    },
 
     /* LA CINTA QUE DESFILA debajo de la pieza. No es decoración: son los
        datos que el aviso no dice y que deciden la compra. Van cortos, en
