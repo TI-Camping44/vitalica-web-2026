@@ -35,9 +35,10 @@ require_once __DIR__ . '/analitica-datos.php';
 
 sesion_exigir_admin();
 
-/* El scope más chico que sirve: leer informes. No da acceso a configurar nada
-   de Analytics, ni al correo, ni al Drive de quien autoriza. */
-const ANALITICA_SCOPE = 'https://www.googleapis.com/auth/analytics.readonly';
+/* Los permisos se piden desde analitica-datos.php (ANALITICA_SCOPE): los dos
+   de solo lectura, Analytics y Search Console. Viven allá porque allá se usan;
+   tenerlos escritos en dos lugares terminaría en que se piden unos y se usan
+   otros, y eso se nota recién cuando falla una consulta. */
 
 /* --- La dirección de vuelta -------------------------------------------------
    Google exige que coincida EXACTA con la que se cargue en la consola, así que

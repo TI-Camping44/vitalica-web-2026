@@ -42,6 +42,19 @@ const ANALITICA_INI    = __DIR__ . '/analytics.ini';
 const ANALITICA_CACHE  = __DIR__ . '/almacen/analitica-cache.json';
 const ANALITICA_MINUTOS = 60;
 
+/* Los dos permisos que se piden, los dos de solo lectura.
+   - analytics.readonly  : los informes de la propiedad (quién entró).
+   - webmasters.readonly : Search Console (qué buscaron ANTES de entrar).
+   Van juntos en una sola autorización: pedirlos de a uno obligaría a la
+   persona a pasar dos veces por la pantalla de Google. */
+const ANALITICA_SCOPE = 'https://www.googleapis.com/auth/analytics.readonly'
+                      . ' https://www.googleapis.com/auth/webmasters.readonly';
+
+/* El sitio tal como lo nombra Search Console. "sc-domain:" es la propiedad de
+   dominio, que cubre www y sin www, http y https. Se puede cambiar desde
+   analytics.ini si algún día la propiedad pasa a ser por prefijo de URL. */
+const ANALITICA_SITIO = 'sc-domain:vitalica.com.py';
+
 /** Lee analytics.ini crudo. Devuelve [] si no está o no se puede leer. */
 function analitica_ini(): array
 {
@@ -99,6 +112,9 @@ function analitica_config(): ?array
             'id'        => $id,
             'secreto'   => $secreto,
             'refresh'   => $refresh,
+            /* El sitio de Search Console va al lado de la propiedad porque son
+               la misma decisión: qué web se está mirando. */
+            'sitio'     => trim((string)($ini['sitio'] ?? '')) ?: ANALITICA_SITIO,
         ];
     }
 
@@ -143,7 +159,7 @@ function analitica_token(array $cfg): ?string
     if (($cfg['modo'] ?? '') === 'oauth') {
         /* El refresh token ya es el permiso: se cambia por un token corto.
            No hay firma ni JWT que armar. */
-        $r = analitica_post('https://oauth2.googleapis.com/token', http_build_query([
+            $r = analitica_post('https://oauth2.googleapis.com/token', http_build_query([
             'grant_type'    => 'refresh_token',
             'refresh_token' => $cfg['refresh'],
             'client_id'     => $cfg['id'],
@@ -301,6 +317,28 @@ function analitica_periodo(array $get): array
     ];
 }
 
+/**
+ * Le pregunta a Search Console. Es OTRA API que la de Analytics, con otra
+ * dirección y otro permiso, pero el mismo token sirve: los dos scopes se
+ * conceden juntos en analitica-autorizar.php.
+ *
+ * Devuelve null si falla, y eso incluye el caso normal de que el permiso se
+ * haya concedido antes de que existiera esta sección: ahí Google responde 403
+ * y la pantalla muestra el aviso de volver a conectar, en vez de romperse.
+ */
+function analitica_busqueda(array $cfg, string $token, array $cuerpo): ?array
+{
+    $sitio = $cfg['sitio'] ?? ANALITICA_SITIO;
+    $r = analitica_post(
+        'https://searchconsole.googleapis.com/webmasters/v3/sites/'
+            . rawurlencode($sitio) . '/searchAnalytics/query',
+        json_encode($cuerpo),
+        ['Authorization: Bearer ' . $token, 'Content-Type: application/json']
+    );
+    $d = json_decode((string)$r, true);
+    return is_array($d) ? $d : null;
+}
+
 /** Las filas de un informe, ya masticadas: [[dimensión, número], ...]. */
 function analitica_filas(?array $inf, int $cuantas = 0): array
 {
@@ -425,6 +463,24 @@ function analitica_resumen(array $periodo, bool $forzar = false): array
         'limit'      => 20,
     ]);
 
+    /* Con qué palabras nos buscan. Esto NO sale de Analytics: Analytics empieza
+       a contar cuando la persona ya entró, y acá interesa lo que pasó antes.
+
+       Search Console tarda dos o tres días en consolidar, así que los últimos
+       días del período pueden venir cortos. Es así para todos y no se arregla:
+       lo que no se hace es disimularlo. */
+    $bus    = analitica_busqueda($cfg, $token, [
+        'startDate'  => $periodo['desde'],
+        'endDate'    => $periodo['hasta'],
+        'dimensions' => ['query'],
+        'rowLimit'   => 10,
+    ]);
+    $busTot = analitica_busqueda($cfg, $token, [
+        'startDate' => $periodo['desde'],
+        'endDate'   => $periodo['hasta'],
+        'rowLimit'  => 1,
+    ]);
+
     $leer = function (?array $inf): array {
         $f = $inf['rows'][0]['metricValues'] ?? [];
         $n = fn($i) => isset($f[$i]['value']) ? (float)$f[$i]['value'] : 0.0;
@@ -453,7 +509,32 @@ function analitica_resumen(array $periodo, bool $forzar = false): array
         'equipos'  => analitica_filas($dis),
         'ciudades' => analitica_filas($ciu),
         'eventos'  => analitica_filas($eve),
+        'busquedas'=> [],
+        /* null = Search Console no contestó. Es distinto de [] (contestó y no
+           hay datos todavía), y la pantalla dice una cosa u otra. */
+        'buscado'  => null,
     ];
+
+    foreach (($bus['rows'] ?? []) as $r) {
+        $datos['busquedas'][] = [
+            'texto'        => (string)($r['keys'][0] ?? '—'),
+            'clics'        => (int)($r['clicks'] ?? 0),
+            'impresiones'  => (int)($r['impressions'] ?? 0),
+            /* La posición media viene con decimales. Un 7,4 y un 7 dicen lo
+               mismo para decidir algo, pero el decimal deja ver si se está
+               moviendo de a poco. */
+            'posicion'     => round((float)($r['position'] ?? 0), 1),
+        ];
+    }
+
+    if (is_array($busTot)) {
+        $f = $busTot['rows'][0] ?? [];
+        $datos['buscado'] = [
+            'clics'       => (int)($f['clicks'] ?? 0),
+            'impresiones' => (int)($f['impressions'] ?? 0),
+            'posicion'    => round((float)($f['position'] ?? 0), 1),
+        ];
+    }
 
     foreach (($fue['rows'] ?? []) as $r) {
         $datos['fuentes'][] = [

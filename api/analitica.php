@@ -104,6 +104,8 @@ $GLOSARIO = [
     ['Orgánica',         'Llegaron buscando en Google, sin que paguemos. Es el tráfico que más barato sale y más tarda en construirse.'],
     ['Directo',          'Escribieron la dirección o entraron por un marcador. Suele ser gente que ya nos conoce.'],
     ['Referido',         'Llegaron desde otro sitio: Linktree, Instagram, un blog.'],
+    ['Apariciones',      'Cuántas veces salimos en los resultados de Google, aunque nadie haya entrado. Mide si Google nos muestra.'],
+    ['Puesto promedio',  'En qué lugar de la lista aparecemos. Del 1 al 10 es la primera página; del 11 para arriba casi nadie llega.'],
 ];
 
 $ok  = ($resumen['estado'] === 'ok');
@@ -510,6 +512,69 @@ $tope = function (array $filas, string $campo): int {
       <?php endif; ?>
 
     </div>
+
+    <?php /* --- Search Console ----------------------------------------------
+             Analytics empieza a contar cuando la persona ya entró. Esto es lo
+             que pasó ANTES: qué escribió en Google, cuántas veces aparecimos y
+             en qué puesto. Es lo único de toda la pantalla sobre lo que se
+             puede actuar escribiendo algo. */ ?>
+    <h2>Con qué palabras nos buscan en Google</h2>
+    <?php if ($resumen['buscado'] === null): ?>
+      <div class="ojo">
+        <strong>Search Console todavía no está conectado.</strong>
+        <?php if (sesion_es_admin()): ?>
+          El permiso que se concedió es el de Analytics nada más. Entrá a
+          <a href="analitica-autorizar.php" style="color:#FFC48A">Conectar con Google</a>
+          y autorizá de nuevo: ahora se piden los dos juntos, y no hay que
+          volver a cargar el ID ni el secreto.
+        <?php else: ?>
+          Hay que volver a autorizar desde el área interna para que se sumen los
+          datos de búsqueda. Pedíselo a quien administra.
+        <?php endif; ?>
+      </div>
+    <?php elseif (!$resumen['busquedas']): ?>
+      <div class="panel" style="padding:18px 20px;color:var(--apagado);font-size:14px">
+        Search Console contestó, pero todavía no hay búsquedas registradas en
+        este período. Los datos tardan dos o tres días en consolidarse.
+      </div>
+    <?php else: ?>
+      <div class="chicos" style="margin-bottom:14px">
+        <div class="chico destacado">
+          <b><?= $e(number_format($resumen['buscado']['clics'], 0, ',', '.')) ?></b>
+          <span>clics desde la búsqueda</span>
+        </div>
+        <div class="chico">
+          <b><?= $e(analitica_corto($resumen['buscado']['impresiones'])) ?></b>
+          <span>veces que aparecimos</span>
+        </div>
+        <div class="chico">
+          <b><?= $e(number_format($resumen['buscado']['posicion'], 1, ',', '.')) ?></b>
+          <span>puesto promedio</span>
+        </div>
+      </div>
+      <?php $mx = $tope($resumen['busquedas'], 'impresiones'); ?>
+      <div class="panel">
+        <table>
+          <tr>
+            <th>Lo que escribieron</th>
+            <th style="text-align:right">Clics</th>
+            <th style="text-align:right">Apariciones</th>
+            <th style="text-align:right">Puesto</th>
+          </tr>
+          <?php foreach ($resumen['busquedas'] as $b): ?>
+            <tr>
+              <td><span class="nom"><?= $e($b['texto']) ?></span>
+                  <i class="azul" style="width: <?= (int)round($b['impresiones'] / $mx * 100) ?>%"></i></td>
+              <td class="n"><?= $e(number_format($b['clics'], 0, ',', '.')) ?></td>
+              <td class="n"><?= $e(number_format($b['impresiones'], 0, ',', '.')) ?></td>
+              <td class="n"><?= $e(number_format($b['posicion'], 1, ',', '.')) ?></td>
+            </tr>
+          <?php endforeach; ?>
+        </table>
+      </div>
+      <p class="cuando" style="margin-top:10px">Search Console tarda dos o tres días
+         en consolidar, así que los últimos días del período pueden venir cortos.</p>
+    <?php endif; ?>
 
     <?php if ($eve): ?>
       <h2>Qué hace la gente en el sitio</h2>
