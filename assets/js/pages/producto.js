@@ -249,6 +249,17 @@
       '<p class="producto__precio-nota"' + (p.precio == null ? '' : ' hidden') + '>' +
         (p.precio == null ? 'Precio a confirmar — consultanos por WhatsApp' : '') +
       '</p>' +
+      /* LOS CORTES POR CANTIDAD DEL MAYORISTA  ·  12/10/2026
+         ------------------------------------------------------------------
+         Solo aparece si quien mira es un comercio aprobado. Para cualquier
+         otro visitante este bloque no existe en el HTML: no es que esté
+         escondido con CSS, directamente no se escribe, porque esconder
+         precios en el HTML es publicarlos.
+
+         Lo llena refrescar() según la variante elegida, porque los cortes
+         son por código de barras: el sobre y la bolsa no tienen por qué
+         tener la misma escala. */
+      '<div class="producto__cortes" data-cortes hidden></div>' +
       // Aviso de stock, con el mismo criterio que las tarjetas del catálogo.
       '<div data-stock>' +
         (function (av) {
@@ -370,6 +381,43 @@
       // PRECIO. Si esta variable se llamara igual, al declararla con var
       // pisaría a la otra en toda la función y el bloque del precio terminaría
       // escondiendo esta nota en vez de la suya. Pasó exactamente eso.
+      /* La escala del mayorista para ESTA variante. Se repinta con cada
+         cambio de sabor o presentación porque los cortes van por código de
+         barras: el sobre y la bolsa no tienen la misma escala.
+
+         Si no hay sesión de mayorista, cortesMayorista() devuelve [] y el
+         bloque queda oculto y vacío. Ese es el camino de todos los días. */
+      var elCortes = cont.querySelector('[data-cortes]');
+      if (elCortes) {
+        var cortes = Datos.cortesMayorista(v.codigo);
+        if (!cortes.length) {
+          elCortes.hidden = true;
+          elCortes.innerHTML = '';
+        } else {
+          var cant = cantidad();
+          elCortes.hidden = false;
+          elCortes.innerHTML =
+            '<p class="producto__cortes-titulo">Tu escala mayorista</p>' +
+            '<ul class="producto__cortes-lista">' +
+              cortes.map(function (c, i) {
+                var hasta = cortes[i + 1] ? (Number(cortes[i + 1].desde) - 1) : null;
+                var rango = hasta
+                  ? Number(c.desde) + '–' + hasta + ' un.'
+                  : Number(c.desde) + '+ un.';
+                /* Se marca en cuál está parado ahora mismo. Sin eso la tabla
+                   es información; con eso es "te falta poco para la
+                   siguiente", que es lo que mueve el pedido. */
+                var activo = (cant >= Number(c.desde)) &&
+                             (!cortes[i + 1] || cant < Number(cortes[i + 1].desde));
+                return '<li' + (activo ? ' class="es-actual"' : '') + '>' +
+                         '<span>' + rango + '</span>' +
+                         '<strong>' + Vitalica.formatearGs(Number(c.precio)) + '</strong>' +
+                       '</li>';
+              }).join('') +
+            '</ul>';
+        }
+      }
+
       var elNotaFoto = cont.querySelector('[data-nota-foto]');
       if (elNotaFoto) {
         var notaFoto = Datos.notaFotoVariante(p.id, v);
@@ -394,6 +442,20 @@
     // "desde" del producto. Nunca mostramos un número inventado.
     if (elPrecio && v) {
       var pv = Datos.precioVariante(v.codigo);
+
+      /* EL CORTE POR CANTIDAD, TAMBIÉN ACÁ  ·  12/10/2026
+         ------------------------------------------------------------------
+         precioVariante() da el precio de UNA unidad. Para un mayorista que
+         está por llevar ocho, el precio de una unidad no es el que va a
+         pagar.
+
+         Sin esta línea la ficha decía 248.000 y el botón sumaba 8 × 248.000,
+         mientras el carrito -que sí mira la cantidad- cobraba 240.000. El
+         cliente veía un número en la ficha y otro en el carrito, y aunque la
+         diferencia fuera a su favor, un sitio que se contradice solo no se
+         usa para pedir dos millones de guaraníes. */
+      if (pv != null) pv = Datos.precioPorCantidad(v.codigo, cantidad(), pv);
+
       if (pv != null) {
         // Precio exacto de la variante elegida. Sin "Desde": ya no hay dudas.
         // Si hay promo vigente, se aplica sobre ESTE precio (no sobre el más
