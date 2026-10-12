@@ -2710,3 +2710,52 @@
    justo arriba de los productos sin tener que renumerar todo lo demás.
    ========================================================================== */
 [data-tema="2026"] main > .aviso-nuevo { order: 2; }
+
+
+/* ==========================================================================
+   24. DIAPOSITIVA EN MODO AVISO  ·  12/10/2026, pedido de Martín
+   --------------------------------------------------------------------------
+   Para las piezas que Olimp manda terminadas. El video del Whey Dubai trae su
+   propio titular quemado en la mitad izquierda, con su tipografía y su dorado,
+   y el hero pone el suyo en el mismo lugar: juntos se encimaban y el envase
+   quedaba tapado por nuestro texto.
+
+   Acá la pieza se ve sola. Se le saca el velo oscuro —existe para que se lea
+   un titular que en este modo no escribimos, y sobre un aviso ya resuelto solo
+   lo ensucia— y quedan los botones, que es lo único que a la pieza le falta.
+
+   EL RECORTE, dicho de frente: el hero es una banda de 3:1 y la pieza está
+   compuesta en 16:9. Entra el ancho completo y se pierden unas franjas arriba
+   y abajo. Lo que se pierde abajo es la letra legal de Olimp ("FOOD SUPPLEMENT"
+   y el asterisco de producto saborizado). Por eso el recorte se corre hacia
+   abajo —object-position al 72%— en vez de centrarse: entre perder cielo verde
+   y perder la letra legal, se pierde el cielo.
+   ========================================================================== */
+[data-tema="2026"] .hero__slide--aviso::after { content: none; }
+
+[data-tema="2026"] .hero__slide--aviso .hero__cover {
+  object-position: 50% 72%;
+}
+
+/* Los botones bajan al pie. En el medio a la izquierda caían justo sobre el
+   "Royal taste" del video; abajo apoyan contra la franja donde no hay nada
+   dibujado, y además es donde el ojo los espera después de leer el aviso. */
+[data-tema="2026"] .hero__slide--aviso .hero__inner {
+  height: 100%;
+  align-content: end;
+  padding-bottom: var(--space-8);
+}
+
+/* Sin velo, un botón claro sobre el verde del aviso desaparece. La sombra lo
+   despega del fondo sin agregarle una caja de color encima. */
+[data-tema="2026"] .hero__slide--aviso .hero__acciones .btn {
+  box-shadow: 0 6px 20px rgba(10, 10, 12, 0.32);
+}
+
+/* En celular el recorte es vertical y la parte de abajo es la que queda a la
+   vista: los botones apoyados al pie taparían justamente la letra legal que
+   arriba nos preocupamos por conservar. Suben. */
+@media (max-width: 760px) {
+  [data-tema="2026"] .hero__slide--aviso .hero__inner { padding-bottom: var(--space-8); }
+  [data-tema="2026"] .hero__slide--aviso .hero__cover { object-position: 62% 45%; }
+}

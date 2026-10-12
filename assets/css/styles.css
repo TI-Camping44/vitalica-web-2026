@@ -5409,3 +5409,46 @@ body.con-visor { overflow: hidden; }
   .aviso-nuevo__pieza,
   .aviso-nuevo__texto { opacity: 1; transform: none; transition: none; }
 }
+
+
+/* ==========================================================================
+   DIAPOSITIVA DEL HERO EN MODO AVISO
+   --------------------------------------------------------------------------
+   Para las piezas que Olimp manda terminadas (ver el modo 'aviso' en
+   home.js). Estas reglas van en la hoja BASE y no solo en tema-2026.css: la
+   primera versión estaba únicamente en el tema nuevo y con el diseño actual
+   la pieza salía con el velo oscuro encima y los botones en el medio, o sea
+   el problema que el modo venía a resolver.
+
+   Se le saca el velo —existe para que se lea un titular que acá no
+   escribimos— y los botones bajan al pie, porque en el medio a la izquierda
+   caían justo sobre el titular del propio aviso.
+   ========================================================================== */
+.hero__slide--aviso::after { content: none; }
+
+.hero__slide--aviso .hero__cover { object-position: 50% 72%; }
+
+.hero__slide--aviso .hero__inner {
+  /* height 100% y no solo align-content: end. El interior trae un
+     min-height propio de 448 px y la diapositiva puede ser mas alta -la
+     altura del carrusel la fija la diapositiva mas alta de todas-, asi que
+     sin esto el bloque se quedaba arriba y los botones caian justo encima
+     del "Royal taste" del video, que es lo que este modo vino a evitar. */
+  height: 100%;
+  align-content: end;
+  /* space-8 y no space-6: con el valor chico el boton se apoyaba justo sobre
+     la letra legal del aviso ("*imagen, producto saborizado y coloreado"),
+     que es lo mismo que taparla. Un escalon mas arriba la deja leerse y el
+     boton sigue bien lejos del titular. */
+  padding-bottom: var(--space-8);
+}
+
+/* Sin velo, un botón claro sobre el verde del aviso desaparece. */
+.hero__slide--aviso .hero__acciones .btn {
+  box-shadow: 0 6px 20px rgba(10, 10, 12, 0.32);
+}
+
+@media (max-width: 760px) {
+  .hero__slide--aviso .hero__inner { padding-bottom: var(--space-8); }
+  .hero__slide--aviso .hero__cover { object-position: 62% 45%; }
+}

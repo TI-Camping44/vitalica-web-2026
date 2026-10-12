@@ -24,9 +24,24 @@
       return ' data-por-defecto="' + s.imagenPorDefecto + '"';
     }
 
+    /* MODO 'aviso'  ·  12/10/2026, pedido de Martín
+       --------------------------------------------------------------------
+       Un tercer modo para las piezas que Olimp manda ya terminadas. El video
+       del Whey Dubai trae su propio titular quemado —"Royal taste /
+       DUBAI-STYLE PROTEIN SHAKE"— en la mitad izquierda, que es justo donde
+       el hero escribe el suyo. En modo 'banner' quedaban dos titulares
+       encimados y nuestro texto le pasaba por arriba al envase.
+
+       'aviso' se comporta como 'banner' —la pieza cubre todo el rectángulo,
+       con video si lo hay— pero no escribe ni volanta ni título ni texto.
+       Solo quedan los botones, que es lo único que a la pieza le falta:
+       decir dónde se compra. */
     var slides = VITALICA_HERO.map(function (s, i) {
-      var esBanner = (s.modo === 'banner');
-      return '<div class="hero__slide hero__slide--' + (i + 1) + (esBanner ? ' hero__slide--banner' : '') + '">' +
+      var esAviso  = (s.modo === 'aviso');
+      var esBanner = (s.modo === 'banner') || esAviso;
+      return '<div class="hero__slide hero__slide--' + (i + 1) +
+               (esBanner ? ' hero__slide--banner' : '') +
+               (esAviso ? ' hero__slide--aviso' : '') + '">' +
                /* `foco` dice qué parte de la foto no se puede perder al
                   recortar. El CSS trae un 78% 42% que sirve para la mayoría
                   —sujeto a la derecha, aire a la izquierda para el titular—
@@ -66,9 +81,14 @@
                  : '') +
                '<div class="contenedor hero__inner">' +
                  '<div class="hero__contenido">' +
-                   '<p class="hero__eyebrow">' + s.eyebrow + '</p>' +
-                   '<h1 class="hero__titulo">' + s.titulo + '</h1>' +
-                   '<p class="hero__texto">' + s.texto + '</p>' +
+                   /* En modo aviso no se escribe nada: la pieza ya trae su
+                      titular. Los campos igual existen en data.js, como
+                      respaldo para el día que la diapositiva vuelva a ser
+                      'banner' o que Olimp mande una pieza sin texto. */
+                   (esAviso ? '' :
+                     '<p class="hero__eyebrow">' + s.eyebrow + '</p>' +
+                     '<h1 class="hero__titulo">' + s.titulo + '</h1>' +
+                     '<p class="hero__texto">' + s.texto + '</p>') +
                    '<div class="hero__acciones">' +
                      '<a href="' + s.cta1.href + '" class="btn btn--primario btn--grande">' + s.cta1.texto + '</a>' +
                      (s.cta2 ? '<a href="' + s.cta2.href + '" class="btn btn--claro btn--grande">' + s.cta2.texto + '</a>' : '') +

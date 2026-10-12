@@ -101,7 +101,14 @@ const VITALICA_CONFIG = {
      y es lo que se ve mientras el video carga, si falla, o si el visitante
      pidió reducir movimiento. */
   avisoHome: {
-    activo: true,
+    /* APAGADA EL 12/10/2026. El mismo video pasó al carrusel de la portada
+       —lo pidió Martín— y tenerlo en los dos lugares es mostrarle a la misma
+       persona el mismo aviso dos veces en la misma pantalla: deja de ser una
+       novedad y pasa a ser insistencia.
+
+       No se borra nada. Poner esto en true vuelve a encender la banda tal
+       como estaba, y entonces conviene sacar la diapositiva del hero. */
+    activo: false,
     // Whey Protein Complex 100% sabor Chocolate Dubai. El original que pasó
     // Martín pesaba 26,7 MB (export de master a 22 Mbps); convertido a 1,41 MB
     // sin audio, con la imagen intacta.
@@ -717,6 +724,35 @@ const VITALICA_HERO = [
        Vacio = no hay video y la diapositiva funciona como siempre. */
     video: '',
     cta1: { texto: 'Conocé Olimp', href: 'sobre.html' },
+    cta2: { texto: 'Ver productos', href: 'productos.html' }
+  },
+  {
+    /* WHEY CHOCOLATE DUBAI EN EL CARRUSEL  ·  pedido de Martín, 12/10/2026
+       ---------------------------------------------------------------------
+       La pieza que mandó Olimp, en la portada. Va en modo 'aviso': no se le
+       escribe nada encima porque ya trae su propio titular quemado, y en
+       modo 'banner' quedaban dos titulares peleando.
+
+       LO QUE SE PIERDE, para que no sorprenda: el hero es una banda de 3:1 y
+       la pieza está compuesta en 16:9. Entra el ancho completo y se recortan
+       franjas arriba y abajo. El recorte está corrido hacia abajo para salvar
+       la letra legal de Olimp; lo que se va es cielo verde de la parte de
+       arriba. Si marketing consigue el video en formato apaisado 3:1, entra
+       entero y esto deja de ser una concesión.
+
+       La volanta, el título y el texto quedan escritos aunque no se dibujen:
+       son el respaldo si algún día esta diapositiva vuelve a 'banner'.
+
+       EL ARCHIVO NO VIAJA EN LOS PAQUETES. Ya está subido en
+       public_html/assets/video/ desde el 10/10. */
+    modo: 'aviso',
+    eyebrow: 'Nuevo sabor',
+    titulo: 'Chocolate Dubai',
+    texto: 'Whey Protein Complex 100%, ahora en sabor Chocolate Dubai.',
+    imagen: 'assets/img/hero/portada-whey-dubai.jpg',
+    video: 'assets/video/whey-dubai.mp4',
+    cta1: { texto: 'Ver el Whey Chocolate Dubai',
+            href: 'producto.html?id=whey-protein-complex&sabor=chocolate-dubai' },
     cta2: { texto: 'Ver productos', href: 'productos.html' }
   }
 ];
