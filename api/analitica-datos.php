@@ -42,26 +42,93 @@ const ANALITICA_INI    = __DIR__ . '/analytics.ini';
 const ANALITICA_CACHE  = __DIR__ . '/almacen/analitica-cache.json';
 const ANALITICA_MINUTOS = 60;
 
-/** La configuración, o null si todavía no se subió. */
+/** Lee analytics.ini crudo. Devuelve [] si no está o no se puede leer. */
+function analitica_ini(): array
+{
+    if (!is_readable(ANALITICA_INI)) return [];
+    $ini = parse_ini_file(ANALITICA_INI, false, INI_SCANNER_TYPED);
+    return is_array($ini) ? $ini : [];
+}
+
+/**
+ * La configuración, o null si todavía no se puede hablar con Google.
+ *
+ * HAY DOS MANERAS DE ENTRAR, Y LAS DOS VALEN
+ * ------------------------------------------
+ *  - 'servicio': el .json de una cuenta de servicio. Es el camino corto, pero
+ *    camping44.com.py tiene una política de organización que prohíbe crear esas
+ *    llaves (iam.disableServiceAccountKeyCreation), así que hoy no se puede.
+ *  - 'oauth': un permiso de solo lectura que una persona concede UNA vez desde
+ *    analitica-autorizar.php. Google devuelve un "refresh token" que no vence
+ *    mientras no se revoque, y con él el servidor pide tokens de una hora. No
+ *    crea ninguna llave, así que la política no lo bloquea.
+ *
+ * Si están los dos, gana el .json: es el que no depende de la cuenta de nadie.
+ */
 function analitica_config(): ?array
 {
-    if (!is_readable(ANALITICA_INI)) return null;
-    $ini = parse_ini_file(ANALITICA_INI, false, INI_SCANNER_TYPED);
-    if (!is_array($ini)) return null;
+    $ini = analitica_ini();
+    if (!$ini) return null;
 
     $propiedad = trim((string)($ini['propiedad'] ?? ''));
+    if ($propiedad === '') return null;
+
+    /* --- Camino 1: cuenta de servicio --- */
     $claveRuta = trim((string)($ini['credenciales'] ?? ''));
     if ($claveRuta === '') $claveRuta = __DIR__ . '/analytics-credenciales.json';
-    if ($propiedad === '' || !is_readable($claveRuta)) return null;
+    if (is_readable($claveRuta)) {
+        $json = json_decode((string)file_get_contents($claveRuta), true);
+        if (is_array($json) && !empty($json['client_email']) && !empty($json['private_key'])) {
+            return [
+                'propiedad' => $propiedad,
+                'modo'      => 'servicio',
+                'email'     => (string)$json['client_email'],
+                'clave'     => (string)$json['private_key'],
+            ];
+        }
+    }
 
-    $json = json_decode((string)file_get_contents($claveRuta), true);
-    if (!is_array($json) || empty($json['client_email']) || empty($json['private_key'])) return null;
+    /* --- Camino 2: autorización de una persona --- */
+    $id      = trim((string)($ini['cliente_id'] ?? ''));
+    $secreto = trim((string)($ini['cliente_secreto'] ?? ''));
+    $refresh = trim((string)($ini['refresh'] ?? ''));
+    if ($id !== '' && $secreto !== '' && $refresh !== '') {
+        return [
+            'propiedad' => $propiedad,
+            'modo'      => 'oauth',
+            'id'        => $id,
+            'secreto'   => $secreto,
+            'refresh'   => $refresh,
+        ];
+    }
 
-    return [
-        'propiedad' => $propiedad,
-        'email'     => (string)$json['client_email'],
-        'clave'     => (string)$json['private_key'],
-    ];
+    return null;
+}
+
+/**
+ * Guarda el refresh token en analytics.ini sin pisar lo demás.
+ *
+ * Se reescribe el archivo entero porque parse_ini_file no conserva comentarios
+ * ni orden, y este archivo lo edita una persona por cPanel: devolverle un
+ * archivo distinto del que escribió es la forma más rápida de que deje de
+ * entenderlo. Por eso se trabaja sobre las líneas de texto.
+ */
+function analitica_guardar_refresh(string $refresh): bool
+{
+    if ($refresh === '') return false;
+
+    $lineas = is_readable(ANALITICA_INI)
+        ? (file(ANALITICA_INI, FILE_IGNORE_NEW_LINES) ?: [])
+        : [];
+
+    $nueva = 'refresh = "' . str_replace('"', '', $refresh) . '"';
+    $puesta = false;
+    foreach ($lineas as $i => $l) {
+        if (preg_match('/^\s*refresh\s*=/', $l)) { $lineas[$i] = $nueva; $puesta = true; break; }
+    }
+    if (!$puesta) $lineas[] = $nueva;
+
+    return (bool)@file_put_contents(ANALITICA_INI, implode("\n", $lineas) . "\n", LOCK_EX);
 }
 
 /** base64 para URL, que es lo que pide JWT: sin +, sin / y sin relleno. */
@@ -70,9 +137,23 @@ function analitica_b64(string $s): string
     return rtrim(strtr(base64_encode($s), '+/', '-_'), '=');
 }
 
-/** Cambia la cuenta de servicio por un token de acceso. null si no se pudo. */
+/** Un token de acceso de una hora, por el camino que corresponda. */
 function analitica_token(array $cfg): ?string
 {
+    if (($cfg['modo'] ?? '') === 'oauth') {
+        /* El refresh token ya es el permiso: se cambia por un token corto.
+           No hay firma ni JWT que armar. */
+        $r = analitica_post('https://oauth2.googleapis.com/token', http_build_query([
+            'grant_type'    => 'refresh_token',
+            'refresh_token' => $cfg['refresh'],
+            'client_id'     => $cfg['id'],
+            'client_secret' => $cfg['secreto'],
+        ]), ['Content-Type: application/x-www-form-urlencoded']);
+
+        $d = json_decode((string)$r, true);
+        return (is_array($d) && !empty($d['access_token'])) ? (string)$d['access_token'] : null;
+    }
+
     $ahora = time();
     $cabecera = analitica_b64(json_encode(['alg' => 'RS256', 'typ' => 'JWT']));
     $cuerpo   = analitica_b64(json_encode([
