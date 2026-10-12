@@ -372,9 +372,17 @@ function esquema_revisar(): array
             $sinDefecto = stripos($decl, 'NOT NULL') !== false
                        && stripos($decl, 'DEFAULT') === false
                        && $decl !== 'ID';
+            /* La lista admite nombres sueltos —que valen en cualquier tabla— y
+               nombres con tabla adelante, para cuando la columna solo es
+               segura ahí. 'precio' suelto seria una barbaridad: en otra tabla
+               podria quedar sin escribir y el INSERT reventaria. En
+               precios_mayorista el sync escribe la fila entera siempre. */
             $siempreSeEscribe = in_array($col, ['creado', 'expira', 'cuando', 'nombre',
                                                 'email', 'numero', 'llave', 'token_hash',
-                                                'cliente_id'], true);
+                                                'cliente_id'], true)
+                             || in_array("$tabla.$col", ['precios_mayorista.codigo',
+                                                         'precios_mayorista.precio',
+                                                         'precios_mayorista.actualizado'], true);
             if ($sinDefecto && !$siempreSeEscribe) {
                 $problemas[] = "$tabla.$col: NOT NULL sin DEFAULT. Todo INSERT que no la "
                              . "nombre va a fallar. Agregale DEFAULT o sumala a la lista "
