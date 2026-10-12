@@ -28,13 +28,16 @@ if (isset($_POST['clave'])) {
         // Si venía de una página puntual, lo devolvemos ahí.
         $destinos = ['panel.php' => 'panel.php', 'admin.php' => '../admin.php',
                      'equipo.php' => 'equipo.php', 'blog.php' => 'blog.php',
-                     'esquema.php' => 'esquema.php',
+                     'esquema.php' => 'esquema.php', 'analitica.php' => 'analitica.php',
                      'mayoristas.php' => 'mayoristas.php'];
         $ir = $destinos[$volver] ?? 'acceso.php';
         // Si no es administrador, no lo mandamos a una página que va a rechazarlo.
         // Pedidos y noticias los puede usar cualquier usuario del área interna:
         // marketing carga sus notas sin depender de que le den permisos de admin.
-        $libres = ['panel.php', 'blog.php'];
+        /* analitica.php entra acá desde el 12/10/2026: mirar cuánta gente
+           visitó la web no es una decisión, es información, y marketing tiene
+           que poder abrirla sin depender de que le den permisos de admin. */
+        $libres = ['panel.php', 'blog.php', 'analitica.php'];
         if (!sesion_es_admin() && !in_array($ir, $libres, true)) $ir = 'acceso.php';
         header('Location: ' . $ir);
         exit;
@@ -107,6 +110,9 @@ function e($s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'
      que cambia precios, y conviene que no se confunda de un vistazo con
      Pedidos, que es naranja y se usa todo el día. */
   .opcion--mayoristas .opcion__ico{background:#E8F4EE;color:#1F6B4A}
+  /* Analitica en azul: no es una tarea, es informacion. Distinguirla de las
+     otras evita que alguien entre buscando algo para hacer. */
+  .opcion--analitica .opcion__ico{background:#E7EEFB;color:#2B5BA8}
   .opcion h2{font-size:16.5px;margin:0 0 5px}
   .opcion p{margin:0;color:var(--suave);font-size:13.5px;line-height:1.5}
 
@@ -174,6 +180,17 @@ function e($s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'
       </span>
       <h2>Configuración</h2>
       <p>Editar textos, logos, hero, etiquetas y promociones, envíos y tiendas. Sin tocar código.</p>
+    </a>
+
+    <a class="opcion opcion--analitica" href="analitica.php">
+      <span class="opcion__ico">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/>
+        </svg>
+      </span>
+      <h2>Analítica</h2>
+      <p>Cuánta gente entra, de dónde viene y qué busca. Con el glosario de cada número.</p>
     </a>
 
     <?php if (sesion_es_admin()): ?>
