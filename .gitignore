@@ -116,3 +116,10 @@ vitalica-fotos.zip
 vitalica-video.zip
 vitalica-el-video.zip
 _capturas-popups/
+
+# La llave de Google para leer Analytics y su configuracion. Igual que las de
+# Odoo: viven solo en el servidor. Si esto entra al repositorio, cualquiera con
+# acceso al repo puede leer los datos de la cuenta.
+api/analytics-credenciales.json
+api/analytics.ini
+api/almacen/analitica-cache.json

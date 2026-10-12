@@ -146,7 +146,16 @@ $prohibidos = @(
   # sepa la direccion. El propio archivo dice que hay que borrarlo despues de
   # configurar, y eso es justo lo que nadie se acuerda de hacer en un sitio
   # que ya funciona. Si algo falla al subir, se sube suelto un rato y listo.
-  'api\prueba.php'
+  'api\prueba.php',
+
+  # La llave de Google para leer Analytics y su configuracion. Mismo criterio
+  # que odoo-credenciales.ini: viven SOLO en el servidor, se suben una vez por
+  # cPanel y un despliegue no puede pisarlas ni -peor- publicarlas dentro de un
+  # zip que despues circula por WhatsApp. Ver INSTALAR-ANALITICA.md.
+  'api\analytics-credenciales.json', 'api\analytics.ini',
+
+  # El cache de los numeros: son datos de la cuenta y no tienen por que viajar.
+  'api\almacen\analitica-cache.json'
 )
 foreach ($f in $prohibidos) {
   $r = Join-Path $destino $f

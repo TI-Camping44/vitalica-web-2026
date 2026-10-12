@@ -27,11 +27,21 @@
 
 declare(strict_types=1);
 require_once __DIR__ . '/sesion.php';
+require_once __DIR__ . '/analitica-datos.php';
 
 if (isset($_GET['salir'])) { sesion_salir(); header('Location: acceso.php'); exit; }
 sesion_exigir();
 
 $yo = sesion_usuario();
+
+/* El período que se mira. 30 días es como se lee el mes; 7 sirve para ver si
+   una campaña movió algo esta semana. */
+$dias = (int)($_GET['dias'] ?? 30);
+if (!in_array($dias, [7, 30, 90], true)) $dias = 30;
+
+/* "Actualizar" saltea la caché. Existe porque alguien que acaba de publicar
+   algo quiere ver si movió, y esperar una hora no es una opción. */
+$resumen = analitica_resumen($dias, isset($_GET['actualizar']));
 
 /* --- Dónde mirar ------------------------------------------------------------
    Estos enlaces no son secretos: llevan a Google, que pide su propio usuario.
@@ -110,6 +120,34 @@ $e = fn($t): string => htmlspecialchars((string)$t, ENT_QUOTES, 'UTF-8');
   dl{margin:0;background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:6px 18px}
   dt{font-weight:700;margin-top:12px;font-size:14px}
   dd{margin:2px 0 12px;color:#5B6270;font-size:14px}
+
+  /* --- Los números --------------------------------------------------------
+     Cuatro bloques grandes arriba de todo, como en el informe que marketing
+     ya conoce: si la pantalla se parece al PDF que vienen leyendo, no hay que
+     explicar nada. */
+  .periodo{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;font-size:14px}
+  .periodo a{color:#5B6270;text-decoration:none;padding:6px 12px;border-radius:999px;
+             border:1px solid #E4E7EC;background:#fff}
+  .periodo a.es-actual{background:#16191D;color:#fff;border-color:#16191D;font-weight:700}
+  .periodo .refrescar{margin-left:auto;color:#A85410;border-color:#F0DCC8}
+
+  .numeros{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+           gap:10px;margin-bottom:8px}
+  .num{background:#2B2F36;color:#fff;border-radius:12px;padding:16px 18px}
+  .num strong{display:block;font-size:30px;line-height:1.1;font-weight:800}
+  .num span{font-size:13px;color:#C7CCD4}
+
+  .cuando{color:#8A919E;font-size:13px;margin:0 0 6px}
+
+  table{width:100%;border-collapse:collapse;font-size:14px;background:#fff;
+        border:1px solid #E4E7EC;border-radius:12px;overflow:hidden}
+  th,td{padding:10px 14px;text-align:left;border-bottom:1px solid #EEF0F3}
+  th{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#5B6270;background:#FBFCFD}
+  tr:last-child td{border-bottom:0}
+  td.n{text-align:right;font-weight:700;white-space:nowrap}
+  /* La barrita va DEBAJO del nombre, no en una columna aparte: así la tabla
+     entra en un celular sin que nada se corte. */
+  td i{display:block;height:4px;margin-top:6px;border-radius:2px;background:#D64545;min-width:2px}
 </style>
 </head>
 <body>
@@ -122,14 +160,83 @@ $e = fn($t): string => htmlspecialchars((string)$t, ENT_QUOTES, 'UTF-8');
     <a href="?salir=1">Salir</a>
   </p>
 
-  <div class="ojo">
-    <strong>Hay dos propiedades de Analytics dando vueltas.</strong>
-    El sitio manda sus visitas a un solo identificador y todavía no está confirmado
-    a cuál de las dos corresponde. Hasta aclararlo, entrá a las dos: la que tenga
-    datos de los últimos días es la que está recibiendo.
-  </div>
+  <?php if ($resumen['estado'] === 'ok'): ?>
 
-  <h2>Dónde mirar</h2>
+    <div class="periodo">
+      <?php foreach ([7 => 'Últimos 7 días', 30 => 'Últimos 30 días', 90 => 'Últimos 90 días'] as $d => $txt): ?>
+        <a href="?dias=<?= $d ?>" class="<?= $d === $dias ? 'es-actual' : '' ?>"><?= $e($txt) ?></a>
+      <?php endforeach; ?>
+      <a class="refrescar" href="?dias=<?= $dias ?>&actualizar=1">Actualizar</a>
+    </div>
+
+    <?php if (!empty($resumen['viejo'])): ?>
+      <div class="ojo">
+        <strong>Estos números son los últimos que se pudieron traer.</strong>
+        Google no respondió recién. Se vuelve a intentar solo; mientras tanto,
+        preferimos mostrarte un dato de antes y decírtelo, que dejarte sin nada.
+      </div>
+    <?php endif; ?>
+
+    <div class="numeros">
+      <div class="num">
+        <strong><?= $e(analitica_corto($resumen['totales']['usuarios'])) ?></strong>
+        <span>Usuarios activos</span>
+      </div>
+      <div class="num">
+        <strong><?= $e(analitica_corto($resumen['totales']['nuevos'])) ?></strong>
+        <span>Usuarios nuevos</span>
+      </div>
+      <div class="num">
+        <strong><?= $e(analitica_duracion($resumen['totales']['tiempoSeg'])) ?></strong>
+        <span>Tiempo de interacción</span>
+      </div>
+      <div class="num">
+        <strong><?= $e(analitica_corto($resumen['totales']['sesiones'])) ?></strong>
+        <span>Sesiones</span>
+      </div>
+    </div>
+    <p class="cuando">Traído de Google el <?= $e($resumen['cuando']) ?>.
+       Se actualiza solo una vez por hora.</p>
+
+    <?php if ($resumen['fuentes']): ?>
+      <h2>De dónde viene la gente</h2>
+      <?php $mayor = max(array_column($resumen['fuentes'], 'sesiones')) ?: 1; ?>
+      <table>
+        <tr><th>Fuente / medio</th><th>Sesiones</th></tr>
+        <?php foreach ($resumen['fuentes'] as $f): ?>
+          <tr>
+            <td>
+              <?= $e($f['fuente']) ?>
+              <?php /* La barra es la que hace legible la tabla de un vistazo:
+                       sin ella hay que comparar números a mano. */ ?>
+              <i style="width: <?= (int)round($f['sesiones'] / $mayor * 100) ?>%"></i>
+            </td>
+            <td class="n"><?= $e(number_format($f['sesiones'], 0, ',', '.')) ?></td>
+          </tr>
+        <?php endforeach; ?>
+      </table>
+    <?php endif; ?>
+
+  <?php elseif ($resumen['estado'] === 'sin-credencial'): ?>
+
+    <div class="ojo">
+      <strong>Falta la llave de Google para traer los números acá.</strong>
+      La pantalla está lista: en cuanto exista, los datos aparecen solos.
+      Mientras tanto quedan los accesos de abajo. Los pasos están en
+      <code>INSTALAR-ANALITICA.md</code>.
+    </div>
+
+  <?php else: ?>
+
+    <div class="ojo">
+      <strong>No se pudo hablar con Google.</strong>
+      Puede ser que la llave haya caducado o que le hayan sacado el permiso de
+      lectura sobre la propiedad. Los accesos de abajo siguen funcionando.
+    </div>
+
+  <?php endif; ?>
+
+  <h2>Mirarlo en Google</h2>
 
   <?php foreach ($PROPIEDADES as $p): ?>
     <a class="tarjeta" href="<?= $e($p['url']) ?>" target="_blank" rel="noopener">
