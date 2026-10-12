@@ -214,21 +214,114 @@ function analitica_informe(array $cfg, string $token, array $cuerpo): ?array
     return is_array($d) ? $d : null;
 }
 
+const ANALITICA_MESES = [1 => 'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+                         'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+/** Los últimos N meses, del más nuevo al más viejo, para el selector. */
+function analitica_meses(int $cuantos = 12): array
+{
+    $hoy = new DateTimeImmutable('first day of this month');
+    $lista = [];
+    for ($i = 0; $i < $cuantos; $i++) {
+        $m = $hoy->modify("-$i month");
+        $lista[] = [
+            'clave' => $m->format('Y-m'),
+            'texto' => ANALITICA_MESES[(int)$m->format('n')] . ' ' . $m->format('Y'),
+            'corto' => ANALITICA_MESES[(int)$m->format('n')],
+        ];
+    }
+    return $lista;
+}
+
 /**
- * Los números del período. Devuelve:
- *   ['estado' => 'ok'|'sin-credencial'|'error', 'cuando' => ..., 'totales' => [...], 'fuentes' => [...]]
+ * Qué período se está mirando, a partir de lo que vino por la barra de
+ * direcciones. Devuelve fechas en YYYY-MM-DD, que es lo que pide la API.
  *
- * $dias: cuántos días hacia atrás. 30 por defecto, que es como se lee el mes.
+ * CONTRA QUÉ SE COMPARA
+ * ---------------------
+ * Un mes a medio terminar comparado contra un mes entero da una caída que no
+ * existe. Por eso, cuando se mira un mes, se compara contra EL MISMO TRAMO del
+ * mes anterior: del 1 al 12 de octubre contra el 1 al 12 de septiembre. Cuando
+ * se miran "los últimos N días", se compara contra los N días de antes.
  */
-function analitica_resumen(int $dias = 30, bool $forzar = false): array
+function analitica_periodo(array $get): array
+{
+    $hoy = new DateTimeImmutable('today');
+
+    $mes = (string)($get['mes'] ?? '');
+    if (preg_match('/^(\d{4})-(\d{2})$/', $mes, $m)) {
+        $ini = new DateTimeImmutable(sprintf('%04d-%02d-01', (int)$m[1], (int)$m[2]));
+        $fin = $ini->modify('last day of this month');
+        if ($fin > $hoy) $fin = $hoy;          // el mes en curso llega hasta hoy
+        if ($ini > $hoy) { $ini = $hoy; $fin = $hoy; }
+
+        $dia = (int)$fin->format('j');
+        $pIni = $ini->modify('-1 month');
+        $largoPrev = (int)$pIni->modify('last day of this month')->format('j');
+        $pFin = $pIni->modify('+' . (min($dia, $largoPrev) - 1) . ' day');
+
+        return [
+            'clave'  => 'm' . $ini->format('Y-m'),
+            'modo'   => 'mes',
+            'mes'    => $ini->format('Y-m'),
+            'titulo' => ANALITICA_MESES[(int)$ini->format('n')] . ' ' . $ini->format('Y'),
+            'desde'  => $ini->format('Y-m-d'),
+            'hasta'  => $fin->format('Y-m-d'),
+            'pDesde' => $pIni->format('Y-m-d'),
+            'pHasta' => $pFin->format('Y-m-d'),
+            'pTitulo'=> ANALITICA_MESES[(int)$pIni->format('n')],
+        ];
+    }
+
+    $dias = (int)($get['dias'] ?? 30);
+    if (!in_array($dias, [7, 30, 90], true)) $dias = 30;
+    $ini  = $hoy->modify('-' . ($dias - 1) . ' day');
+    $pFin = $ini->modify('-1 day');
+    $pIni = $pFin->modify('-' . ($dias - 1) . ' day');
+
+    return [
+        'clave'  => 'd' . $dias,
+        'modo'   => 'dias',
+        'dias'   => $dias,
+        'titulo' => 'Últimos ' . $dias . ' días',
+        'desde'  => $ini->format('Y-m-d'),
+        'hasta'  => $hoy->format('Y-m-d'),
+        'pDesde' => $pIni->format('Y-m-d'),
+        'pHasta' => $pFin->format('Y-m-d'),
+        'pTitulo'=> 'los ' . $dias . ' días anteriores',
+    ];
+}
+
+/** Las filas de un informe, ya masticadas: [[dimensión, número], ...]. */
+function analitica_filas(?array $inf, int $cuantas = 0): array
+{
+    $out = [];
+    foreach (($inf['rows'] ?? []) as $r) {
+        $out[] = [
+            'clave'  => (string)($r['dimensionValues'][0]['value'] ?? '—'),
+            'numero' => (int)($r['metricValues'][0]['value'] ?? 0),
+        ];
+        if ($cuantas && count($out) >= $cuantas) break;
+    }
+    return $out;
+}
+
+/**
+ * Todo lo que muestra la pantalla, para un período.
+ *
+ * Son ocho consultas a Google. Parece mucho, pero se piden una vez por hora y
+ * después salen de la caché: el costo real es una vez por hora, no una vez por
+ * visita. Si alguna secundaria falla, su sección queda vacía y el resto sigue;
+ * solo los totales son imprescindibles.
+ */
+function analitica_resumen(array $periodo, bool $forzar = false): array
 {
     $cfg = analitica_config();
     if (!$cfg) return ['estado' => 'sin-credencial'];
 
-    /* Caché primero. Se guarda por cantidad de días, porque "últimos 7" y
-       "últimos 30" son informes distintos y pisarse uno al otro daría números
-       que no corresponden al rótulo. */
-    $llave = 'd' . $dias;
+    /* Caché por período: "octubre" y "últimos 7 días" son informes distintos y
+       pisarse uno al otro daría números que no corresponden al rótulo. */
+    $llave = $periodo['clave'];
     $cache = is_readable(ANALITICA_CACHE)
         ? (json_decode((string)file_get_contents(ANALITICA_CACHE), true) ?: [])
         : [];
@@ -251,18 +344,25 @@ function analitica_resumen(int $dias = 30, bool $forzar = false): array
         return ['estado' => 'error'];
     }
 
-    $rango = [['startDate' => $dias . 'daysAgo', 'endDate' => 'today']];
+    $rango  = [['startDate' => $periodo['desde'],  'endDate' => $periodo['hasta']]];
+    $rangoP = [['startDate' => $periodo['pDesde'], 'endDate' => $periodo['pHasta']]];
 
-    $tot = analitica_informe($cfg, $token, [
-        'dateRanges' => $rango,
-        'metrics'    => [
-            ['name' => 'activeUsers'],
-            ['name' => 'newUsers'],
-            ['name' => 'sessions'],
-            ['name' => 'userEngagementDuration'],
-        ],
-    ]);
+    $METRICAS = [
+        ['name' => 'activeUsers'],
+        ['name' => 'newUsers'],
+        ['name' => 'sessions'],
+        ['name' => 'userEngagementDuration'],
+        ['name' => 'screenPageViews'],
+    ];
 
+    $tot = analitica_informe($cfg, $token, ['dateRanges' => $rango,  'metrics' => $METRICAS]);
+    if (!$tot) {
+        if (is_array($guardado)) { $v = $guardado['datos']; $v['viejo'] = true; return $v; }
+        return ['estado' => 'error'];
+    }
+    $totP = analitica_informe($cfg, $token, ['dateRanges' => $rangoP, 'metrics' => $METRICAS]);
+
+    /* De dónde viene la gente. */
     $fue = analitica_informe($cfg, $token, [
         'dateRanges' => $rango,
         'dimensions' => [['name' => 'sessionSourceMedium']],
@@ -271,36 +371,93 @@ function analitica_resumen(int $dias = 30, bool $forzar = false): array
         'limit'      => 8,
     ]);
 
-    if (!$tot) {
-        if (is_array($guardado)) { $v = $guardado['datos']; $v['viejo'] = true; return $v; }
-        return ['estado' => 'error'];
-    }
+    /* Día por día, para el gráfico de barras. Ordenado por fecha, no por valor. */
+    $dia = analitica_informe($cfg, $token, [
+        'dateRanges' => $rango,
+        'dimensions' => [['name' => 'date']],
+        'metrics'    => [['name' => 'sessions']],
+        'orderBys'   => [['dimension' => ['dimensionName' => 'date']]],
+        'limit'      => 100,
+    ]);
 
-    $fila = $tot['rows'][0]['metricValues'] ?? [];
-    $n = fn($i) => isset($fila[$i]['value']) ? (float)$fila[$i]['value'] : 0.0;
+    /* Qué miran. */
+    $pag = analitica_informe($cfg, $token, [
+        'dateRanges' => $rango,
+        'dimensions' => [['name' => 'pageTitle']],
+        'metrics'    => [['name' => 'screenPageViews']],
+        'orderBys'   => [['metric' => ['metricName' => 'screenPageViews'], 'desc' => true]],
+        'limit'      => 8,
+    ]);
 
-    $usuarios = (int)$n(0);
-    $segundos = $n(3);
+    /* Con qué entran. */
+    $dis = analitica_informe($cfg, $token, [
+        'dateRanges' => $rango,
+        'dimensions' => [['name' => 'deviceCategory']],
+        'metrics'    => [['name' => 'sessions']],
+        'orderBys'   => [['metric' => ['metricName' => 'sessions'], 'desc' => true]],
+    ]);
 
-    $datos = [
-        'estado'  => 'ok',
-        'dias'    => $dias,
-        'cuando'  => date('d/m/Y H:i'),
-        'totales' => [
+    /* Desde dónde. */
+    $ciu = analitica_informe($cfg, $token, [
+        'dateRanges' => $rango,
+        'dimensions' => [['name' => 'city']],
+        'metrics'    => [['name' => 'activeUsers']],
+        'orderBys'   => [['metric' => ['metricName' => 'activeUsers'], 'desc' => true]],
+        'limit'      => 7,
+    ]);
+
+    /* Qué hacen. De acá sale el número que de verdad importa: los pedidos por
+       WhatsApp, que es el evento que el sitio dispara al apretar "Pedir". */
+    $eve = analitica_informe($cfg, $token, [
+        'dateRanges' => $rango,
+        'dimensions' => [['name' => 'eventName']],
+        'metrics'    => [['name' => 'eventCount']],
+        'orderBys'   => [['metric' => ['metricName' => 'eventCount'], 'desc' => true]],
+        'limit'      => 20,
+    ]);
+
+    $leer = function (?array $inf): array {
+        $f = $inf['rows'][0]['metricValues'] ?? [];
+        $n = fn($i) => isset($f[$i]['value']) ? (float)$f[$i]['value'] : 0.0;
+        $usuarios = (int)$n(0);
+        return [
             'usuarios'  => $usuarios,
             'nuevos'    => (int)$n(1),
             'sesiones'  => (int)$n(2),
             /* Google devuelve el total de segundos de interacción. El número
                que se mira es el promedio POR USUARIO, que es como viene en el
                informe mensual. Sin usuarios no se divide por cero. */
-            'tiempoSeg' => $usuarios > 0 ? (int)round($segundos / $usuarios) : 0,
-        ],
-        'fuentes' => [],
+            'tiempoSeg' => $usuarios > 0 ? (int)round($n(3) / $usuarios) : 0,
+            'vistas'    => (int)$n(4),
+        ];
+    };
+
+    $datos = [
+        'estado'   => 'ok',
+        'periodo'  => $periodo,
+        'cuando'   => date('d/m/Y H:i'),
+        'totales'  => $leer($tot),
+        'previos'  => $totP ? $leer($totP) : null,
+        'fuentes'  => [],
+        'diario'   => [],
+        'paginas'  => analitica_filas($pag),
+        'equipos'  => analitica_filas($dis),
+        'ciudades' => analitica_filas($ciu),
+        'eventos'  => analitica_filas($eve),
     ];
 
     foreach (($fue['rows'] ?? []) as $r) {
         $datos['fuentes'][] = [
             'fuente'   => (string)($r['dimensionValues'][0]['value'] ?? '—'),
+            'sesiones' => (int)($r['metricValues'][0]['value'] ?? 0),
+        ];
+    }
+
+    foreach (($dia['rows'] ?? []) as $r) {
+        $f = (string)($r['dimensionValues'][0]['value'] ?? '');   // YYYYMMDD
+        if (strlen($f) !== 8) continue;
+        $datos['diario'][] = [
+            'fecha'    => substr($f, 6, 2) . '/' . substr($f, 4, 2),
             'sesiones' => (int)($r['metricValues'][0]['value'] ?? 0),
         ];
     }
@@ -313,6 +470,30 @@ function analitica_resumen(int $dias = 30, bool $forzar = false): array
     @file_put_contents(ANALITICA_CACHE, json_encode($cache), LOCK_EX);
 
     return $datos;
+}
+
+/**
+ * La variación contra el período anterior, lista para mostrar.
+ * Devuelve null cuando no hay con qué comparar: inventar un "+100 %" porque
+ * antes no había nada es peor que no decir nada.
+ */
+function analitica_variacion(?int $ahora, ?int $antes): ?array
+{
+    if ($ahora === null || $antes === null || $antes <= 0) return null;
+    $p = ($ahora - $antes) / $antes * 100;
+    return [
+        'signo' => $p > 0.5 ? 'sube' : ($p < -0.5 ? 'baja' : 'igual'),
+        'texto' => ($p > 0 ? '+' : '') . number_format($p, $p > -10 && $p < 10 ? 1 : 0, ',', '.') . ' %',
+    ];
+}
+
+/** El número de un evento puntual dentro de la lista, o 0. */
+function analitica_evento(array $eventos, string $nombre): int
+{
+    foreach ($eventos as $e) {
+        if ($e['clave'] === $nombre) return $e['numero'];
+    }
+    return 0;
 }
 
 /** "1 min 39 s", que es como lo lee una persona. */
