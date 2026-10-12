@@ -217,17 +217,26 @@ function analitica_informe(array $cfg, string $token, array $cuerpo): ?array
 const ANALITICA_MESES = [1 => 'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
                          'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
-/** Los últimos N meses, del más nuevo al más viejo, para el selector. */
+/**
+ * Los últimos N meses, del más nuevo al más viejo, para el selector.
+ *
+ * La etiqueta lleva el año SOLO cuando no es el año en curso. Doce botones que
+ * dicen "Octubre 2026, Septiembre 2026, Agosto 2026…" repiten el mismo 2026
+ * doce veces y no entran en una fila; "Octubre, Septiembre, Agosto… Diciembre
+ * 25" dice lo mismo y se lee de un golpe.
+ */
 function analitica_meses(int $cuantos = 12): array
 {
     $hoy = new DateTimeImmutable('first day of this month');
+    $anioActual = $hoy->format('Y');
     $lista = [];
     for ($i = 0; $i < $cuantos; $i++) {
         $m = $hoy->modify("-$i month");
+        $nombre = ANALITICA_MESES[(int)$m->format('n')];
         $lista[] = [
-            'clave' => $m->format('Y-m'),
-            'texto' => ANALITICA_MESES[(int)$m->format('n')] . ' ' . $m->format('Y'),
-            'corto' => ANALITICA_MESES[(int)$m->format('n')],
+            'clave'    => $m->format('Y-m'),
+            'texto'    => $nombre . ' ' . $m->format('Y'),
+            'etiqueta' => $m->format('Y') === $anioActual ? $nombre : ($nombre . ' ' . $m->format('y')),
         ];
     }
     return $lista;

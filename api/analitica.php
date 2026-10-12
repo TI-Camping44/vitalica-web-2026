@@ -184,9 +184,11 @@ $tope = function (array $filas, string $campo): int {
   .quien a:hover{text-decoration:underline}
 
   /* --- Selector de período ------------------------------------------------ */
-  .meses{display:flex;gap:7px;overflow-x:auto;padding-bottom:8px;margin-bottom:9px;
-         scrollbar-width:thin}
-  .meses a{flex:0 0 auto;font-size:13.5px;color:var(--apagado);text-decoration:none;
+  /* Se acomodan en varias filas en vez de scrollear. Chrome en Windows dibuja
+     la barra de scroll siempre, no solo al pasar el mouse: quedaba una franja
+     gris cruzando la pantalla, y encima dejaba meses escondidos a la derecha. */
+  .meses{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px}
+  .meses a{font-size:13.5px;color:var(--apagado);text-decoration:none;
            padding:7px 14px;border-radius:999px;border:1px solid var(--linea);
            background:var(--panel);white-space:nowrap;transition:.15s}
   .meses a:hover{border-color:#3A3E46;color:var(--texto)}
@@ -330,7 +332,7 @@ $tope = function (array $filas, string $campo): int {
     <?php foreach (analitica_meses(12) as $m): ?>
       <a href="?mes=<?= $e($m['clave']) ?>"
          class="<?= ($periodo['modo'] === 'mes' && $periodo['mes'] === $m['clave']) ? 'es-actual' : '' ?>"
-      ><?= $e($m['texto']) ?></a>
+      ><?= $e($m['etiqueta']) ?></a>
     <?php endforeach; ?>
   </div>
 
