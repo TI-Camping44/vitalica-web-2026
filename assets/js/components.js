@@ -40,6 +40,16 @@ const Vitalica = {
      Se centraliza acá para que la tarjeta del catálogo y la ficha de producto
      no puedan mostrar cosas distintas del mismo producto. */
   etiquetaDe: function (p) {
+    /* UNA TARJETA PUEDE IMPONER SU ETIQUETA  ·  12/10/2026
+       Las tarjetas de sabor (VITALICA_SABORES_APARTE) comparten el id del
+       producto padre, así que campana() les devolvía la etiqueta del padre:
+       la del Chocolate Dubai salía "Lanzamiento", que es la del Whey, y con
+       eso se ordenaba entre los viejos en vez de entre los nuevos.
+       El id no se puede cambiar —es el que lleva a la ficha correcta—, así
+       que la tarjeta dice cuál es la suya y esa manda. */
+    if (p.etiquetaForzada) {
+      return { texto: p.etiquetaForzada, clase: 'tag--nuevo' };
+    }
     var c = Datos.campana(p.id);
 
     if (c.promo) {
@@ -196,7 +206,12 @@ const Vitalica = {
     var etiqueta = et ? et.texto : '';
     var claseTag = et ? et.clase : '';
 
-    var url = 'producto.html?id=' + p.id;
+    /* `enlace` lo usan las tarjetas de sabor (ver VITALICA_SABORES_APARTE en
+       data.js): son tarjetas que representan UN sabor de un producto, así que
+       tienen que llevar a la ficha con ese sabor ya elegido y no a la ficha
+       en su sabor por defecto. El resto de las tarjetas no trae el campo y
+       sigue armando la dirección como siempre. */
+    var url = p.enlace || ('producto.html?id=' + p.id);
 
     // La card ENTERA es un solo enlace (estilo BPN): sin botón naranja repetido.
     // El "Ver producto →" es una pista sutil; el naranja fuerte queda reservado
@@ -213,7 +228,11 @@ const Vitalica = {
         '<span class="card-producto__body">' +
           '<span class="card-producto__categoria">' + nombresCat.join(' · ') + '</span>' +
           '<span class="card-producto__nombre">' + p.nombre + '</span>' +
-          this.lineaVariantes(p.id) +
+          /* Una tarjeta de sabor NO lleva "6 sabores · 4 presentaciones": esa
+             línea cuenta lo que tiene el producto entero, y acá estamos
+             mostrando uno solo. Decir "6 sabores" abajo de una tarjeta que se
+             llama "Chocolate Dubai" es contradecirse en dos renglones. */
+          (p.sinVariantes ? '' : this.lineaVariantes(p.id)) +
           // Las estrellas solo se muestran si hay reseñas reales
           // (VITALICA_CONFIG.mostrarRatings en data.js).
           (VITALICA_CONFIG.mostrarRatings

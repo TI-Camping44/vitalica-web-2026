@@ -70,8 +70,19 @@
      los números al lado de cada opción. Sin esto, los contadores cambiarían
      al marcar algo del mismo grupo y darían números raros (marcar "Polvo"
      dejaría "Cápsulas (0)"). */
+  /* La lista base incluye las tarjetas de sabor (hoy el Chocolate Dubai).
+     Se agregan ACÁ, antes de filtrar, y no al final: así heredan las
+     categorías de su producto y los filtros de objetivo y formato las
+     encuentran igual que a cualquier otra. Si se agregaran después del
+     filtro, aparecerían incluso con un filtro que no les corresponde, y el
+     contador de "N productos" diría un número distinto al que se ve.
+     Ver VITALICA_SABORES_APARTE en data.js. */
+  function base() {
+    return Datos.conSaboresAparte(VITALICA_PRODUCTOS.slice());
+  }
+
   function filtrar(saltearGrupo) {
-    return VITALICA_PRODUCTOS.filter(function (p) {
+    return base().filter(function (p) {
       if (saltearGrupo !== 'meta' && metasSel.length &&
           !metasSel.some(function (m) { return tieneMeta(p, m); })) return false;
       if (saltearGrupo !== 'formato' && formatosSel.length &&

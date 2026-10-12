@@ -101,14 +101,15 @@ const VITALICA_CONFIG = {
      y es lo que se ve mientras el video carga, si falla, o si el visitante
      pidió reducir movimiento. */
   avisoHome: {
-    /* APAGADA EL 12/10/2026. El mismo video pasó al carrusel de la portada
-       —lo pidió Martín— y tenerlo en los dos lugares es mostrarle a la misma
-       persona el mismo aviso dos veces en la misma pantalla: deja de ser una
-       novedad y pasa a ser insistencia.
+    /* ENCENDIDA. Estuvo apagada unas horas el 12/10/2026, mientras probamos
+       el video en el carrusel. Martín vio la banda andando y dijo que la
+       dejáramos así, así que volvió y la diapositiva del hero se fue.
 
-       No se borra nada. Poner esto en true vuelve a encender la banda tal
-       como estaba, y entonces conviene sacar la diapositiva del hero. */
-    activo: false,
+       El modo 'aviso' del hero queda escrito en home.js y en las hojas de
+       estilo: funciona y está probado. Si algún día una pieza de Olimp viene
+       en formato apaisado —3:1, que es lo que el carrusel necesita— se
+       agrega la diapositiva y se apaga esto. */
+    activo: true,
     // Whey Protein Complex 100% sabor Chocolate Dubai. El original que pasó
     // Martín pesaba 26,7 MB (export de master a 22 Mbps); convertido a 1,41 MB
     // sin audio, con la imagen intacta.
@@ -724,35 +725,6 @@ const VITALICA_HERO = [
        Vacio = no hay video y la diapositiva funciona como siempre. */
     video: '',
     cta1: { texto: 'Conocé Olimp', href: 'sobre.html' },
-    cta2: { texto: 'Ver productos', href: 'productos.html' }
-  },
-  {
-    /* WHEY CHOCOLATE DUBAI EN EL CARRUSEL  ·  pedido de Martín, 12/10/2026
-       ---------------------------------------------------------------------
-       La pieza que mandó Olimp, en la portada. Va en modo 'aviso': no se le
-       escribe nada encima porque ya trae su propio titular quemado, y en
-       modo 'banner' quedaban dos titulares peleando.
-
-       LO QUE SE PIERDE, para que no sorprenda: el hero es una banda de 3:1 y
-       la pieza está compuesta en 16:9. Entra el ancho completo y se recortan
-       franjas arriba y abajo. El recorte está corrido hacia abajo para salvar
-       la letra legal de Olimp; lo que se va es cielo verde de la parte de
-       arriba. Si marketing consigue el video en formato apaisado 3:1, entra
-       entero y esto deja de ser una concesión.
-
-       La volanta, el título y el texto quedan escritos aunque no se dibujen:
-       son el respaldo si algún día esta diapositiva vuelve a 'banner'.
-
-       EL ARCHIVO NO VIAJA EN LOS PAQUETES. Ya está subido en
-       public_html/assets/video/ desde el 10/10. */
-    modo: 'aviso',
-    eyebrow: 'Nuevo sabor',
-    titulo: 'Chocolate Dubai',
-    texto: 'Whey Protein Complex 100%, ahora en sabor Chocolate Dubai.',
-    imagen: 'assets/img/hero/portada-whey-dubai.jpg',
-    video: 'assets/video/whey-dubai.mp4',
-    cta1: { texto: 'Ver el Whey Chocolate Dubai',
-            href: 'producto.html?id=whey-protein-complex&sabor=chocolate-dubai' },
     cta2: { texto: 'Ver productos', href: 'productos.html' }
   }
 ];
@@ -1785,6 +1757,39 @@ const VITALICA_FICHAS = {
    Lo que hace esta lista es que aplicarOverrides() los ignore aunque una
    publicación del panel los traiga. Sin ella, sacar una foto del archivo no
    alcanza: lo publicado pisa a data.js y la foto vieja vuelve sola. */
+/* SABORES CON TARJETA PROPIA  ·  pedido de Martín, 12/10/2026
+   --------------------------------------------------------------------------
+   Un sabor que se muestra como una tarjeta más de la grilla, aparte de la del
+   producto al que pertenece. Martín lo pidió para el Chocolate Dubai: dentro
+   de la ficha del Whey es el sexto botón de una fila de sabores, y así no se
+   entera nadie de que entró algo nuevo.
+
+   NO ES UN PRODUCTO NUEVO y no se carga como tal. Si se agregara a
+   VITALICA_PRODUCTOS habría que inventarle ficha, precio propio, stock y
+   código, y el sync de Odoo —que trabaja por producto— empezaría a ver un
+   producto que no existe. La tarjeta se arma en el momento, leyendo la
+   variante de verdad: el precio sale de su código de barras y el stock
+   también, así que si se agota, se agota en los dos lados a la vez.
+
+   Hereda las categorías del producto padre, así que los filtros del catálogo
+   la siguen encontrando y el contador no miente.
+
+   Para sacarla, se borra la entrada de esta lista y no queda rastro. */
+const VITALICA_SABORES_APARTE = [
+  {
+    producto: 'whey-protein-complex',
+    sabor:    'Chocolate Dubai',
+    codigo:   '5901330100277',          // 700 g, de donde sale el precio
+    // Cómo se llama en la tarjeta. Sin esto diría "Whey Protein Complex 100%"
+    // igual que la otra tarjeta, y serían dos iguales con distinta foto.
+    nombre:   'Whey Chocolate Dubai',
+    resumen:  'El sabor del momento, en la proteína de siempre.',
+    imagen:   'assets/img/products/variantes/5901330100277.webp',
+    tags:     ['Nuevo']
+  }
+];
+
+
 const VITALICA_FOTOS_RETIRADAS = [
   // Whey Protein Complex 2270 g Doble Chocolate, envase Black Series.
   'assets/img/products/variantes/5901330064029.png',
@@ -2727,6 +2732,71 @@ const Datos = {
   precioPorCantidad: function (codigo, cantidad, precioBase) {
     var may = this.precioMayorista(codigo, cantidad);
     return (may != null) ? may : precioBase;
+  },
+
+  /* ---- TARJETAS DE SABOR  ·  12/10/2026 ---------------------------------
+     Devuelve la lista de productos CON las tarjetas de sabor intercaladas,
+     listas para pintar. Ver VITALICA_SABORES_APARTE más arriba.
+
+     Son objetos armados en el momento a partir del producto padre y de la
+     variante real: no se guardan en VITALICA_PRODUCTOS. Eso es lo que evita
+     que el sync de Odoo, el carrito o el buscador empiecen a ver un producto
+     que no existe.
+
+     Si el sabor o su variante desaparecen —porque se discontinuó— la entrada
+     se saltea sola y la grilla queda como si nunca hubiera estado. */
+  conSaboresAparte: function (lista) {
+    if (typeof VITALICA_SABORES_APARTE === 'undefined' ||
+        !Array.isArray(VITALICA_SABORES_APARTE) || !VITALICA_SABORES_APARTE.length) {
+      return lista;
+    }
+
+    var extra = [];
+    var self = this;
+
+    VITALICA_SABORES_APARTE.forEach(function (s) {
+      var padre = self.producto(s.producto);
+      if (!padre) return;
+
+      var v = self.variantes(s.producto).filter(function (x) {
+        return x.codigo === s.codigo;
+      })[0];
+      if (!v) return;
+
+      /* El precio sale del código de barras, igual que en la ficha. Si Odoo
+         todavía no lo publicó, se usa el del producto antes que no mostrar
+         ninguno: una tarjeta sin precio se lee como un error. */
+      var precio = self.precioVariante(s.codigo);
+      if (precio == null) precio = padre.precio;
+
+      extra.push(Object.assign({}, padre, {
+        nombre:        s.nombre || (padre.nombre + ' ' + s.sabor),
+        resumen:       s.resumen || padre.resumen,
+        imagen:        s.imagen || v.imagen || padre.imagen,
+        precio:        precio,
+        precioDesde:   false,          // es UN sabor y UN tamaño: no hay "desde"
+        tags:          s.tags || ['Nuevo'],
+        /* Su propia etiqueta, por encima de la del producto padre. Sin esto
+           el Chocolate Dubai salía con el "Lanzamiento" del Whey, que es la
+           etiqueta del padre, y se ordenaba entre los viejos. */
+        etiquetaForzada: (s.tags && s.tags[0]) || 'Nuevo',
+        destacado:     true,
+        sinVariantes:  true,           // no mostrar "6 sabores · 4 presentaciones"
+        stock:         self.stockVariante(s.codigo),
+        enlace:        'producto.html?id=' + s.producto +
+                       '&sabor=' + encodeURIComponent(
+                         String(s.sabor).toLowerCase().replace(/\s+/g, '-')),
+        /* Marca para quien quiera distinguirlas. No se usa para pintar: la
+           tarjeta tiene que verse igual que las demás, porque se compra
+           igual que las demás. */
+        esSabor:       true
+      }));
+    });
+
+    if (!extra.length) return lista;
+
+    /* Van adelante. Es el motivo por el que existen: que se vean. */
+    return extra.concat(lista);
   },
 
   // Stock de una variante puntual (misma lógica que el precio).

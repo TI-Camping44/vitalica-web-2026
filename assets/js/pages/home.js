@@ -411,7 +411,12 @@
 
        Array.sort es estable desde ES2019, así que adentro de cada bloque se
        respeta el orden de data.js, que es el que eligió marketing. */
-    var nuevoPrimero = VITALICA_PRODUCTOS.slice().sort(function (a, b) {
+    /* conSaboresAparte() agrega las tarjetas de sabor —hoy, el Chocolate
+       Dubai— antes de ordenar, no después. Si se agregaran después quedarían
+       pegadas adelante sin pasar por el mismo criterio que el resto, y el
+       día que haya dos sabores aparte el orden entre ellos sería el del
+       archivo y no el de la etiqueta. Ver VITALICA_SABORES_APARTE. */
+    var nuevoPrimero = Datos.conSaboresAparte(VITALICA_PRODUCTOS.slice()).sort(function (a, b) {
       /* Se pregunta por el globito que la tarjeta va a dibujar, no por
          p.tags. No es lo mismo: el globito sale de etiquetaDe(), que respeta
          lo que marketing eligió en el panel, y "— Sin etiqueta —" lo apaga
