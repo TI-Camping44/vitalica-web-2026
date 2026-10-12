@@ -28,7 +28,8 @@ if (isset($_POST['clave'])) {
         // Si venía de una página puntual, lo devolvemos ahí.
         $destinos = ['panel.php' => 'panel.php', 'admin.php' => '../admin.php',
                      'equipo.php' => 'equipo.php', 'blog.php' => 'blog.php',
-                     'esquema.php' => 'esquema.php'];
+                     'esquema.php' => 'esquema.php',
+                     'mayoristas.php' => 'mayoristas.php'];
         $ir = $destinos[$volver] ?? 'acceso.php';
         // Si no es administrador, no lo mandamos a una página que va a rechazarlo.
         // Pedidos y noticias los puede usar cualquier usuario del área interna:
@@ -102,6 +103,10 @@ function e($s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'
   .opcion--config .opcion__ico{background:var(--navy-suave);color:var(--navy)}
   .opcion--noticias .opcion__ico{background:#E6F1EA;color:#2C6B49}
   .opcion--equipo .opcion__ico{background:#EDEEF1;color:var(--suave)}
+  /* Mayoristas en verde: es la única pantalla del menú donde se aprueba algo
+     que cambia precios, y conviene que no se confunda de un vistazo con
+     Pedidos, que es naranja y se usa todo el día. */
+  .opcion--mayoristas .opcion__ico{background:#E8F4EE;color:#1F6B4A}
   .opcion h2{font-size:16.5px;margin:0 0 5px}
   .opcion p{margin:0;color:var(--suave);font-size:13.5px;line-height:1.5}
 
@@ -183,6 +188,19 @@ function e($s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'
       </span>
       <h2>Equipo</h2>
       <p>Crear usuarios, cambiar contraseñas y definir qué puede ver cada uno.</p>
+    </a>
+
+    <a class="opcion opcion--mayoristas" href="mayoristas.php">
+      <span class="opcion__ico">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 9h18l-1.5 11a2 2 0 0 1-2 1.8H6.5a2 2 0 0 1-2-1.8z"/>
+          <path d="M3 9l2.2-5.2A1.5 1.5 0 0 1 6.6 3h10.8a1.5 1.5 0 0 1 1.4.8L21 9"/>
+          <path d="M9 13h6"/>
+        </svg>
+      </span>
+      <h2>Mayoristas</h2>
+      <p>Aprobar o rechazar a los comercios que piden precios mayoristas.</p>
     </a>
     <?php endif; ?>
 

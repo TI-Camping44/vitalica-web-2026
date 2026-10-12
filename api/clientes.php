@@ -531,8 +531,12 @@ function clientes_es_mayorista(?array $c): bool
  *  para ensuciar la lista de Diego con duplicados. */
 function clientes_pedir_mayorista(int $id, string $comercio, string $nota): array
 {
-    $comercio = trim(preg_replace('/\s+/u', ' ', $comercio));
-    $nota     = trim(preg_replace('/\s+/u', ' ', $nota));
+    /* El (string) no es adorno: preg_replace devuelve null si el patrón falla
+       —con UTF-8 roto, por ejemplo— y trim(null) es un aviso de obsolescencia
+       en PHP 8.1 en adelante, que en un servidor con los avisos a la vista se
+       imprime arriba del JSON y lo deja inválido. */
+    $comercio = trim((string)preg_replace('/\s+/u', ' ', $comercio));
+    $nota     = trim((string)preg_replace('/\s+/u', ' ', $nota));
 
     if ($comercio === '')              return ['error' => 'Decinos el nombre de tu comercio.'];
     if (mb_strlen($comercio) > 120)    return ['error' => 'El nombre del comercio es muy largo.'];

@@ -353,6 +353,13 @@ function telWa(string $t): string {
     <a class="btn btn--sm" href="blog.php">Noticias</a>
     <a class="btn btn--sm" href="../admin.php">Configuración</a>
     <a class="btn btn--sm" href="equipo.php">Equipo</a>
+    <?php /* Solo a los administradores: aprobar un mayorista es fijar a qué
+             precio le vendemos a alguien, y la pantalla igual los rechaza.
+             Mostrar un botón que lleva a "no tenés permiso" es peor que no
+             mostrarlo. */
+    if (sesion_es_admin()): ?>
+      <a class="btn btn--sm" href="mayoristas.php">Mayoristas</a>
+    <?php endif; ?>
     <a class="btn btn--sm" href="?salir=1">Salir</a>
   </div></div>
 
