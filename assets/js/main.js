@@ -78,6 +78,38 @@
       .catch(function () { /* sin PHP o sin red: queda el icono y basta */ });
   }
 
+  /* ---- LA LISTA DEL MAYORISTA  ·  12/10/2026 ---------------------------
+     Si el que entró es un comercio aprobado, el servidor le devuelve SUS
+     precios y a partir de ahí los ve en todo el sitio: catálogo, ficha y
+     carrito, porque los tres preguntan por Datos.precioVariante().
+
+     Se pide SIEMPRE, también sin sesión: la respuesta para un visitante
+     común es { mayorista: false } y no cuesta nada. Pedirla solo cuando hay
+     sesión obligaría a esperar a que termine la consulta de la cuenta, y
+     mientras tanto se verían los precios de góndola y después cambiarían
+     solos delante del cliente. Peor que esperar medio segundo.
+
+     Si falla —sin PHP, sin red, servidor caído— no se instala nada y el
+     sitio muestra precio de góndola. Ese es el modo seguro: el error nunca
+     puede terminar en precio mayorista para alguien que no lo es.
+
+     Al final se avisa con un evento, porque el catálogo y la ficha ya se
+     pintaron con el precio de lista cuando esta respuesta llega. */
+  function traerPreciosMayorista() {
+    if (typeof fetch !== 'function') return;
+
+    fetch('api/precios-mayorista.php', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.mayorista) return;
+        window.VITALICA_MAYORISTA = d;
+        document.body.classList.add('es-mayorista');
+        document.dispatchEvent(new CustomEvent('vitalica:mayorista', { detail: d }));
+      })
+      .catch(function () { /* queda el precio de gondola, que es lo correcto */ });
+  }
+  traerPreciosMayorista();
+
 
   /* ---------- 1-quater) El menu de la cuenta ----------
      Antes el icono era solo un enlace: se tocaba y te sacaba de la pagina

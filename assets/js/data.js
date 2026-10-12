@@ -2620,10 +2620,77 @@ const Datos = {
      sitio sigue mostrando el precio "desde" del producto — nunca un precio
      inventado. */
   precioVariante: function (codigo) {
+    /* El mayorista manda. Si hay una lista cargada para este cliente y este
+       código está en ella, ese es su precio y no el de góndola. Se devuelve
+       el primer corte (el de una unidad); los descuentos por cantidad los
+       resuelve precioPorCantidad(), que es la que usa el carrito. */
+    var may = this.precioMayorista(codigo, 1);
+    if (may != null) return may;
+
     var tabla = (typeof window !== 'undefined' && window.VITALICA_PRECIOS_VARIANTE) || null;
     if (!tabla || codigo == null) return null;
     var v = tabla[codigo];
     return (v == null || v === '') ? null : Number(v);
+  },
+
+  /* ---- PRECIOS MAYORISTAS  ·  12/10/2026 --------------------------------
+     La lista la trae main.js de api/precios-mayorista.php y la deja en
+     window.VITALICA_MAYORISTA. Nunca viene en un archivo del sitio: si
+     viajara en precios.js la vería el cliente minorista y la competencia.
+
+     La forma es, por código de barras, los cortes ordenados de menor a mayor:
+
+        { '5901330063985': [ {desde:1,  precio:248000},
+                             {desde:6,  precio:240000},
+                             {desde:12, precio:232000} ] }
+
+     Sin sesión de mayorista el objeto no existe y todo esto devuelve null,
+     así que el sitio se comporta exactamente como antes. Es importante que
+     sea así y no al revés: un error acá tiene que terminar en precio de
+     góndola, nunca en precio mayorista para cualquiera. */
+  _cortesMayorista: function (codigo) {
+    var m = (typeof window !== 'undefined' && window.VITALICA_MAYORISTA) || null;
+    if (!m || !m.precios || codigo == null) return null;
+    var cortes = m.precios[codigo];
+    return (Array.isArray(cortes) && cortes.length) ? cortes : null;
+  },
+
+  /** ¿Este navegador está viendo precios mayoristas? */
+  esMayorista: function () {
+    var m = (typeof window !== 'undefined' && window.VITALICA_MAYORISTA) || null;
+    return !!(m && m.mayorista);
+  },
+
+  /** El precio mayorista de un código para una cantidad dada, o null.
+   *
+   *  Se elige el corte más alto que la cantidad alcanza: con 8 unidades y
+   *  cortes en 1, 6 y 12, manda el de 6. Se recorre de atrás para adelante
+   *  porque los cortes vienen ordenados de menor a mayor y el primero que
+   *  cumple desde arriba es el que corresponde. */
+  precioMayorista: function (codigo, cantidad) {
+    var cortes = this._cortesMayorista(codigo);
+    if (!cortes) return null;
+    var n = Math.max(1, parseInt(cantidad, 10) || 1);
+    for (var i = cortes.length - 1; i >= 0; i--) {
+      if (n >= Number(cortes[i].desde)) return Number(cortes[i].precio);
+    }
+    return Number(cortes[0].precio);
+  },
+
+  /** Los cortes para mostrarlos en la ficha ("6+ un. Gs. 240.000").
+   *  Devuelve [] si no hay lista o si el producto tiene un precio único:
+   *  una tabla de un solo renglón no informa nada y ocupa lugar. */
+  cortesMayorista: function (codigo) {
+    var cortes = this._cortesMayorista(codigo);
+    return (cortes && cortes.length > 1) ? cortes.slice() : [];
+  },
+
+  /** El precio que hay que cobrar por unidad, mirando la cantidad.
+   *  Es la puerta única: la usan el carrito y la ficha, así que no puede
+   *  haber dos criterios distintos sobre cuánto sale una unidad. */
+  precioPorCantidad: function (codigo, cantidad, precioBase) {
+    var may = this.precioMayorista(codigo, cantidad);
+    return (may != null) ? may : precioBase;
   },
 
   // Stock de una variante puntual (misma lógica que el precio).
@@ -2787,6 +2854,17 @@ const Datos = {
   conPromo: function (precio, id) {
     var sinPromo = { precio: precio, precioAntes: null, descuento: 0, texto: '' };
     if (precio == null) return sinPromo;
+
+    /* LAS PROMOS NO SE SUMAN AL PRECIO MAYORISTA  ·  12/10/2026
+       -------------------------------------------------------------------
+       Las campañas —"-20% en proteínas"— se arman contra el precio de
+       góndola y ese descuento ya está adentro del precio mayorista. Si se
+       aplicaran encima, un comercio compraría con el descuento mayorista
+       MÁS el minorista, y eso sale de la ganancia sin que nadie lo haya
+       decidido. Una promo para mayoristas es otra lista, no un porcentaje
+       sobre esta. */
+    if (this.esMayorista()) return sinPromo;
+
     var c = this.campana(id);
     if (!c.promo) return sinPromo;
 

@@ -123,6 +123,18 @@ const Carrito = {
       var precioUnit = Datos.precioVariante(i.variante);
       if (precioUnit == null) precioUnit = producto.precio;
 
+      /* EL CORTE POR CANTIDAD DEL MAYORISTA  ·  12/10/2026
+         ----------------------------------------------------------------
+         Acá es donde el descuento por volumen tiene que pasar de verdad.
+         precioVariante() devuelve el precio de una unidad; el corte
+         depende de cuántas lleva, y eso recién se sabe en el carrito.
+
+         Y se recalcula en cada lectura, no al agregar: si el cliente sube
+         de 5 a 6 unidades y cruza el corte, el precio tiene que bajar solo.
+         Guardar el precio junto al item sería congelar el de cuando lo
+         agregó, que es como se cobran de menos los descuentos. */
+      precioUnit = Datos.precioPorCantidad(i.variante, i.cantidad, precioUnit);
+
       /* La promo se aplica ACÁ, no solo en la vitrina. Si el catálogo muestra
          un descuento y el carrito cobra el precio de lista, el cliente lo
          descubre justo antes de pagar — que es el peor momento posible. */

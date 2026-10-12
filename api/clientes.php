@@ -504,6 +504,93 @@ function clientes_cambiar_clave(int $id, string $actual, string $nueva): array
 
 
 /* ===========================================================================
+   MAYORISTAS  ·  12/10/2026
+   ---------------------------------------------------------------------------
+   El comercio lo pide desde su cuenta; Diego aprueba o rechaza. Hasta que
+   alguien decida, el comercio ve los mismos precios que cualquiera.
+
+   Las tres funciones de abajo son todo el circuito. Están acá y no en un
+   archivo nuevo porque trabajan sobre la tabla 'clientes' y comparten las
+   mismas reglas de normalización que el resto.
+   =========================================================================== */
+
+/** ¿Este cliente ve precios mayoristas? Una sola fuente de verdad: la usan
+ *  el endpoint de precios, el carrito y el pedido, así que no puede haber
+ *  dos criterios distintos dando vueltas. */
+function clientes_es_mayorista(?array $c): bool
+{
+    return $c !== null && ($c['mayorista'] ?? 'no') === 'aprobado';
+}
+
+/** El comercio pide la cuenta mayorista.
+ *
+ *  Se puede pedir desde 'no' y desde 'rechazado'. Lo segundo es a propósito:
+ *  un comercio que abrió local o que creció tiene derecho a volver a pedirlo,
+ *  y obligarlo a escribir por WhatsApp para eso es perder la venta. Lo que no
+ *  se puede es pedirlo dos veces mientras está pendiente, que solo serviría
+ *  para ensuciar la lista de Diego con duplicados. */
+function clientes_pedir_mayorista(int $id, string $comercio, string $nota): array
+{
+    $comercio = trim(preg_replace('/\s+/u', ' ', $comercio));
+    $nota     = trim(preg_replace('/\s+/u', ' ', $nota));
+
+    if ($comercio === '')              return ['error' => 'Decinos el nombre de tu comercio.'];
+    if (mb_strlen($comercio) > 120)    return ['error' => 'El nombre del comercio es muy largo.'];
+    if (mb_strlen($nota) > 255)        return ['error' => 'Contanos en menos palabras, por favor.'];
+
+    $c = db_fila('SELECT mayorista FROM clientes WHERE id = ?', [$id]);
+    if (!$c) return ['error' => 'No encontramos tu cuenta.'];
+
+    $estado = (string)($c['mayorista'] ?? 'no');
+    if ($estado === 'aprobado')  return ['error' => 'Tu cuenta ya es mayorista.'];
+    if ($estado === 'pendiente') return ['error' => 'Ya tenemos tu solicitud. Te avisamos apenas la revisemos.'];
+
+    db_consulta(
+        'UPDATE clientes
+            SET mayorista = ?, comercio = ?, may_nota = ?, may_pedido = ?, may_resuelto = NULL
+          WHERE id = ?',
+        ['pendiente', $comercio, $nota, db_ahora(), $id]);
+
+    return ['ok' => true, 'estado' => 'pendiente'];
+}
+
+/** Diego resuelve: 'aprobado' o 'rechazado'.
+ *
+ *  Quién puede llamar a esto lo decide el endpoint, no esta función: acá no
+ *  hay forma de saber quién está del otro lado. Si algún día se llama desde
+ *  otro lugar, ese lugar tiene que comprobar que sea el panel. */
+function clientes_resolver_mayorista(int $id, string $decision, string $lista = ''): array
+{
+    if ($decision !== 'aprobado' && $decision !== 'rechazado') {
+        return ['error' => 'Decisión desconocida.'];
+    }
+
+    $c = db_fila('SELECT id, mayorista FROM clientes WHERE id = ?', [$id]);
+    if (!$c) return ['error' => 'No encontramos ese cliente.'];
+
+    db_consulta(
+        'UPDATE clientes SET mayorista = ?, lista_odoo = ?, may_resuelto = ? WHERE id = ?',
+        [$decision, trim($lista), db_ahora(), $id]);
+
+    /* NO se cierran sus sesiones. El cambio de precios lo resuelve el
+       navegador la próxima vez que pide la lista, y echar a alguien de su
+       cuenta para darle una buena noticia es un trato raro. */
+    return ['ok' => true, 'estado' => $decision];
+}
+
+/** Las solicitudes que esperan respuesta, para la pantalla de Diego.
+ *  Más viejas primero: la que lleva tres días esperando es la urgente. */
+function clientes_mayoristas_pendientes(): array
+{
+    return db_filas(
+        "SELECT id, nombre, comercio, may_nota, email, telefono, ciudad, may_pedido
+           FROM clientes
+          WHERE mayorista = 'pendiente'
+          ORDER BY may_pedido ASC");
+}
+
+
+/* ===========================================================================
    PRUEBAS
    ---------------------------------------------------------------------------
        php api/clientes.php --probar

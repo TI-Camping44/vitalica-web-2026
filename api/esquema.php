@@ -77,6 +77,51 @@ function esquema_tablas(): array
             'gimnasio'   => "TEXTO(120) NOT NULL DEFAULT ''",
             'verificado' => 'ENTERO NOT NULL DEFAULT 0',
             'estado'     => "TEXTO(16) NOT NULL DEFAULT 'activo'",
+
+            /* MAYORISTAS  ·  12/10/2026
+               ------------------------------------------------------------
+               El comercio PIDE ser mayorista desde su cuenta y Diego aprueba.
+               Esta columna guarda en qué punto de ese camino está:
+
+                 'no'        → cliente común. Es el valor de todos.
+                 'pendiente' → pidió y está esperando respuesta.
+                 'aprobado'  → ve precios mayoristas.
+                 'rechazado' → se le dijo que no. No vuelve a pedir solo.
+
+               POR QUÉ UN ESTADO Y NO UNA CASILLA 'es_mayorista'. La casilla
+               no sabe contar la diferencia entre "no pidió" y "pidió y no le
+               contestamos todavía", y esa diferencia es justamente la que
+               hay que mirar todos los días. Con un booleano, las solicitudes
+               quedan invisibles hasta que alguien reclama por teléfono.
+
+               Y POR QUÉ NO SE AUTOAPRUEBA. Un precio mayorista regalado a
+               alguien que compra una unidad es plata que no vuelve. Lo
+               aprueba una persona, mirando de qué comercio se trata.
+
+               Arranca en 'no' para todos, incluidos los ya registrados: una
+               columna nueva con DEFAULT no asciende a nadie por accidente. */
+            'mayorista'  => "TEXTO(16) NOT NULL DEFAULT 'no'",
+
+            /* Lo que el comercio cuenta al pedirlo, y lo único que se le
+               pregunta: con qué nombre trabaja y, si quiere, dos renglones
+               sobre su negocio. Con eso y la ciudad y el teléfono que ya
+               tiene la cuenta, Diego decide.
+
+               NO SE PIDE EL RUC acá a propósito. En Paraguay el RUC de un
+               unipersonal es la cédula con el dígito verificador, y la
+               cédula no entra al sitio. Eso se pide por WhatsApp al aprobar,
+               que es cuando de verdad hace falta para facturar. */
+            'comercio'   => "TEXTO(120) NOT NULL DEFAULT ''",
+            'may_nota'   => "TEXTO(255) NOT NULL DEFAULT ''",
+            'may_pedido' => 'FECHA NULL',
+            'may_resuelto' => 'FECHA NULL',
+
+            /* lista_odoo es el id de la lista de precios de Odoo que le
+               corresponde. Vacío quiere decir "la lista mayorista general".
+               Existe porque Odoo permite una lista distinta por cliente —hay
+               mayoristas con condiciones propias— y cuando eso pase no se va
+               a poder resolver con una sola tabla de precios. */
+            'lista_odoo' => "TEXTO(32) NOT NULL DEFAULT ''",
             'creado'     => 'FECHA NOT NULL',
             'visto'      => 'FECHA NULL',
             '@indices'   => [
@@ -180,6 +225,44 @@ function esquema_tablas(): array
                 'UNIQUE uq_pedidos_numero (numero)',
                 'INDEX ix_pedidos_cliente (cliente_id)',
                 'INDEX ix_pedidos_email (email)',
+            ],
+        ],
+
+        /* --- Precios mayoristas --------------------------------------------
+           Una fila por producto y por corte de cantidad:
+
+             5901330063985 · desde  1 · 248.000
+             5901330063985 · desde  6 · 240.000
+             5901330063985 · desde 12 · 232.000
+
+           POR QUÉ EN LA BASE Y NO EN UN .js COMO LOS OTROS PRECIOS. Los
+           precios minoristas viven en assets/js/precios.js, que es un archivo
+           público: cualquiera lo abre escribiendo la dirección. Eso está bien
+           para el precio de góndola y está muy mal para el mayorista, que lo
+           verían el cliente minorista y la competencia. Acá solo salen por
+           api/precios-mayorista.php y solo si hay sesión de mayorista.
+
+           EL ORIGEN ES ODOO. Odoo ya tiene listas de precios con cortes por
+           cantidad, que es exactamente esto; esta tabla es una copia local
+           para no pegarle a Odoo en cada visita. La llena el sync. Mientras
+           la conexión siga apagada —falta rotar la API key— se puede cargar
+           a mano, pero la fuente es Odoo y no el panel: dos lugares donde
+           escribir el mismo precio terminan siempre en dos precios distintos.
+
+           'lista' permite tener más de una lista a la vez. 'general' es la
+           que recibe cualquier mayorista sin lista propia. */
+        'precios_mayorista' => [
+            'id'      => 'ID',
+            'lista'   => "TEXTO(32) NOT NULL DEFAULT 'general'",
+            'codigo'  => 'TEXTO(32) NOT NULL',
+            'desde'   => 'ENTERO NOT NULL DEFAULT 1',
+            'precio'  => 'ENTERO NOT NULL',
+            'actualizado' => 'FECHA NOT NULL',
+            '@indices' => [
+                /* Un solo precio por lista, producto y corte. Si el sync
+                   vuelve a correr, pisa la fila en vez de duplicarla. */
+                'UNIQUE uq_precios_may (lista, codigo, desde)',
+                'INDEX ix_precios_may_codigo (codigo)',
             ],
         ],
     ];
