@@ -261,6 +261,76 @@
       '</div>';
   }
 
+  /* ------------------------------------------------------------------
+     CUENTA MAYORISTA  ·  12/10/2026
+     ------------------------------------------------------------------
+     Cuatro estados y una pantalla distinta para cada uno. Importa que sean
+     cuatro y no dos: "todavía no pediste" y "pediste y estamos viendo" son
+     situaciones opuestas para el que mira, y mostrar el mismo formulario en
+     las dos hace que el comercio lo mande tres veces pensando que no llegó.
+
+     El que ya es mayorista no ve un formulario sino la confirmación de que
+     sus precios están activos. Sin eso, un comercio que entra y ve precios
+     más bajos puede creer que hay un error y llamar para avisar.
+
+     NO SE PIDE EL RUC. En Paraguay el RUC de un unipersonal es la cédula con
+     el dígito verificador, y la cédula no entra al sitio. Se pide por
+     WhatsApp al aprobar, que es cuando hace falta para facturar.
+     ------------------------------------------------------------------ */
+  function bloqueMayorista() {
+    var estado = yo.mayorista || 'no';
+
+    if (estado === 'aprobado') {
+      return '' +
+        '<section class="cuenta__bloque cuenta__bloque--ancho">' +
+          '<h2>Cuenta mayorista</h2>' +
+          '<p class="cuenta__nota">Está activa' +
+            (yo.comercio ? ' para <strong>' + esc(yo.comercio) + '</strong>' : '') + '. ' +
+            'Los precios que ves en toda la web ya son los tuyos, con los descuentos ' +
+            'por cantidad aplicados. Cualquier cambio en tus condiciones, hablalo con tu asesor.</p>' +
+        '</section>';
+    }
+
+    if (estado === 'pendiente') {
+      return '' +
+        '<section class="cuenta__bloque cuenta__bloque--ancho">' +
+          '<h2>Cuenta mayorista</h2>' +
+          '<p class="cuenta__nota">Recibimos tu solicitud' +
+            (yo.comercio ? ' para <strong>' + esc(yo.comercio) + '</strong>' : '') + ' y la ' +
+            'estamos revisando. Te escribimos al celular que tenés cargado apenas la resolvamos. ' +
+            'Mientras tanto podés comprar normalmente a precio de lista.</p>' +
+        '</section>';
+    }
+
+    /* 'no' y 'rechazado' ven el mismo formulario. Que un rechazado pueda
+       volver a pedirlo es a propósito: un comercio que abrió local o que
+       creció tiene derecho, y obligarlo a escribir por WhatsApp para eso es
+       perder la venta. Lo que no se le dice es que fue rechazado antes: no
+       suma nada y arranca la conversación torcida. */
+    return '' +
+      '<section class="cuenta__bloque cuenta__bloque--ancho">' +
+        '<h2>¿Tenés un comercio?</h2>' +
+        '<p class="cuenta__nota">Si revendés o tenés un gimnasio, pedí la cuenta mayorista. ' +
+          'Un asesor la revisa y te avisamos; después vas a ver tus precios en toda la web, ' +
+          'con descuentos por cantidad.</p>' +
+        '<form data-form="mayorista" novalidate>' +
+          '<div class="campo">' +
+            '<label for="c-comercio">Nombre de tu comercio</label>' +
+            '<input id="c-comercio" name="comercio" type="text" maxlength="120" ' +
+                   'value="' + esc(yo.comercio || '') + '" required>' +
+            '<span class="campo__ayuda">Como lo conoce la gente. Si todavía no tenés nombre, ' +
+              'poné el tuyo.</span>' +
+          '</div>' +
+          '<div class="campo">' +
+            '<label for="c-may-nota">Contanos un poco (opcional)</label>' +
+            '<input id="c-may-nota" name="nota" type="text" maxlength="255" ' +
+                   'placeholder="Qué vendés, hace cuánto, cuánto solés comprar">' +
+          '</div>' +
+          '<button class="btn btn--primario" type="submit">Pedir cuenta mayorista</button>' +
+        '</form>' +
+      '</section>';
+  }
+
   function pantallaConSesion() {
     return '' +
       '<div class="contenedor cuenta cuenta--adentro">' +
@@ -332,6 +402,8 @@
           '</section>' +
 
         '</div>' +
+
+        bloqueMayorista() +
 
         '<section class="cuenta__bloque cuenta__bloque--ancho" id="pedidos">' +
           '<h2>Tus pedidos</h2>' +
@@ -527,6 +599,10 @@
       yo = r.cliente || null;
       pintar();
       if (datos.accion === 'perfil') avisar('Datos guardados.');
+      /* El bloque ya cambió solo a "estamos revisando", pero el aviso de
+         arriba es el que confirma que el envío salió. Sin él, el formulario
+         desaparece y queda la duda de si se mandó o si se rompió algo. */
+      if (datos.accion === 'mayorista') avisar('Solicitud enviada. Te avisamos al celular.');
     });
   });
 

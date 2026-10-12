@@ -54,6 +54,17 @@ function cuenta_publico(?array $c): ?array
         // Para saber si ofrecer "cambiar contraseña" o "ponerle una".
         'conClave' => (string)($c['hash'] ?? '') !== '',
         'conGoogle'=> (string)($c['google_id'] ?? '') !== '',
+
+        /* En qué punto está su cuenta mayorista. La página lo necesita para
+           saber qué mostrar: el formulario para pedirla, el "estamos
+           revisando" o nada.
+
+           Viaja el ESTADO, no los precios. Los precios salen solo de
+           api/precios-mayorista.php, que es el que mira la sesión. Mandarlos
+           acá sería meterlos en una respuesta que ya se usa en todas las
+           páginas, y tarde o temprano alguien la cachea. */
+        'mayorista' => (string)($c['mayorista'] ?? 'no'),
+        'comercio'  => (string)($c['comercio']  ?? ''),
     ];
 }
 
@@ -156,6 +167,18 @@ switch ($accion) {
         if (!$c) cuenta_responder(['ok' => false, 'error' => 'Iniciá sesión para cambiar tus datos.'], 401);
         $r = clientes_guardar_perfil((int)$c['id'], $txt('nombre'), $txt('telefono'),
                                      $txt('ciudad'), $txt('direccion'), $txt('gimnasio'));
+        if (isset($r['error'])) cuenta_responder(['ok' => false, 'error' => $r['error']], 400);
+        $c = db_fila('SELECT * FROM clientes WHERE id = ?', [(int)$c['id']]);
+        cuenta_responder(['ok' => true, 'cliente' => cuenta_publico($c)]);
+    }
+
+    /* El comercio pide la cuenta mayorista. No la obtiene: queda pendiente
+       hasta que Diego la resuelva. La respuesta devuelve el cliente entero
+       para que la página se repinte sola con el estado nuevo. */
+    case 'mayorista': {
+        $c = clientes_actual();
+        if (!$c) cuenta_responder(['ok' => false, 'error' => 'Iniciá sesión para pedir la cuenta mayorista.'], 401);
+        $r = clientes_pedir_mayorista((int)$c['id'], $txt('comercio'), $txt('nota'));
         if (isset($r['error'])) cuenta_responder(['ok' => false, 'error' => $r['error']], 400);
         $c = db_fila('SELECT * FROM clientes WHERE id = ?', [(int)$c['id']]);
         cuenta_responder(['ok' => true, 'cliente' => cuenta_publico($c)]);
