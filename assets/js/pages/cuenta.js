@@ -36,7 +36,10 @@
   var API = 'api/cuenta.php';
   var yo = null;          // el cliente conectado, o null
   var googleId = '';      // el client_id de Google; vacio = sin boton
-  var vista = 'ingreso';  // 'ingreso' | 'registro'
+  /* Arranca en "Ingresar", salvo que venga desde "Pedí tu cuenta mayorista":
+     un comercio que recién descubre que esto existe no tiene cuenta todavía,
+     y mostrarle primero un login es mandarlo a la pestaña equivocada. */
+  var vista = (location.hash === '#mayorista') ? 'registro' : 'ingreso';
 
   function esc(t) {
     return String(t == null ? '' : t)
@@ -203,6 +206,15 @@
             '<button class="cuenta__tab' + (!esIngreso ? ' es-activo' : '') + '" type="button" data-ver="registro">Crear cuenta</button>' +
           '</div>' +
 
+          /* QUIEN LLEGA DESDE "PEDÍ TU CUENTA MAYORISTA" aterriza acá, porque
+             el formulario está adentro de la cuenta. Sin esta línea ve una
+             pantalla de registro común y no entiende qué pasó con lo que
+             había tocado. */
+          (location.hash === '#mayorista'
+            ? '<p class="cuenta__aviso">Para pedir la cuenta mayorista primero ' +
+              'necesitás una cuenta en el sitio. Creala acá abajo y seguimos.</p>'
+            : '') +
+
           '<p class="cuenta__intro">' +
             (esIngreso
               ? 'Entrá para ver tus pedidos y tener tus datos cargados la próxima vez.'
@@ -337,7 +349,7 @@
 
     if (estado === 'aprobado') {
       return '' +
-        '<section class="cuenta__bloque cuenta__bloque--ancho">' +
+        '<section class="cuenta__bloque cuenta__bloque--ancho" id="mayorista">' +
           '<h2>Cuenta mayorista</h2>' +
           '<p class="cuenta__nota">Está activa' +
             (yo.comercio ? ' para <strong>' + esc(yo.comercio) + '</strong>' : '') + '. ' +
@@ -348,7 +360,7 @@
 
     if (estado === 'pendiente') {
       return '' +
-        '<section class="cuenta__bloque cuenta__bloque--ancho">' +
+        '<section class="cuenta__bloque cuenta__bloque--ancho" id="mayorista">' +
           '<h2>Cuenta mayorista</h2>' +
           '<p class="cuenta__nota">Recibimos tu solicitud' +
             (yo.comercio ? ' para <strong>' + esc(yo.comercio) + '</strong>' : '') + ' y la ' +
@@ -363,7 +375,7 @@
        perder la venta. Lo que no se le dice es que fue rechazado antes: no
        suma nada y arranca la conversación torcida. */
     return '' +
-      '<section class="cuenta__bloque cuenta__bloque--ancho">' +
+      '<section class="cuenta__bloque cuenta__bloque--ancho" id="mayorista">' +
         '<h2>¿Tenés un comercio?</h2>' +
         '<p class="cuenta__nota">Si revendés o tenés un gimnasio, pedí la cuenta mayorista. ' +
           'Un asesor la revisa y te avisamos; después vas a ver tus precios en toda la web, ' +
@@ -529,8 +541,11 @@
     /* El menu del encabezado tiene "Mis pedidos", que apunta a #pedidos. Como
        esta pagina se dibuja con JavaScript, cuando el navegador busca ese
        ancla todavia no existe: hay que llevarlo a mano despues de pintar. */
-    if (location.hash === '#pedidos') {
-      var destino = caja.querySelector('#pedidos');
+    /* #pedidos y #mayorista: el menú y el footer apuntan ahí, y como esta
+       página se dibuja con JavaScript, cuando el navegador busca el ancla
+       todavía no existe. Hay que llevarlo a mano después de pintar. */
+    if (location.hash === '#pedidos' || location.hash === '#mayorista') {
+      var destino = caja.querySelector(location.hash);
       if (destino) destino.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }

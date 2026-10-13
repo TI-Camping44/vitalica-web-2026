@@ -508,9 +508,15 @@ const Vitalica = {
 
              Se abre en pestaña aparte: son 6,6 MB y 29 páginas, y sacar a
              alguien de la web para eso es perderlo. */
+          /* LA CUENTA MAYORISTA TAMPOCO TENÍA PUERTA  ·  13/10/2026
+             El formulario vivía adentro de Mi cuenta y no había un solo enlace
+             que llevara ahí: existía y no lo encontraba nadie, igual que el
+             catálogo. Va en "Comprar" porque quien revende está mirando qué
+             llevar, no buscando atención al cliente. */
           '<div class="footer-sitio__col">' +
             '<h4>Comprar</h4><ul>' + cats +
               '<li><a href="productos.html">Todos los productos</a></li>' +
+              '<li><a href="cuenta.html#mayorista">Cuenta mayorista</a></li>' +
               ((VITALICA_CONFIG.catalogo && VITALICA_CONFIG.catalogo.archivo)
                 ? '<li><a href="' + VITALICA_CONFIG.catalogo.archivo + '" target="_blank" rel="noopener">Catálogo en PDF</a></li>'
                 : '') +

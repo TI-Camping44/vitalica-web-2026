@@ -5483,6 +5483,21 @@ body.con-visor { overflow: hidden; }
    necesita que le griten el descuento, necesita leer rápido en qué tramo está
    y cuánto le falta para el siguiente.
    ========================================================================== */
+/* La invitación a pedir cuenta mayorista, debajo del precio. Discreta a
+   propósito: le habla al que revende sin estorbarle al que compra uno. */
+.producto__mayorista {
+  margin: var(--space-3) 0 0;
+  font-size: var(--fs-sm);
+}
+.producto__mayorista a {
+  color: var(--color-primario-texto);
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+  padding-bottom: 1px;
+}
+.producto__mayorista a:hover { color: var(--color-primario-oscuro); }
+
 .producto__cortes {
   margin: var(--space-4) 0 0;
   padding: var(--space-4);

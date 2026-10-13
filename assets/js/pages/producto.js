@@ -260,6 +260,20 @@
          son por código de barras: el sobre y la bolsa no tienen por qué
          tener la misma escala. */
       '<div class="producto__cortes" data-cortes hidden></div>' +
+
+      /* LA PUERTA A LA CUENTA MAYORISTA  ·  13/10/2026
+         Acá, debajo del precio, porque es el momento exacto en que alguien
+         que revende está haciendo la cuenta de cuánto le sale por unidad. En
+         el footer también está, pero al footer llega el que ya sabe que
+         existe; esto se lo cuenta al que no.
+
+         No se le muestra a quien ya es mayorista: él ya ve su escala arriba,
+         y ofrecerle pedir lo que ya tiene es decirle que no sabemos quién
+         es. */
+      (Datos.esMayorista() ? '' :
+        '<p class="producto__mayorista">' +
+          '<a href="cuenta.html#mayorista">¿Comprás por cantidad? Pedí tu cuenta mayorista →</a>' +
+        '</p>') +
       // Aviso de stock, con el mismo criterio que las tarjetas del catálogo.
       '<div data-stock>' +
         (function (av) {
