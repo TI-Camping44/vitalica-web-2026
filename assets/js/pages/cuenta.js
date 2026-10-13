@@ -415,19 +415,13 @@
                    'placeholder="Calle y número">' +
             '<span class="campo__ayuda">Si es distinta de la dirección de entrega que ya cargaste.</span>' +
           '</div>' +
-          '<div class="campo">' +
-            '<label for="c-yacompra">¿Ya le compran a Vitalica?</label>' +
-            '<select id="c-yacompra" name="yacompra">' +
-              '<option value="">— Elegí —</option>' +
-              '<option value="si">Sí, ya compramos</option>' +
-              '<option value="no">No, sería la primera vez</option>' +
-            '</select>' +
-          '</div>' +
-          '<div class="campo">' +
-            '<label for="c-may-nota">Contanos un poco <span class="campo__opcional">(opcional)</span></label>' +
-            '<input id="c-may-nota" name="nota" type="text" maxlength="255" ' +
-                   'placeholder="Qué vendés, hace cuánto, cuánto solés comprar">' +
-          '</div>' +
+          /* "¿Ya le compran a Vitalica?" y la nota libre estaban acá y los sacó
+             Diego el 13/10/2026: no le cambian la decisión de aprobar o no, y
+             cada campo de más es gente que abandona el formulario.
+
+             Las columnas may_yacompra y may_nota quedan en la base. Borrar una
+             columna es tirar datos, y si mañana se quiere volver a preguntar,
+             el lugar donde guardarlo ya existe. */
           '<button class="btn btn--primario" type="submit">Pedir cuenta mayorista</button>' +
         '</form>' +
       '</section>';
