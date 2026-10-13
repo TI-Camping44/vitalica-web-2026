@@ -270,7 +270,12 @@
          No se le muestra a quien ya es mayorista: él ya ve su escala arriba,
          y ofrecerle pedir lo que ya tiene es decirle que no sabemos quién
          es. */
-      (Datos.esMayorista() ? '' :
+      /* El && no es adorno: si data.js es anterior al trabajo de mayoristas,
+         Datos.esMayorista no existe y llamarla tira un TypeError que mata el
+         render de TODA la ficha. Paso el 13/10/2026 en produccion, con la
+         ficha en blanco. Sin la funcion se asume que no es mayorista, que es
+         lo correcto: se le muestra la invitacion. */
+      ((Datos.esMayorista && Datos.esMayorista()) ? '' :
         '<p class="producto__mayorista">' +
           '<a href="cuenta.html#mayorista">¿Comprás por cantidad? Pedí tu cuenta mayorista →</a>' +
         '</p>') +
@@ -403,7 +408,10 @@
          bloque queda oculto y vacío. Ese es el camino de todos los días. */
       var elCortes = cont.querySelector('[data-cortes]');
       if (elCortes) {
-        var cortes = Datos.cortesMayorista(v.codigo);
+        /* Mismo cuidado que arriba: si data.js es anterior al trabajo de
+           mayoristas, esta funcion no existe. Sin ella no hay escala que
+           mostrar, que es exactamente lo que corresponde. */
+        var cortes = Datos.cortesMayorista ? Datos.cortesMayorista(v.codigo) : [];
         if (!cortes.length) {
           elCortes.hidden = true;
           elCortes.innerHTML = '';
@@ -468,7 +476,9 @@
          cliente veía un número en la ficha y otro en el carrito, y aunque la
          diferencia fuera a su favor, un sitio que se contradice solo no se
          usa para pedir dos millones de guaraníes. */
-      if (pv != null) pv = Datos.precioPorCantidad(v.codigo, cantidad(), pv);
+      if (pv != null && Datos.precioPorCantidad) {
+        pv = Datos.precioPorCantidad(v.codigo, cantidad(), pv);
+      }
 
       if (pv != null) {
         // Precio exacto de la variante elegida. Sin "Desde": ya no hay dudas.
