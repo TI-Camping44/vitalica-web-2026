@@ -121,15 +121,36 @@ function odoo_crear_presupuesto(array $c, array $pedido) {
         if (is_array($hallados) && $hallados) $partnerId = (int)$hallados[0];
     }
     if ($partnerId === null) {
-        $partnerId = (int)odoo_ejecutar($c, $uid, 'res.partner', 'create', [[
+        /* CÉDULA O RUC  ·  13/10/2026
+           ------------------------------------------------------------------
+           El RUC va a 'vat', que es el campo de identificación fiscal que
+           existe en cualquier Odoo. La cédula NO: en la localización
+           paraguaya tiene su propio campo, y escribir en un campo que no
+           existe hace fallar el create entero. Hasta confirmar cuál es en
+           este Odoo, la cédula viaja en el comentario del contacto: ahí la ve
+           quien factura y no rompe nada.
+
+           Cuando se confirme el campo, se cambia acá y en ningún otro lado. */
+        $notas = 'Creado automáticamente desde la web (pedido ' . $pedido['numero'] . ')';
+        if (($cli['docTipo'] ?? '') === 'ci' && ($cli['documento'] ?? '') !== '') {
+            $notas .= "
+Cédula: " . $cli['documento'];
+        }
+
+        $datosPartner = [
             'name'       => $nombreCompleto !== '' ? $nombreCompleto : 'Cliente web',
             'phone'      => $cli['telefono'],
             'email'      => $cli['email'] ?: false,
             'street'     => $cli['direccion'] ?: false,
             'city'       => $cli['ciudad'] ?: false,
-            'comment'    => 'Creado automáticamente desde la web (pedido ' . $pedido['numero'] . ')',
+            'comment'    => $notas,
             'company_id' => (int)($c['company_id'] ?? 2),
-        ]]);
+        ];
+        if (($cli['docTipo'] ?? '') === 'ruc' && ($cli['documento'] ?? '') !== '') {
+            $datosPartner['vat'] = $cli['documento'];
+        }
+
+        $partnerId = (int)odoo_ejecutar($c, $uid, 'res.partner', 'create', [$datosPartner]);
     }
 
     // --- Líneas del pedido ---

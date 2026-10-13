@@ -199,6 +199,11 @@
     L.push('Nombre: ' + datos.nombre + ' ' + datos.apellido);
     L.push('Teléfono: ' + datos.telefono);
     if (datos.email) L.push('Email: ' + datos.email);
+    /* Para quien factura: si no va acá, hay que preguntarlo por chat y el
+       pedido se frena mientras tanto. */
+    if (datos.documento) {
+      L.push((datos.docTipo === 'ruc' ? 'RUC: ' : 'Cédula: ') + datos.documento);
+    }
 
     L.push('');
     L.push('*ENTREGA*');
@@ -283,6 +288,25 @@
             campo('Teléfono (WhatsApp)', 'telefono', 'tel', true) +
             campo('Email', 'email', 'email', false) +
           '</div>' +
+          /* CÉDULA O RUC · 13/10/2026
+             Va fuera de la grilla porque son dos controles que forman un solo
+             dato y no entran en media columna. Es opcional: quien no pide
+             factura a su nombre no tiene por qué dejarlo. Quien sí la pide
+             evita que alguien se lo tenga que preguntar después por WhatsApp,
+             que es como se venía haciendo. */
+          '<div class="campo" style="margin-top:var(--space-3)">' +
+            '<label for="c-documento">Cédula o RUC <span class="texto-apagado">(opcional, para la factura)</span></label>' +
+            '<div class="campo-doble">' +
+              '<select id="c-doc-tipo" name="docTipo" aria-label="Tipo de documento">' +
+                '<option value="">— Elegí —</option>' +
+                '<option value="ci">Cédula</option>' +
+                '<option value="ruc">RUC</option>' +
+              '</select>' +
+              '<input id="c-documento" name="documento" type="text" inputmode="numeric" ' +
+                     'placeholder="1234567">' +
+            '</div>' +
+            '<span class="campo__ayuda" data-ayuda-doc>Si facturás con RUC, elegí RUC y escribilo con el guión.</span>' +
+          '</div>' +
         '</div>' +
 
         '<div class="form-bloque">' +
@@ -321,6 +345,25 @@
     '</form>';
 
   var form       = document.getElementById('form-checkout');
+
+  /* El placeholder y la ayuda del documento cambian al elegir CI o RUC: un
+     RUC lleva guión y una cédula no, y avisarlo recién en el error llega
+     tarde. */
+  (function documentoVivo() {
+    var sel = form && form.querySelector('[name="docTipo"]');
+    var inp = form && form.querySelector('[name="documento"]');
+    var ayu = form && form.querySelector('[data-ayuda-doc]');
+    if (!sel || !inp) return;
+    sel.addEventListener('change', function () {
+      var ruc = sel.value === 'ruc';
+      inp.placeholder = ruc ? '80012345-6' : '1234567';
+      if (ayu) {
+        ayu.textContent = ruc
+          ? 'Con el guión y el dígito verificador, como figura en tu constancia.'
+          : 'Si facturás con RUC, elegí RUC y escribilo con el guión.';
+      }
+    });
+  })();
   var camposDir  = form.querySelector('[data-campos-direccion]');
 
   /* ------------------------------------------------------------------
@@ -385,6 +428,15 @@
            dirección sigue siendo escribirla y nada más. */
         poner('ciudad', c.ciudad);
         poner('direccion', c.direccion);
+
+        /* Cédula o RUC, por lo mismo: se cargó una vez en la cuenta y acá ya
+           está. El select se completa a mano porque poner() escribe inputs. */
+        poner('documento', c.documento);
+        var selDoc = form.querySelector('[name="docTipo"]');
+        if (selDoc && !selDoc.value && c.docTipo) {
+          selDoc.value = c.docTipo;
+          selDoc.dispatchEvent(new Event('change'));
+        }
 
         /* El gimnasio habilita una opción de entrega que no existe para
            quien no eligió ninguno. Se guarda acá para que la arme
@@ -532,6 +584,7 @@
     var datos = {
       nombre: val('nombre'), apellido: val('apellido'),
       telefono: val('telefono'), email: val('email'),
+      docTipo: val('docTipo'), documento: val('documento'),
       ciudad: val('ciudad'), direccion: val('direccion'), referencia: val('referencia'),
       local: val('local'),
       /* El gimnasio no es un campo del formulario: sale de la cuenta y lo
@@ -570,6 +623,7 @@
           numero: numeroPedido,
           nombre: datos.nombre, apellido: datos.apellido,
           telefono: datos.telefono, email: datos.email,
+          docTipo: datos.docTipo, documento: datos.documento,
           ciudad: datos.ciudad, direccion: datos.direccion,
           referencia: datos.referencia, local: datos.local,
           gimnasio: datos.gimnasio,

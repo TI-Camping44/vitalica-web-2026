@@ -143,6 +143,16 @@ if (!preg_match('/^VIT-\d{6}-\d{4}$/', $numero)) {
     $numero = 'VIT-' . date('ymd') . '-' . str_pad((string)random_int(1000, 9999), 4, '0', STR_PAD_LEFT);
 }
 
+/* Cédula o RUC. La regla de qué es válido vive en clientes.php y se usa la
+   misma acá: tener dos validaciones distintas para el mismo dato termina en
+   que la cuenta acepta un RUC que el pedido rechaza. */
+require_once __DIR__ . '/clientes.php';
+$doc = clientes_documento(limpiar($p['docTipo'] ?? '', 4), limpiar($p['documento'] ?? '', 24));
+/* Si viene mal escrito NO se frena el pedido: es un dato opcional y perder una
+   venta por un guión faltante sería absurdo. Se guarda vacío y queda a la
+   vista en el panel que no lo tenemos. */
+if (isset($doc['error'])) $doc = ['tipo' => '', 'numero' => ''];
+
 $cliente = [
     'nombre'     => limpiar($p['nombre'] ?? '', 80),
     'apellido'   => limpiar($p['apellido'] ?? '', 80),
@@ -152,6 +162,8 @@ $cliente = [
     'direccion'  => limpiar($p['direccion'] ?? '', 200),
     'referencia' => limpiar($p['referencia'] ?? '', 200),
     'local'      => limpiar($p['local'] ?? '', 120),
+    'docTipo'    => $doc['tipo'],
+    'documento'  => $doc['numero'],
 ];
 
 if ($cliente['nombre'] === '' || $cliente['telefono'] === '') {

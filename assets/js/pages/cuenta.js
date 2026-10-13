@@ -88,6 +88,55 @@
     '</div>';
   }
 
+  /* CÉDULA O RUC · 13/10/2026
+     Dos controles y no uno: primero elige cuál de los dos es, después lo
+     escribe. Se pregunta en vez de deducirlo del formato porque en un
+     unipersonal el RUC es la cédula más el dígito verificador, y adivinar
+     saldría mal muy seguido.
+
+     Es opcional. Quien compra sin pedir factura a su nombre no tiene por qué
+     dejar su cédula, y pedirla obligatoria frena registros. Para el canal
+     mayorista va a ser obligatorio, pero eso se exige en el formulario de ese
+     canal, no acá. */
+  function campoDocumento(tipo, numero) {
+    var esRuc = tipo === 'ruc';
+    return '<div class="campo">' +
+      '<label for="c-documento">Cédula o RUC <span class="campo__opcional">(opcional)</span></label>' +
+      '<div class="campo-doble">' +
+        '<select id="c-doc-tipo" name="docTipo" aria-label="Tipo de documento">' +
+          '<option value=""' + (!tipo ? ' selected' : '') + '>— Elegí —</option>' +
+          '<option value="ci"' + (tipo === 'ci' ? ' selected' : '') + '>Cédula</option>' +
+          '<option value="ruc"' + (esRuc ? ' selected' : '') + '>RUC</option>' +
+        '</select>' +
+        '<input id="c-documento" name="documento" type="text" inputmode="numeric" ' +
+               'placeholder="' + (esRuc ? '80012345-6' : '1234567') + '" ' +
+               'value="' + esc(numero || '') + '">' +
+      '</div>' +
+      '<span class="campo__ayuda" data-ayuda-doc>' +
+        (esRuc ? 'Con el guión y el dígito verificador, como figura en tu constancia.'
+               : 'Lo usamos solo para la factura. Si facturás con RUC, elegí RUC.') +
+      '</span>' +
+    '</div>';
+  }
+
+  /* El placeholder y la ayuda cambian al elegir, porque un RUC y una cédula no
+     se escriben igual y decirlo después del error llega tarde. */
+  function documentoVivo(raiz) {
+    var sel = raiz.querySelector('#c-doc-tipo');
+    var inp = raiz.querySelector('#c-documento');
+    var ayu = raiz.querySelector('[data-ayuda-doc]');
+    if (!sel || !inp) return;
+    sel.addEventListener('change', function () {
+      var ruc = sel.value === 'ruc';
+      inp.placeholder = ruc ? '80012345-6' : '1234567';
+      if (ayu) {
+        ayu.textContent = ruc
+          ? 'Con el guión y el dígito verificador, como figura en tu constancia.'
+          : 'Lo usamos solo para la factura. Si facturás con RUC, elegí RUC.';
+      }
+    });
+  }
+
   function guaranies(n) {
     var v = Number(n) || 0;
     return 'Gs. ' + v.toLocaleString('es-PY');
@@ -191,7 +240,8 @@
                        'placeholder="Calle, número y una referencia" required>' +
                 '<span class="campo__ayuda">Con una referencia llegamos sin llamarte.</span>' +
               '</div>' +
-              campoGimnasio('')) +
+              campoGimnasio('') +
+              campoDocumento('', '')) +
 
             '<div class="campo">' +
               '<label for="c-email">Correo</label>' +
@@ -370,6 +420,7 @@
                   'Si un día querés mandar un pedido a otro lado, lo cambiás ahí mismo.</span>' +
               '</div>' +
               campoGimnasio(yo.gimnasio || '') +
+              campoDocumento(yo.docTipo || '', yo.documento || '') +
               '<div class="campo">' +
                 '<label for="c-email">Correo</label>' +
                 '<input id="c-email" type="email" value="' + esc(yo.email) + '" disabled>' +
@@ -432,6 +483,7 @@
     var foco = caja.querySelector('input:not([disabled])');
     if (foco && !yo) foco.focus();
 
+    documentoVivo(caja);
     dibujarGoogle();
 
     /* El menu del encabezado tiene "Mis pedidos", que apunta a #pedidos. Como

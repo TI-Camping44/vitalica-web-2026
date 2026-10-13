@@ -519,6 +519,18 @@ function telWa(string $t): string {
                 <?= h($cli['telefono'] ?? '') ?>
                 <button class="copiar" type="button" data-copiar="<?= h($cli['telefono'] ?? '') ?>">copiar</button>
                 <?php if (!empty($cli['email'])): ?><br><?= h($cli['email']) ?><?php endif; ?>
+                <?php /* Cédula o RUC. Mientras Odoo siga apagado, esta línea es
+                         todo lo que hace falta para facturar sin volver a
+                         preguntarle al cliente. Si no la dejó, se dice: así
+                         quien factura sabe que tiene que pedirla y no la busca
+                         por toda la pantalla. */ ?>
+                <?php if (!empty($cli['documento'])): ?>
+                  <br><?= ($cli['docTipo'] ?? '') === 'ruc' ? 'RUC' : 'CI' ?>:
+                  <?= h($cli['documento']) ?>
+                  <button class="copiar" type="button" data-copiar="<?= h($cli['documento']) ?>">copiar</button>
+                <?php else: ?>
+                  <br><span class="texto-apagado">Sin cédula ni RUC</span>
+                <?php endif; ?>
               </div>
               <h3>Forma de pago</h3>
               <div class="dato"><?= h($p['pagoLabel'] ?: 'A coordinar') ?></div>

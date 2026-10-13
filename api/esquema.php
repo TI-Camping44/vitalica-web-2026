@@ -75,6 +75,27 @@ function esquema_tablas(): array
             'ciudad'     => "TEXTO(80) NOT NULL DEFAULT ''",
             'direccion'  => "TEXTO(200) NOT NULL DEFAULT ''",
             'gimnasio'   => "TEXTO(120) NOT NULL DEFAULT ''",
+
+            /* CÉDULA O RUC  ·  13/10/2026
+               ------------------------------------------------------------
+               Hasta ahora la web no lo pedía porque no facturaba: el pedido
+               se cerraba por WhatsApp y la factura la armaba alguien en Odoo,
+               pidiendo el dato de nuevo. Pedirlo acá una vez es lo que
+               permite que el pedido llegue listo para facturar.
+
+               SON DOS COLUMNAS Y NO UNA. 'doc_tipo' guarda si la persona
+               eligió cédula o RUC, porque en Odoo no van al mismo lugar: el
+               RUC es el 'vat' del contacto y la cédula no. Guardar solo el
+               número obligaría a adivinar cuál es cuál, y un unipersonal
+               tiene los dos casi iguales (su RUC es su cédula más el dígito
+               verificador), así que adivinar saldría mal seguido.
+
+               ARRANCAN VACÍAS. Son opcionales para el consumidor final: quien
+               compra sin pedir factura a su nombre no tiene por qué dejar su
+               cédula. Para el canal mayorista va a ser obligatorio, pero eso
+               se exige en el formulario de ese canal, no en la columna. */
+            'doc_tipo'   => "TEXTO(4) NOT NULL DEFAULT ''",
+            'documento'  => "TEXTO(24) NOT NULL DEFAULT ''",
             'verificado' => 'ENTERO NOT NULL DEFAULT 0',
             'estado'     => "TEXTO(16) NOT NULL DEFAULT 'activo'",
 

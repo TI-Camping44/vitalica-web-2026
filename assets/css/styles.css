@@ -4897,6 +4897,24 @@ body.con-visor { overflow: hidden; }
   line-height: 1.5;
 }
 
+/* Dos controles que son UN dato: el tipo de documento y el número.
+   Van en la misma fila porque elegir "RUC" y escribirlo son un solo gesto;
+   separados en dos campos parecen dos preguntas distintas. El select se
+   queda en su ancho y el número se lleva el resto. */
+.campo-doble {
+  display: grid;
+  grid-template-columns: minmax(104px, auto) 1fr;
+  gap: 8px;
+  align-items: start;
+}
+.campo-doble > * { min-width: 0; }
+
+@media (max-width: 420px) {
+  /* En un celular angosto, el select al 100 % deja el número demasiado corto
+     para leerlo mientras se escribe. Mejor uno debajo del otro. */
+  .campo-doble { grid-template-columns: 1fr; }
+}
+
 .cuenta__error {
   margin: 0 0 var(--space-4);
   padding: 11px 14px;

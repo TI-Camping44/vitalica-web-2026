@@ -50,6 +50,10 @@ function cuenta_publico(?array $c): ?array
         'ciudad'    => (string)($c['ciudad']    ?? ''),
         'direccion' => (string)($c['direccion'] ?? ''),
         'gimnasio'  => (string)($c['gimnasio']  ?? ''),
+        /* Cédula o RUC. Viajan por el mismo motivo: los cargó la persona y el
+           checkout los trae solos para no volver a pedirlos en cada compra. */
+        'docTipo'   => (string)($c['doc_tipo']  ?? ''),
+        'documento' => (string)($c['documento'] ?? ''),
         'completo' => clientes_perfil_completo($c),
         // Para saber si ofrecer "cambiar contraseña" o "ponerle una".
         'conClave' => (string)($c['hash'] ?? '') !== '',
@@ -134,7 +138,8 @@ switch ($accion) {
         }
         $r = clientes_registrar($txt('email'), $txt('nombre'), $txt('telefono'),
                                 (string)($entra['clave'] ?? ''),
-                                $txt('ciudad'), $txt('direccion'), $txt('gimnasio'));
+                                $txt('ciudad'), $txt('direccion'), $txt('gimnasio'),
+                                $txt('docTipo'), $txt('documento'));
         if (isset($r['error'])) cuenta_responder(['ok' => false, 'error' => $r['error']], 400);
 
         /* Se entra solo después de registrarse. Pedirle que escriba de nuevo
@@ -166,7 +171,8 @@ switch ($accion) {
         $c = clientes_actual();
         if (!$c) cuenta_responder(['ok' => false, 'error' => 'Iniciá sesión para cambiar tus datos.'], 401);
         $r = clientes_guardar_perfil((int)$c['id'], $txt('nombre'), $txt('telefono'),
-                                     $txt('ciudad'), $txt('direccion'), $txt('gimnasio'));
+                                     $txt('ciudad'), $txt('direccion'), $txt('gimnasio'),
+                                     $txt('docTipo'), $txt('documento'));
         if (isset($r['error'])) cuenta_responder(['ok' => false, 'error' => $r['error']], 400);
         $c = db_fila('SELECT * FROM clientes WHERE id = ?', [(int)$c['id']]);
         cuenta_responder(['ok' => true, 'cliente' => cuenta_publico($c)]);

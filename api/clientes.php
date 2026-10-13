@@ -88,6 +88,59 @@ function clientes_telefono(string $tel): string
 }
 
 /**
+ * La cédula o el RUC, normalizados. Es opcional: vacío es una respuesta
+ * válida y no un error.
+ *
+ * Devuelve ['tipo' => 'ci'|'ruc'|'', 'numero' => '...'] o ['error' => '...'].
+ *
+ * POR QUÉ SE PREGUNTA CUÁL DE LOS DOS
+ * -----------------------------------
+ * Porque no van al mismo lugar cuando se factura: el RUC es el identificador
+ * fiscal del contacto y la cédula no. Y porque en un unipersonal son casi el
+ * mismo número —el RUC es la cédula más el dígito verificador—, así que
+ * deducirlo del formato saldría mal muy seguido. Preguntarlo cuesta un clic y
+ * ahorra una factura mal emitida.
+ *
+ * EL GUIÓN DEL RUC SE EXIGE, NO SE ADIVINA
+ * ----------------------------------------
+ * Si alguien escribe 12345678 sin guión, no hay forma de saber si el último
+ * dígito es el verificador o parte del número. Antes que quedarnos con un RUC
+ * inventado, se le pide que lo escriba como figura en su constancia.
+ */
+function clientes_documento(string $tipo, string $numero): array
+{
+    $tipo   = strtolower(trim($tipo));
+    $numero = trim($numero);
+
+    /* Las dos formas de "no contestó": sin tipo y sin número. */
+    if ($tipo === '' && $numero === '') return ['tipo' => '', 'numero' => ''];
+
+    if (!in_array($tipo, ['ci', 'ruc'], true)) {
+        return ['error' => 'Elegí si es cédula o RUC.'];
+    }
+    if ($numero === '') {
+        return ['error' => $tipo === 'ci' ? 'Escribí tu número de cédula.' : 'Escribí tu RUC.'];
+    }
+
+    /* Se limpian puntos y espacios, que es como la gente los escribe. El guión
+       se conserva porque en el RUC separa el dígito verificador. */
+    $n = preg_replace('/[^0-9\-]/', '', $numero) ?? '';
+
+    if ($tipo === 'ci') {
+        $n = str_replace('-', '', $n);
+        if (!preg_match('/^\d{5,9}$/', $n)) {
+            return ['error' => 'Esa cédula no parece válida. Son solo números, sin puntos.'];
+        }
+        return ['tipo' => 'ci', 'numero' => $n];
+    }
+
+    if (!preg_match('/^(\d{5,10})-(\d)$/', $n)) {
+        return ['error' => 'Escribí el RUC con el guión y el dígito verificador, como 80012345-6.'];
+    }
+    return ['tipo' => 'ruc', 'numero' => $n];
+}
+
+/**
  * Qué le falta a una contraseña. Devuelve '' si está bien.
  *
  * Ocho caracteres y nada más. No se exige mayúscula, número y símbolo: esas
@@ -163,7 +216,8 @@ function clientes_ip(): string
  * "olvidé mi contraseña". Al ingresar SÍ se oculta, que es donde importa.
  */
 function clientes_registrar(string $email, string $nombre, string $telefono, string $clave,
-                            string $ciudad = '', string $direccion = '', string $gimnasio = ''): array
+                            string $ciudad = '', string $direccion = '', string $gimnasio = '',
+                            string $docTipo = '', string $documento = ''): array
 {
     $email  = clientes_email($email);
     $nombre = trim($nombre);
@@ -190,6 +244,9 @@ function clientes_registrar(string $email, string $nombre, string $telefono, str
     if (mb_strlen($direccion) > 200)     return ['error' => 'Esa dirección es demasiado larga.'];
     if (mb_strlen($gimnasio) > 120)      return ['error' => 'Ese nombre de gimnasio es demasiado largo.'];
 
+    $doc = clientes_documento($docTipo, $documento);
+    if (isset($doc['error'])) return ['error' => $doc['error']];
+
     $mal = clientes_revisar_clave($clave);
     if ($mal !== '') return ['error' => $mal];
 
@@ -199,10 +256,11 @@ function clientes_registrar(string $email, string $nombre, string $telefono, str
 
     try {
         db_consulta(
-            'INSERT INTO clientes (email, hash, nombre, telefono, ciudad, direccion, gimnasio, creado)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO clientes (email, hash, nombre, telefono, ciudad, direccion, gimnasio,
+                                   doc_tipo, documento, creado)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [$email, password_hash($clave, PASSWORD_DEFAULT), $nombre, $tel,
-             $ciudad, $direccion, $gimnasio, db_ahora()]);
+             $ciudad, $direccion, $gimnasio, $doc['tipo'], $doc['numero'], db_ahora()]);
     } catch (PDOException $e) {
         /* La consulta de arriba ya miró si existía, pero entre esa consulta y
            este INSERT pueden pasar milisegundos, y en esos milisegundos otro
@@ -450,7 +508,8 @@ function clientes_limpiar_sesiones(): void
 
 function clientes_guardar_perfil(int $id, string $nombre, string $telefono,
                                  string $ciudad = '', string $direccion = '',
-                                 string $gimnasio = ''): array
+                                 string $gimnasio = '', string $docTipo = '',
+                                 string $documento = ''): array
 {
     $nombre = trim($nombre);
     $tel    = clientes_telefono($telefono);
@@ -467,8 +526,13 @@ function clientes_guardar_perfil(int $id, string $nombre, string $telefono,
     if (mb_strlen($direccion) > 200) return ['error' => 'Esa dirección es demasiado larga.'];
     if (mb_strlen($gimnasio) > 120)  return ['error' => 'Ese nombre de gimnasio es demasiado largo.'];
 
-    db_consulta('UPDATE clientes SET nombre = ?, telefono = ?, ciudad = ?, direccion = ?, gimnasio = ? WHERE id = ?',
-                [$nombre, $tel, $ciudad, $direccion, $gimnasio, $id]);
+    $doc = clientes_documento($docTipo, $documento);
+    if (isset($doc['error'])) return ['error' => $doc['error']];
+
+    db_consulta('UPDATE clientes SET nombre = ?, telefono = ?, ciudad = ?, direccion = ?,
+                        gimnasio = ?, doc_tipo = ?, documento = ? WHERE id = ?',
+                [$nombre, $tel, $ciudad, $direccion, $gimnasio,
+                 $doc['tipo'], $doc['numero'], $id]);
     return ['ok' => true];
 }
 
