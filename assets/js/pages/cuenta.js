@@ -621,7 +621,11 @@
     mostrarError('');
 
     var datos = { accion: form.dataset.form };
-    var campos = form.querySelectorAll('input[name]');
+    /* input Y select. Decía solo 'input[name]', y por eso lo que se elegía en
+       un desplegable no viajaba nunca: el gimnasio se guardaba siempre vacío y
+       nadie lo notó, porque el servidor acepta un gimnasio vacío sin chistar.
+       Se vio recién con la cédula, que sí se queja cuando falta el tipo. */
+    var campos = form.querySelectorAll('input[name], select[name], textarea[name]');
     for (var i = 0; i < campos.length; i++) {
       datos[campos[i].name] = campos[i].value;
     }
