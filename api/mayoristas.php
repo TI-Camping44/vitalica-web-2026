@@ -89,6 +89,27 @@ $listas     = [];
 $conPrecios = 0;
 $faltaTabla = false;
 
+/* LAS LISTAS DE PRECIOS DE VITALICA EN ODOO  ·  13/10/2026
+   --------------------------------------------------------------------------
+   Están escritas acá para que Diego pueda asignar una ANTES de que exista el
+   sync. Cuando el sync corra, las listas van a salir de precios_mayorista y
+   esta lista pasa a ser solo el respaldo de los nombres.
+
+   SOLO LAS DE GUARANÍES. En Odoo hay además Retail 1/2/3 USD, Embajadores USD
+   y Público USD. La web cobra en guaraníes: ofrecerlas acá solo serviría para
+   que alguien le asigne por error una lista en dólares a un comercio que paga
+   en Gs.
+
+   PROMO16 TAMPOCO. Es una campaña, no una lista de cliente. Una promo se
+   vence; un comercio asignado a ella quedaría pegado a precios viejos.
+
+   PÚBLICO tampoco está: asignar "Público" es lo mismo que no asignar nada, y
+   para eso ya existe la opción General.
+
+   OJO: el orden es el de Odoo, no un ranking. Nadie confirmó todavía si
+   Retail 1 es el mejor precio o el peor. */
+const MAYORISTAS_LISTAS = ['Retail 1', 'Retail 2', 'Retail 3', 'Embajadores'];
+
 try {
     $pendientes = clientes_mayoristas_pendientes();
 
@@ -103,8 +124,19 @@ try {
        apruebe a diez comercios y después le llamen porque no ven nada. */
     $conPrecios = (int)db_valor('SELECT COUNT(*) FROM precios_mayorista');
     $listas = db_filas('SELECT DISTINCT lista FROM precios_mayorista ORDER BY lista ASC');
+
+    /* Se juntan las que tienen precios con las que sabemos que existen en
+       Odoo. Así el desplegable sirve desde hoy, y el día que el sync traiga
+       una lista nueva aparece sola sin tocar este archivo. */
+    $nombres = array_column($listas, 'lista');
+    foreach (MAYORISTAS_LISTAS as $n) {
+        if (!in_array($n, $nombres, true)) $nombres[] = $n;
+    }
+    $nombres = array_values(array_filter($nombres, fn($n) => $n !== '' && $n !== 'general'));
+    sort($nombres);
 } catch (Throwable $ex) {
     $faltaTabla = true;
+    $nombres = MAYORISTAS_LISTAS;
 }
 
 $e = function ($t): string { return htmlspecialchars((string)$t, ENT_QUOTES, 'UTF-8'); };
@@ -186,8 +218,9 @@ $hace = function (?string $f) use ($e): string {
   <?php elseif ($conPrecios === 0): ?>
     <div class="aviso aviso--ojo">
       <strong>Todavía no hay precios mayoristas cargados.</strong>
-      Podés aprobar comercios igual, pero hasta que la lista exista van a seguir
-      viendo los precios de siempre. Los carga el sync desde las listas de Odoo.
+      Podés aprobar comercios y asignarles su lista igual: la asignación queda
+      guardada. Pero hasta que lleguen los precios desde Odoo, el comercio va a
+      seguir viendo los de siempre.
     </div>
   <?php endif; ?>
 
@@ -215,15 +248,16 @@ $hace = function (?string $f) use ($e): string {
         <input type="hidden" name="token" value="<?= $e($token) ?>">
         <input type="hidden" name="id" value="<?= (int)$p['id'] ?>">
 
-        <?php if (count($listas) > 1): ?>
-          <label for="l<?= (int)$p['id'] ?>">Lista</label>
-          <select id="l<?= (int)$p['id'] ?>" name="lista">
-            <option value="">General</option>
-            <?php foreach ($listas as $l): if ($l['lista'] === 'general') continue; ?>
-              <option value="<?= $e($l['lista']) ?>"><?= $e($l['lista']) ?></option>
-            <?php endforeach; ?>
-          </select>
-        <?php endif; ?>
+        <?php /* El desplegable se muestra siempre, aunque todavía no haya
+                 precios: asignar la lista es una decisión comercial y se puede
+                 tomar antes de que existan los números. */ ?>
+        <label for="l<?= (int)$p['id'] ?>">Lista de precios</label>
+        <select id="l<?= (int)$p['id'] ?>" name="lista">
+          <option value="">General — sin lista propia</option>
+          <?php foreach ($nombres as $n): ?>
+            <option value="<?= $e($n) ?>"><?= $e($n) ?></option>
+          <?php endforeach; ?>
+        </select>
 
         <button class="si" type="submit" name="decision" value="aprobado">Aprobar</button>
         <button class="no" type="submit" name="decision" value="rechazado">Rechazar</button>
