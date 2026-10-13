@@ -30,7 +30,8 @@ if (isset($_POST['clave'])) {
                      'equipo.php' => 'equipo.php', 'blog.php' => 'blog.php',
                      'esquema.php' => 'esquema.php', 'analitica.php' => 'analitica.php',
                      'mayoristas.php' => 'mayoristas.php',
-                     'analitica-autorizar.php' => 'analitica-autorizar.php'];
+                     'analitica-autorizar.php' => 'analitica-autorizar.php',
+                     'odoo-sync.php' => 'odoo-sync.php'];
         $ir = $destinos[$volver] ?? 'acceso.php';
         // Si no es administrador, no lo mandamos a una página que va a rechazarlo.
         // Pedidos y noticias los puede usar cualquier usuario del área interna:

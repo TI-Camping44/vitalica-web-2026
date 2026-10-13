@@ -221,6 +221,7 @@ $hace = function (?string $f) use ($e): string {
       Podés aprobar comercios y asignarles su lista igual: la asignación queda
       guardada. Pero hasta que lleguen los precios desde Odoo, el comercio va a
       seguir viendo los de siempre.
+      <a href="odoo-sync.php">Traerlos ahora →</a>
     </div>
   <?php endif; ?>
 
