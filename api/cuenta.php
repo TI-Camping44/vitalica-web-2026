@@ -184,7 +184,13 @@ switch ($accion) {
     case 'mayorista': {
         $c = clientes_actual();
         if (!$c) cuenta_responder(['ok' => false, 'error' => 'Iniciá sesión para pedir la cuenta mayorista.'], 401);
-        $r = clientes_pedir_mayorista((int)$c['id'], $txt('comercio'), $txt('nota'));
+        $r = clientes_pedir_mayorista((int)$c['id'], $txt('comercio'), $txt('nota'), [
+            'fantasia'  => $txt('fantasia'),
+            'rubro'     => $txt('rubro'),
+            'direccion' => $txt('mayDireccion'),
+            'yacompra'  => $txt('yacompra'),
+            'ruc'       => $txt('ruc'),
+        ]);
         if (isset($r['error'])) cuenta_responder(['ok' => false, 'error' => $r['error']], 400);
         $c = db_fila('SELECT * FROM clientes WHERE id = ?', [(int)$c['id']]);
         cuenta_responder(['ok' => true, 'cliente' => cuenta_publico($c)]);

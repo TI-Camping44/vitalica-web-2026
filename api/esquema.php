@@ -133,6 +133,23 @@ function esquema_tablas(): array
                cédula no entra al sitio. Eso se pide por WhatsApp al aprobar,
                que es cuando de verdad hace falta para facturar. */
             'comercio'   => "TEXTO(120) NOT NULL DEFAULT ''",
+
+            /* LO QUE DIEGO NECESITA PARA DECIDIR  ·  13/10/2026
+               ------------------------------------------------------------
+               El formulario pedía solo el nombre del comercio y una nota
+               libre, y con eso no se puede aprobar a nadie: hay que
+               escribirle por WhatsApp para preguntarle lo básico, y ahí se
+               cae la mitad de las solicitudes.
+
+               Lo que NO está acá es lo que la cuenta ya tiene: nombre,
+               celular, correo, ciudad y el RUC, que se guarda en
+               doc_tipo/documento como cualquier otro cliente. Pedir dos veces
+               el mismo dato es la forma más rápida de que alguien abandone el
+               formulario. */
+            'may_fantasia'  => "TEXTO(120) NOT NULL DEFAULT ''",
+            'may_rubro'     => "TEXTO(40) NOT NULL DEFAULT ''",
+            'may_direccion' => "TEXTO(200) NOT NULL DEFAULT ''",
+            'may_yacompra'  => "TEXTO(16) NOT NULL DEFAULT ''",
             'may_nota'   => "TEXTO(255) NOT NULL DEFAULT ''",
             'may_pedido' => 'FECHA NULL',
             'may_resuelto' => 'FECHA NULL',

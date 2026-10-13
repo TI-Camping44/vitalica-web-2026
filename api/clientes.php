@@ -593,7 +593,8 @@ function clientes_es_mayorista(?array $c): bool
  *  y obligarlo a escribir por WhatsApp para eso es perder la venta. Lo que no
  *  se puede es pedirlo dos veces mientras está pendiente, que solo serviría
  *  para ensuciar la lista de Diego con duplicados. */
-function clientes_pedir_mayorista(int $id, string $comercio, string $nota): array
+function clientes_pedir_mayorista(int $id, string $comercio, string $nota,
+                                  array $extra = []): array
 {
     /* El (string) no es adorno: preg_replace devuelve null si el patrón falla
        —con UTF-8 roto, por ejemplo— y trim(null) es un aviso de obsolescencia
@@ -602,9 +603,27 @@ function clientes_pedir_mayorista(int $id, string $comercio, string $nota): arra
     $comercio = trim((string)preg_replace('/\s+/u', ' ', $comercio));
     $nota     = trim((string)preg_replace('/\s+/u', ' ', $nota));
 
-    if ($comercio === '')              return ['error' => 'Decinos el nombre de tu comercio.'];
-    if (mb_strlen($comercio) > 120)    return ['error' => 'El nombre del comercio es muy largo.'];
+    $limpio = fn($k, $max) => mb_substr(trim((string)preg_replace('/\s+/u', ' ', (string)($extra[$k] ?? ''))), 0, $max);
+    $fantasia  = $limpio('fantasia', 120);
+    $rubro     = $limpio('rubro', 40);
+    $direccion = $limpio('direccion', 200);
+    $yacompra  = $limpio('yacompra', 16);
+
+    if ($comercio === '')              return ['error' => 'Escribí la razón social, como figura en la factura.'];
+    if (mb_strlen($comercio) > 120)    return ['error' => 'La razón social es muy larga.'];
     if (mb_strlen($nota) > 255)        return ['error' => 'Contanos en menos palabras, por favor.'];
+    if ($direccion !== '' && mb_strlen($direccion) < 6) {
+        return ['error' => 'Escribí la dirección del local completa.'];
+    }
+
+    /* EL RUC ES OBLIGATORIO ACÁ, y solo acá. Para un consumidor final es
+       opcional —puede comprar sin pedir factura a su nombre—, pero un comercio
+       que revende factura con RUC siempre. Si lo dejáramos opcional, la
+       solicitud llegaría incompleta y habría que pedirlo por WhatsApp, que es
+       justo lo que este formulario viene a evitar. */
+    $doc = clientes_documento('ruc', (string)($extra['ruc'] ?? ''));
+    if (isset($doc['error']))  return ['error' => $doc['error']];
+    if ($doc['numero'] === '') return ['error' => 'Para la cuenta mayorista necesitamos tu RUC.'];
 
     $c = db_fila('SELECT mayorista FROM clientes WHERE id = ?', [$id]);
     if (!$c) return ['error' => 'No encontramos tu cuenta.'];
@@ -615,9 +634,12 @@ function clientes_pedir_mayorista(int $id, string $comercio, string $nota): arra
 
     db_consulta(
         'UPDATE clientes
-            SET mayorista = ?, comercio = ?, may_nota = ?, may_pedido = ?, may_resuelto = NULL
+            SET mayorista = ?, comercio = ?, may_fantasia = ?, may_rubro = ?,
+                may_direccion = ?, may_yacompra = ?, may_nota = ?,
+                doc_tipo = ?, documento = ?, may_pedido = ?, may_resuelto = NULL
           WHERE id = ?',
-        ['pendiente', $comercio, $nota, db_ahora(), $id]);
+        ['pendiente', $comercio, $fantasia, $rubro, $direccion, $yacompra, $nota,
+         $doc['tipo'], $doc['numero'], db_ahora(), $id]);
 
     return ['ok' => true, 'estado' => 'pendiente'];
 }
@@ -651,7 +673,9 @@ function clientes_resolver_mayorista(int $id, string $decision, string $lista = 
 function clientes_mayoristas_pendientes(): array
 {
     return db_filas(
-        "SELECT id, nombre, comercio, may_nota, email, telefono, ciudad, may_pedido
+        "SELECT id, nombre, comercio, may_fantasia, may_rubro, may_direccion,
+                may_yacompra, may_nota, doc_tipo, documento,
+                email, telefono, ciudad, may_pedido
            FROM clientes
           WHERE mayorista = 'pendiente'
           ORDER BY may_pedido ASC");

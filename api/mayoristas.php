@@ -231,14 +231,29 @@ $hace = function (?string $f) use ($e): string {
   <?php else: foreach ($pendientes as $p): ?>
     <div class="ficha">
       <div class="ficha__top">
-        <p class="ficha__comercio"><?= $e($p['comercio'] ?: $p['nombre']) ?></p>
+        <p class="ficha__comercio"><?= $e($p['comercio'] ?: $p['nombre']) ?><?php
+          if (trim((string)($p['may_fantasia'] ?? '')) !== ''): ?>
+            <span style="font-weight:400"> — <?= $e($p['may_fantasia']) ?></span>
+        <?php endif; ?></p>
         <span class="ficha__cuando"><?= $e($hace($p['may_pedido'])) ?></span>
       </div>
+      <?php /* Primero el comercio, después quién lo gestiona. Diego decide
+               sobre el comercio; la persona es con quien después habla. */ ?>
       <p class="ficha__datos">
+        <?php $datosComercio = array_filter([
+                (($p['doc_tipo'] ?? '') === 'ruc' && ($p['documento'] ?? '') !== '')
+                    ? 'RUC ' . $p['documento'] : 'sin RUC',
+                $p['may_rubro'] ?? '',
+                $p['ciudad'] ?: '',
+                $p['may_direccion'] ?? '',
+              ]); ?>
+        <?= $e(implode(' · ', $datosComercio)) ?><br>
         <?= $e($p['nombre']) ?> ·
         <?= $e($p['telefono'] ?: 'sin teléfono') ?> ·
-        <?= $e($p['ciudad'] ?: 'sin ciudad') ?><br>
         <?= $e($p['email']) ?>
+        <?php if (($p['may_yacompra'] ?? '') !== ''): ?>
+          <br><?= ($p['may_yacompra'] === 'si') ? 'Ya nos compran' : 'Sería su primera compra' ?>
+        <?php endif; ?>
       </p>
       <?php if (trim((string)$p['may_nota']) !== ''): ?>
         <p class="ficha__nota"><?= $e($p['may_nota']) ?></p>

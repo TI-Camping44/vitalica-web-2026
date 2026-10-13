@@ -323,9 +323,14 @@
      sus precios están activos. Sin eso, un comercio que entra y ve precios
      más bajos puede creer que hay un error y llamar para avisar.
 
-     NO SE PIDE EL RUC. En Paraguay el RUC de un unipersonal es la cédula con
-     el dígito verificador, y la cédula no entra al sitio. Se pide por
-     WhatsApp al aprobar, que es cuando hace falta para facturar.
+     EL RUC SE PIDE ACÁ, Y SOLO ACÁ. Para un consumidor final es opcional en
+     "Tus datos": puede comprar sin pedir factura a su nombre. Un comercio que
+     revende factura con RUC siempre, así que acá es obligatorio. Si ya lo
+     cargó en su cuenta, el campo viene lleno y no lo escribe dos veces.
+
+     LO QUE NO SE VUELVE A PREGUNTAR: nombre, celular, correo y ciudad. Ya
+     están en la cuenta, y esta pantalla está adentro de la cuenta. Pedir dos
+     veces el mismo dato es la forma más rápida de que alguien abandone.
      ------------------------------------------------------------------ */
   function bloqueMayorista() {
     var estado = yo.mayorista || 'no';
@@ -365,14 +370,49 @@
           'con descuentos por cantidad.</p>' +
         '<form data-form="mayorista" novalidate>' +
           '<div class="campo">' +
-            '<label for="c-comercio">Nombre de tu comercio</label>' +
+            '<label for="c-comercio">Razón social</label>' +
             '<input id="c-comercio" name="comercio" type="text" maxlength="120" ' +
                    'value="' + esc(yo.comercio || '') + '" required>' +
-            '<span class="campo__ayuda">Como lo conoce la gente. Si todavía no tenés nombre, ' +
-              'poné el tuyo.</span>' +
+            '<span class="campo__ayuda">Como figura en la factura.</span>' +
           '</div>' +
           '<div class="campo">' +
-            '<label for="c-may-nota">Contanos un poco (opcional)</label>' +
+            '<label for="c-ruc">RUC</label>' +
+            '<input id="c-ruc" name="ruc" type="text" inputmode="numeric" maxlength="24" ' +
+                   'placeholder="80012345-6" ' +
+                   'value="' + esc(yo.docTipo === 'ruc' ? (yo.documento || '') : '') + '" required>' +
+            '<span class="campo__ayuda">Con el guión y el dígito verificador.</span>' +
+          '</div>' +
+          '<div class="campo">' +
+            '<label for="c-fantasia">Nombre de fantasía <span class="campo__opcional">(opcional)</span></label>' +
+            '<input id="c-fantasia" name="fantasia" type="text" maxlength="120" ' +
+                   'placeholder="Como lo conoce la gente">' +
+          '</div>' +
+          '<div class="campo">' +
+            '<label for="c-rubro">Rubro</label>' +
+            '<select id="c-rubro" name="rubro">' +
+              '<option value="">— Elegí —</option>' +
+              ['Tienda deportiva', 'Gimnasio', 'Farmacia', 'Dietética',
+               'Supermercado', 'Distribuidora', 'Otro'].map(function (r) {
+                return '<option value="' + esc(r) + '">' + esc(r) + '</option>';
+              }).join('') +
+            '</select>' +
+          '</div>' +
+          '<div class="campo">' +
+            '<label for="c-may-dir">Dirección del local <span class="campo__opcional">(opcional)</span></label>' +
+            '<input id="c-may-dir" name="mayDireccion" type="text" maxlength="200" ' +
+                   'placeholder="Calle y número">' +
+            '<span class="campo__ayuda">Si es distinta de la dirección de entrega que ya cargaste.</span>' +
+          '</div>' +
+          '<div class="campo">' +
+            '<label for="c-yacompra">¿Ya le compran a Vitalica?</label>' +
+            '<select id="c-yacompra" name="yacompra">' +
+              '<option value="">— Elegí —</option>' +
+              '<option value="si">Sí, ya compramos</option>' +
+              '<option value="no">No, sería la primera vez</option>' +
+            '</select>' +
+          '</div>' +
+          '<div class="campo">' +
+            '<label for="c-may-nota">Contanos un poco <span class="campo__opcional">(opcional)</span></label>' +
             '<input id="c-may-nota" name="nota" type="text" maxlength="255" ' +
                    'placeholder="Qué vendés, hace cuánto, cuánto solés comprar">' +
           '</div>' +
