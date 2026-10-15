@@ -27,6 +27,12 @@ $odoo = $cfg['odoo'] ?? [];
 $resultado = null;
 $guardado  = null;
 $error     = '';
+$generado  = '';
+
+/* Lo que dejó herramientas/sync-mayorista.php y subió con el paquete. */
+$archivoDatos = __DIR__ . '/datos-mayorista.php';
+$hayArchivo   = is_readable($archivoDatos);
+$fechaArchivo = $hayArchivo ? date('d/m/Y H:i', (int)filemtime($archivoDatos)) : '';
 
 /* Token por sesión: sin esto, un enlace preparado podría hacer que quien está
    conectado reescriba los precios sin enterarse. */
@@ -38,6 +44,28 @@ $token = (string)$_SESSION['odoo_sync_token'];
 if (($_POST['accion'] ?? '') !== '') {
     if (!hash_equals($token, (string)($_POST['token'] ?? ''))) {
         $error = 'La página expiró. Volvé a cargarla y probá de nuevo.';
+    } elseif ($_POST['accion'] === 'archivo') {
+        /* La fuente normal desde el 15/10/2026. El archivo lo genera
+           herramientas/sync-mayorista.php en la máquina de sistemas y sube con
+           el paquete, porque este servidor no puede salir a Odoo: su firewall
+           rechaza la conexión en 2 ms, antes de que el paquete salga.
+           Ver api/odoo-diagnostico.php. */
+        if (!is_readable($archivoDatos)) {
+            $error = 'No está api/datos-mayorista.php. Lo genera '
+                   . 'herramientas/sync-mayorista.php y sube con el paquete.';
+        } else {
+            $d = require $archivoDatos;
+            $filas = is_array($d) ? (array)($d['filas'] ?? []) : [];
+            if (!$filas) {
+                $error = 'El archivo está pero no tiene precios adentro. Volvé a generarlo.';
+            } else {
+                $resultado = ['ok' => true, 'filas' => $filas,
+                              'listas' => (array)($d['listas'] ?? []),
+                              'salteadas' => [], 'avisos' => []];
+                $generado = (string)($d['generado'] ?? '');
+                $_SESSION['odoo_sync_filas'] = $filas;
+            }
+        }
     } elseif ($_POST['accion'] === 'leer') {
         $resultado = odoo_precios_leer($odoo);
         if (empty($resultado['ok'])) { $error = (string)$resultado['error']; $resultado = null; }
@@ -45,7 +73,11 @@ if (($_POST['accion'] ?? '') !== '') {
     } elseif ($_POST['accion'] === 'guardar') {
         $filas = (array)($_SESSION['odoo_sync_filas'] ?? []);
         if (!$filas) {
-            $error = 'No hay nada preparado para guardar. Leé de Odoo primero.';
+            /* Pasa al recargar la página después de guardar: la tanda ya se
+               escribió y la sesión se vació. Decía "leé de Odoo primero" y
+               mandaba al botón que hoy no funciona. */
+            $error = 'No hay nada preparado para guardar. Si ya guardaste, está hecho: '
+                   . 'mirá el número de arriba. Si no, apretá «Leer del archivo».';
         } else {
             $guardado = odoo_precios_guardar($filas);
             if (empty($guardado['ok'])) { $error = (string)$guardado['error']; $guardado = null; }
@@ -133,15 +165,49 @@ $gs = fn($n): string => 'Gs. ' . number_format((float)$n, 0, ',', '.');
   <?php endif; ?>
 
   <div class="panel">
-    <h2 style="margin-top:0">1 · Mirar qué hay en Odoo</h2>
-    <p class="nota">No cambia nada. Lee las listas
-      <strong><?= $e(implode(', ', ODOO_PRECIOS_LISTAS)) ?></strong> y muestra los precios
-      que encontró para que los revises antes de que entren a la web.</p>
+    <h2 style="margin-top:0">1 · Mirar los precios</h2>
+    <p class="nota">No cambia nada. Son las listas
+      <strong><?= $e(implode(', ', ODOO_PRECIOS_LISTAS)) ?></strong>, para que las revises
+      antes de que entren a la web.</p>
+
+    <?php if ($hayArchivo): ?>
+      <form method="post">
+        <input type="hidden" name="token" value="<?= $e($token) ?>">
+        <button class="btn-leer" type="submit" name="accion" value="archivo">
+          Leer del archivo
+        </button>
+      </form>
+      <p class="nota" style="margin-top:10px">
+        <code>datos-mayorista.php</code>, subido el <strong><?= $e($fechaArchivo) ?></strong>.
+        Lo genera <code>herramientas/sync-mayorista.php</code> desde la máquina de
+        sistemas y viaja en el paquete.
+      </p>
+    <?php else: ?>
+      <div class="aviso aviso--ojo" style="margin:0">
+        <strong>Falta <code>api/datos-mayorista.php</code>.</strong>
+        Se genera corriendo <code>php herramientas/sync-mayorista.php</code> en la
+        máquina de sistemas, y sube con el paquete como cualquier otro archivo.
+      </div>
+    <?php endif; ?>
+  </div>
+
+  <details class="panel">
+    <summary style="cursor:pointer;font-weight:600;font-size:14.5px">
+      Leer directo de Odoo (hoy no funciona)
+    </summary>
+    <p class="nota" style="margin-top:10px">
+      Este servidor no puede salir a Odoo: su propio firewall rechaza la conexión
+      en 2 ms, antes de que el paquete salga —
+      <a href="odoo-diagnostico.php">ver el diagnóstico</a>. Por eso los precios
+      se traen desde la máquina de sistemas, que sí llega.
+      El día que el hosting lo destrabe, este botón empieza a andar solo y el
+      paso del archivo deja de hacer falta.
+    </p>
     <form method="post">
       <input type="hidden" name="token" value="<?= $e($token) ?>">
       <button class="btn-leer" type="submit" name="accion" value="leer">Leer de Odoo</button>
     </form>
-  </div>
+  </details>
 
   <?php if ($resultado): ?>
 
@@ -152,6 +218,13 @@ $gs = fn($n): string => 'Gs. ' . number_format((float)$n, 0, ',', '.');
     <?php endif; ?>
 
     <h2><?= count($resultado['filas']) ?> precios encontrados</h2>
+    <?php if ($generado): ?>
+      <p class="nota" style="margin:-4px 0 10px">
+        Leídos de Odoo el <?= $e(date('d/m/Y \a \l\a\s H:i', strtotime($generado))) ?>.
+        Si en Odoo cambió algo después de esa hora, acá no está: hay que volver a
+        generar el archivo.
+      </p>
+    <?php endif; ?>
 
     <?php if (!$resultado['filas']): ?>
       <div class="aviso aviso--mal">

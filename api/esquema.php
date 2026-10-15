@@ -257,12 +257,48 @@ function esquema_tablas(): array
                reviento en el servidor. Ver esquema_revisar() mas abajo, que
                ahora frena esta combinacion antes de llegar a MySQL. */
             'resumen'    => 'LARGO NULL',
+
+            /* LA COLA HACIA ODOO  ·  15/10/2026
+               ----------------------------------------------------------------
+               Este servidor no puede salir a Odoo y el puente por Apps Script
+               tarda entre 4 y 14 segundos, sin forma de predecir cuál toca. Un
+               cliente apretando "comprar" no puede quedar esperando eso.
+
+               Así que el pedido se guarda y listo, y es Apps Script el que
+               cada cinco minutos viene a buscar lo pendiente y lo crea en
+               Odoo. Estas tres columnas son toda la cola.
+
+               odoo_estado:
+                 'pendiente'  entró y todavía no se mandó
+                 'hecho'      creado en Odoo, odoo_id dice con qué número
+                 'error'      se intentó y falló; odoo_nota dice por qué
+                 ''           pedidos viejos, de antes de que existiera esto
+
+               Un pedido en 'error' se reintenta igual: la mayoría de los
+               errores son transitorios —Odoo reiniciando, la red— y los que no,
+               quedan a la vista en el panel con su motivo.
+
+               EL VALOR POR OMISIÓN ES '' Y NO 'pendiente', A PROPÓSITO.
+               Cuando esta columna se agrega a una tabla que ya tiene pedidos,
+               TODAS las filas viejas toman el valor por omisión. Con
+               'pendiente' ahí, la primera pasada de Apps Script mandaría a
+               Odoo todos los pedidos históricos y los duplicaría.
+               Vacío significa "de antes de que esto existiera" y la cola lo
+               ignora. Es api/pedido.php el que escribe 'pendiente' al entrar
+               un pedido nuevo. */
+            'odoo_estado' => "TEXTO(12) NOT NULL DEFAULT ''",
+            'odoo_id'     => 'ENTERO NOT NULL DEFAULT 0',
+            'odoo_nota'   => 'TEXTO(255) NULL',
+
             'creado'     => 'FECHA NOT NULL',
             '@fk'        => ['cliente_id -> clientes(id) DESLIGA'],
             '@indices'   => [
                 'UNIQUE uq_pedidos_numero (numero)',
                 'INDEX ix_pedidos_cliente (cliente_id)',
                 'INDEX ix_pedidos_email (email)',
+                /* Apps Script pregunta por esto cada cinco minutos. Sin el
+                   índice, cada pasada recorre la tabla entera. */
+                'INDEX ix_pedidos_odoo (odoo_estado)',
             ],
         ],
 
@@ -301,6 +337,83 @@ function esquema_tablas(): array
                    vuelve a correr, pisa la fila en vez de duplicarla. */
                 'UNIQUE uq_precios_may (lista, codigo, desde)',
                 'INDEX ix_precios_may_codigo (codigo)',
+            ],
+        ],
+
+        /* CUPONES DE DESCUENTO  ·  15/10/2026
+           -------------------------------------------------------------------
+           Pedido de Facundo: dejar el campo listo antes de que haya campañas,
+           "porque será mejor tener ya". Tiene razón: agregar el casillero
+           después obliga a tocar el checkout, que es la pantalla donde menos
+           conviene andar metiendo mano.
+
+           No confundir con el 'cupon' de api/stands/: ese identifica un stand
+           físico en un gimnasio y no descuenta nada. Misma palabra, otra cosa.
+
+           Los cupones NO salen de Odoo. Odoo tiene programas de fidelización,
+           pero traerlos obligaría a replicar sus reglas —acumulables, por
+           producto, por categoría— y a que coincidan exactamente con lo que
+           factura. Un cupón mal traducido es una venta con un descuento que
+           nadie autorizó. Acá se cargan a mano, son pocos y se controlan.
+
+           usos_max = 0 significa sin límite. Es lo normal para una campaña
+           abierta; el límite es para los códigos de un influencer o un canje
+           puntual. */
+        'cupones' => [
+            'id'      => 'ID',
+            'codigo'  => 'TEXTO(32) NOT NULL',
+            /* 'porcentaje' descuenta un % del subtotal; 'monto' resta
+               guaraníes fijos. Dos tipos y no más: cada variante extra es una
+               regla que después hay que explicarle a quien atiende. */
+            'tipo'    => "TEXTO(12) NOT NULL DEFAULT 'porcentaje'",
+            'valor'   => 'ENTERO NOT NULL DEFAULT 0',
+            /* Compra mínima para que aplique, en guaraníes. 0 = sin mínimo. */
+            'minimo'  => 'ENTERO NOT NULL DEFAULT 0',
+            'desde'   => 'FECHA NULL',
+            'hasta'   => 'FECHA NULL',
+            'usos_max' => 'ENTERO NOT NULL DEFAULT 0',
+            'usos'     => 'ENTERO NOT NULL DEFAULT 0',
+            'activo'   => 'ENTERO NOT NULL DEFAULT 1',
+            /* Para qué es, en una línea. Lo ve quien atiende el pedido, no el
+               cliente: "Campaña día del padre", "Canje Instagram". */
+            'nota'     => 'TEXTO(190) NULL',
+            /* Un cupón por persona, que es lo normal para una campaña. Se puede
+               apagar para los códigos que sí se usan muchas veces: el de un
+               socio, o un 5% permanente para un canal. */
+            'una_vez'  => 'ENTERO NOT NULL DEFAULT 1',
+            'creado'   => 'FECHA NOT NULL',
+            '@indices' => [
+                'UNIQUE uq_cupones_codigo (codigo)',
+            ],
+        ],
+
+        /* QUIÉN YA USÓ QUÉ CUPÓN  ·  15/10/2026
+           -------------------------------------------------------------------
+           Una fila por cada vez que un cupón entró en un pedido guardado.
+
+           Se identifica a la persona por el DOCUMENTO, no por el correo ni por
+           la IP. El correo se cambia en treinta segundos y la IP del celular
+           cambia sola al salir del wifi; la cédula es una sola. Desde el
+           15/10/2026 el documento es obligatorio en el checkout, así que
+           siempre hay con qué.
+
+           El correo se guarda igual, como segunda llave: alguien que escribe
+           su cédula con un punto de más en un pedido y bien en el otro queda
+           agarrado por ahí.
+
+           Esto NO reemplaza a cupones.usos, que cuenta el total de la campaña
+           para el límite global. Son dos preguntas distintas: "¿cuántas veces
+           se usó?" y "¿esta persona ya lo usó?". */
+        'cupones_usos' => [
+            'id'        => 'ID',
+            'codigo'    => 'TEXTO(32) NOT NULL',
+            'documento' => "TEXTO(24) NOT NULL DEFAULT ''",
+            'email'     => "TEXTO(190) NOT NULL DEFAULT '' SINMAYUS",
+            'pedido'    => "TEXTO(40) NOT NULL DEFAULT ''",
+            'cuando'    => 'FECHA NOT NULL',
+            '@indices' => [
+                'INDEX ix_cupusos_doc (codigo, documento)',
+                'INDEX ix_cupusos_mail (codigo, email)',
             ],
         ],
     ];
@@ -420,7 +533,12 @@ function esquema_revisar(): array
                                                 'cliente_id'], true)
                              || in_array("$tabla.$col", ['precios_mayorista.codigo',
                                                          'precios_mayorista.precio',
-                                                         'precios_mayorista.actualizado'], true);
+                                                         'precios_mayorista.actualizado',
+                                                         /* El código lo escribe siempre quien
+                                                            crea el cupón: un cupón sin código
+                                                            no se puede canjear. */
+                                                         'cupones.codigo',
+                                                         'cupones_usos.codigo'], true);
             if ($sinDefecto && !$siempreSeEscribe) {
                 $problemas[] = "$tabla.$col: NOT NULL sin DEFAULT. Todo INSERT que no la "
                              . "nombre va a fallar. Agregale DEFAULT o sumala a la lista "
