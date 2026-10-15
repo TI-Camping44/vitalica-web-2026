@@ -138,6 +138,30 @@
           : 'Lo usamos solo para la factura. Si facturás con RUC, elegí RUC.';
       }
     });
+
+    /* Y si ese RUC ya es cliente de Vitalica, se completan ciudad y dirección
+       solas  ·  15/10/2026, pedido de Diego.
+
+       Acá sí existe el campo del documento dentro del mismo formulario que la
+       ciudad y la dirección, así que los tres se llenan de una. La razón
+       social va en el aviso, porque el registro guarda el nombre de una
+       persona y no el de una empresa.
+
+       Ver assets/js/ruc-autollenar.js y api/ruc.php. */
+    if (window.VitalicaRuc) {
+      window.VitalicaRuc.conectar({
+        selTipo: sel,
+        inpDoc:  inp,
+        destinos: {
+          /* Un solo campo de nombre acá: la cuenta guarda "Nombre y apellido"
+             junto, así que no se parte nada y entra entero. */
+          nombre:    raiz.querySelector('#c-nombre'),
+          ciudad:    raiz.querySelector('#c-ciudad'),
+          direccion: raiz.querySelector('#c-direccion')
+        },
+        dondeAvisar: ayu || inp
+      });
+    }
   }
 
   function guaranies(n) {
@@ -530,6 +554,24 @@
     if (foco && !yo) foco.focus();
 
     documentoVivo(caja);
+
+    /* El formulario de cuenta mayorista también se completa solo. Es donde más
+       sentido tiene: el campo se llama "Razón social — como figura en la
+       factura", que es exactamente el dato que devuelve Odoo.
+
+       Acá no hay selector de CI/RUC: el campo ya es de RUC, así que se conecta
+       sin selTipo. Ver assets/js/ruc-autollenar.js. */
+    if (window.VitalicaRuc) {
+      window.VitalicaRuc.conectar({
+        inpDoc: caja.querySelector('#c-ruc'),
+        destinos: {
+          nombre:    caja.querySelector('#c-comercio'),
+          direccion: caja.querySelector('#c-may-dir')
+        },
+        dondeAvisar: caja.querySelector('#c-ruc')
+      });
+    }
+
     dibujarGoogle();
 
     /* El menu del encabezado tiene "Mis pedidos", que apunta a #pedidos. Como
