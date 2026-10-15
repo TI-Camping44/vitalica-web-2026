@@ -94,12 +94,21 @@ return [
        una vez que existe el archivo de usuarios, esto se ignora por completo.
        Sin esto no habría forma de entrar la primera vez a crear a nadie.
 
-       ⚠️ Cambiá esta contraseña desde el panel apenas entres. Mientras esté
-       acá escrita, cualquiera que pueda leer este archivo la conoce. */
+       ⚠️ ESCRIBÍ ACÁ UNA CLAVE INVENTADA POR VOS, y cambiala desde el panel
+       apenas entres.
+
+       Acá había una que parecía de verdad —"!Vitalica26"— y este archivo está
+       en el repositorio y viajó en paquetes de despliegue. Cualquiera que lo
+       haya visto alguna vez la conoce. Si la de producción sigue siendo esa,
+       hay que cambiarla hoy: con esa clave se entra al panel, y en el panel
+       están los pedidos con nombre, teléfono y dirección de cada cliente.
+
+       Una contraseña en un archivo de ejemplo no es un ejemplo: es una
+       contraseña que alguien va a dejar puesta. */
     'usuario_inicial' => [
       'usuario' => 'Admin',
       'nombre'  => 'Administrador',
-      'clave'   => '!Vitalica26',
+      'clave'   => 'PONE-ACA-UNA-CLAVE-LARGA-Y-CAMBIALA',
     ],
 
     // Minutos de inactividad antes de pedir la contraseña de nuevo.
@@ -127,9 +136,24 @@ return [
 
      La clave se genera en Odoo: tu nombre arriba a la derecha → Mi perfil →
      Seguridad de la cuenta → Claves API. NO es tu contraseña. */
+  /* EL PUENTE  ·  15/10/2026
+     Este hosting no puede salir a Odoo: su firewall rechaza la conexión en
+     2 ms y no lo van a destrabar. Lo que sí alcanza es script.google.com, así
+     que las llamadas van por un Apps Script que reenvía a Odoo.
+
+     Se instala con herramientas/puente-odoo.gs — ahí están los pasos.
+
+     Con 'puente' cargado, db/usuario/api_key de acá abajo NO se usan: las
+     credenciales viven en Apps Script, que es mejor, porque esa clave da
+     acceso completo al ERP y acá estaría en un hosting compartido.
+
+     Vacío, todo va directo a Odoo como siempre. El día que la salida se
+     destrabe, se borran estas dos líneas y nada más cambia. */
   'odoo' => [
     'activo'     => false,
     'url'        => 'https://camping44.odoo.com',
+    'puente'         => '',   // la URL /exec de la aplicación web de Apps Script
+    'puente_secreto' => '',   // el mismo PUENTE_SECRETO que cargaste allá
     'db'         => '',
     'usuario'    => '',
     'api_key'    => '',

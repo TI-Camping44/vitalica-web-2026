@@ -36,6 +36,22 @@ api/almacen/
 # blog se vea también en GitHub Pages.
 !api/almacen/blog.json
 
+# Las copias de Odoo, por el mismo motivo  ·  15/10/2026
+#
+# datos-clientes.php son 5.458 fichas de clientes reales: razón social, ciudad
+# y dirección. Es exactamente lo mismo que api/almacen, solo que con otra forma
+# y traído de otro lado. Si entra una vez, queda en el historial para siempre.
+#
+# datos-mayorista.php son los precios que paga cada comercio. No es dato
+# personal, pero es información comercial y cambia sola cada vez que se corre
+# el sync: versionarla llenaría el historial de ruido sin que nadie la lea.
+#
+# Las dos se GENERAN —herramientas/sync-clientes.php y sync-mayorista.php— así
+# que no se pierden: se vuelven a hacer en un minuto. Lo que se versiona es el
+# generador, no lo generado.
+api/datos-clientes.php
+api/datos-mayorista.php
+
 
 # --- MATERIAL INTERNO -------------------------------------------------------
 # Manual de marca, catálogos, contratos y planillas bajados del Drive. Son
@@ -111,6 +127,12 @@ vitalica-nutricionistas.zip
 # Los videos se suben una sola vez por cPanel: no van al repositorio.
 assets/video/*.mp4
 assets/video/*.webm
+
+# Y los videos que caen sueltos en la raíz al descargarlos del Drive. El que
+# usa el sitio vive en assets/video/; estos son la misma pieza esperando que
+# alguien la mueva o la borre. Uno de ellos pesa 27 MB.
+/*.mp4
+/*.mov
 vitalica-video-hero.zip
 vitalica-fotos.zip
 vitalica-video.zip
