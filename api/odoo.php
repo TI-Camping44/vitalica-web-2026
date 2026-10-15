@@ -47,7 +47,37 @@ const ODOO_MAPEO = [
 /**
  * Llama a Odoo por JSON-RPC. Devuelve el resultado o lanza excepción.
  */
+/* ---------------------------------------------------------------------------
+   EL PUENTE  ·  15/10/2026
+   ---------------------------------------------------------------------------
+   Este servidor no puede salir a Odoo. Su propio firewall rechaza la conexión
+   en 2 ms, antes de que el paquete salga, y SATI no lo va a destrabar.
+   Ver api/odoo-diagnostico.php.
+
+   Lo que sí alcanza es Google: `www.google.com` (142.251.150.119) abre sin
+   problema, y `script.google.com` (142.250.114.101) está en ese mismo rango y
+   también abre. Odoo está en 34.46.110.107, que es Google CLOUD, y eso es lo
+   bloqueado.
+
+   Entonces el pedido va por Apps Script, que sí puede hablar con Odoo:
+
+       esta web  ──►  script.google.com  ──►  camping44.odoo.com
+
+   El puente se enciende poniendo 'puente' en el bloque odoo de config.php.
+   Vacío, todo sigue yendo directo como siempre: el día que la salida se
+   destrabe, se borra esa línea y nada más cambia.
+
+   Se intercepta ACÁ y no en cada función a propósito. Todo lo que habla con
+   Odoo —precios, contactos, pedidos— pasa por odoo_llamar(). Poniéndolo en
+   este único lugar, todo lo que ya está escrito empieza a funcionar por el
+   puente sin tocar una línea más.
+   --------------------------------------------------------------------------- */
 function odoo_llamar(string $url, array $params, int $timeout = 15) {
+    $cfgPuente = odoo_puente();
+    if ($cfgPuente['url'] !== '') {
+        return odoo_llamar_por_puente($cfgPuente, $params, $timeout);
+    }
+
     $cuerpo = json_encode([
         'jsonrpc' => '2.0',
         'method'  => 'call',
@@ -76,6 +106,79 @@ function odoo_llamar(string $url, array $params, int $timeout = 15) {
         $msg = $data['error']['data']['message'] ?? ($data['error']['message'] ?? 'error desconocido');
         throw new RuntimeException('Odoo: ' . $msg);
     }
+    return $data['result'] ?? null;
+}
+
+/** La configuración del puente, o url vacía si no está encendido. */
+function odoo_puente(): array
+{
+    static $p = null;
+    if ($p !== null) return $p;
+
+    $archivo = __DIR__ . '/config.php';
+    $cfg = is_readable($archivo) ? (require $archivo) : [];
+    $o = $cfg['odoo'] ?? [];
+
+    $p = [
+        'url'    => trim((string)($o['puente'] ?? '')),
+        'secreto'=> (string)($o['puente_secreto'] ?? ''),
+    ];
+    return $p;
+}
+
+/**
+ * Manda la llamada por Apps Script en vez de a Odoo.
+ *
+ * Va el mismo `params` que iría a Odoo, tal cual. Apps Script no lo interpreta:
+ * valida el secreto, revisa que el modelo y el método estén en su lista blanca
+ * y lo reenvía. Así el puente no tiene lógica de negocio que después haya que
+ * mantener en dos idiomas.
+ *
+ * Apps Script contesta con 302 a otra URL de Google —así publica sus web apps—,
+ * por eso FOLLOWLOCATION. Sin eso vuelve un HTML de redirección y el json_decode
+ * falla con un mensaje que no dice nada.
+ */
+function odoo_llamar_por_puente(array $puente, array $params, int $timeout)
+{
+    $ch = curl_init($puente['url']);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST           => true,
+        CURLOPT_POSTFIELDS     => json_encode([
+            'secreto' => $puente['secreto'],
+            'params'  => $params,
+        ]),
+        /* El 'Expect:' vacío anula la cabecera Expect: 100-continue que PHP
+           agrega solo en los POST. Google no la contesta nunca, así que curl
+           se queda esperando hasta agotar el timeout: 30 segundos de espera y
+           "Operation timed out with 0 bytes received", con la llamada
+           perfectamente bien armada. Costó encontrarlo; no sacar esta línea. */
+        CURLOPT_HTTPHEADER     => ['Content-Type: application/json', 'Expect:'],
+        /* Apps Script tarda más que Odoo directo: tiene que arrancar, hablar
+           con Odoo y volver. Un pedido no se pierde por esperar tres segundos
+           de más, pero sí por cortar antes de tiempo. */
+        CURLOPT_TIMEOUT        => max($timeout, 30),
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_MAXREDIRS      => 5,
+    ]);
+    $resp = curl_exec($ch);
+    $err  = curl_error($ch);
+    $codigo = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($resp === false) throw new RuntimeException('Sin conexión al puente: ' . $err);
+
+    $data = json_decode((string)$resp, true);
+    if (!is_array($data)) {
+        throw new RuntimeException('El puente respondió algo que no es JSON (HTTP ' . $codigo . '). '
+            . 'Suele ser que la web app de Apps Script no está publicada para "cualquiera".');
+    }
+    if (isset($data['error'])) {
+        throw new RuntimeException('Puente: ' . (string)$data['error']);
+    }
+    /* El puente devuelve lo mismo que habría devuelto Odoo, ni más ni menos:
+       de este lado nadie tiene que saber que hubo un intermediario. */
     return $data['result'] ?? null;
 }
 

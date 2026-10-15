@@ -66,6 +66,42 @@ function guardarEstados(string $c, array $e): bool {
     return @file_put_contents($c . '/estados.json',
         json_encode($e, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE), LOCK_EX) !== false;
 }
+
+/* EL MISMO ESTADO, TAMBIÉN EN LA BASE  ·  15/10/2026
+   ---------------------------------------------------------------------------
+   El estado vivía en dos lugares que no se hablaban. Un pedido se guarda en el
+   archivo —que es lo que lee este panel— y además en la tabla `pedidos`, que es
+   de donde "Tus pedidos" saca lo que ve el cliente en su cuenta.
+
+   Pero cambiarlo acá escribía solo el archivo. Resultado: el vendedor marcaba
+   "Enviado" y el cliente seguía viendo "Nuevo" para siempre. La pantalla
+   existía, el dato existía, y no se tocaban.
+
+   El archivo sigue siendo el que manda: si la base falla, el panel tiene que
+   seguir funcionando igual. Por eso esto va aparte, después de que el archivo
+   se guardó, y un error acá se anota pero no rompe nada. Lo único que se
+   pierde en ese caso es que el cliente vea el estado nuevo, y eso se corrige
+   solo la próxima vez que alguien toque ese pedido. */
+function sincronizarEstadoEnBase(string $numero, string $estado): bool
+{
+    try {
+        require_once __DIR__ . '/db.php';
+        db_consulta('UPDATE pedidos SET estado = ? WHERE numero = ?', [$estado, $numero]);
+        return true;
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
+/* El log propio. anotarLog() vive en pedido.php, que este archivo no incluye:
+   llamarla desde acá era un fatal error en el momento exacto en que algo ya
+   había salido mal. Son cuatro líneas, y así el panel no depende de otro
+   archivo para poder quejarse. */
+function anotarEnPanel(string $carpeta, string $texto): void
+{
+    @file_put_contents($carpeta . '/log.txt',
+        date('c') . ' · panel · ' . $texto . "\n", FILE_APPEND | LOCK_EX);
+}
 function leerPedidos(string $c): array {
     $p = [];
     foreach (glob($c . '/pedidos-*.jsonl') ?: [] as $a) {
@@ -94,14 +130,67 @@ if ($dentro && ($_POST['accion'] ?? '') === 'actualizar') {
             'nota'        => mb_substr(trim((string)($_POST['nota'] ?? ($previo['nota'] ?? ''))), 0, 1000),
             'actualizado' => date('c'),
         ];
-        $aviso = guardarEstados($carpeta, $es)
-            ? 'Pedido ' . $num . ' → ' . $ESTADOS[$es[$num]['estado']][0]
-            : 'No se pudo guardar. Revisá los permisos de la carpeta de pedidos.';
+        if (guardarEstados($carpeta, $es)) {
+            $aviso = 'Pedido ' . $num . ' → ' . $ESTADOS[$es[$num]['estado']][0];
+
+            /* Y que el cliente lo vea en su cuenta. Si esto falla queda anotado
+               en el log, pero el pedido ya se guardó y el panel sigue andando. */
+            if (!sincronizarEstadoEnBase($num, $es[$num]['estado'])) {
+                anotarEnPanel($carpeta, 'Estado de ' . $num . ' guardado en el archivo '
+                                      . 'pero no en la base: el cliente lo sigue viendo viejo.');
+            }
+        } else {
+            $aviso = 'No se pudo guardar. Revisá los permisos de la carpeta de pedidos.';
+        }
     }
 }
 
 $pedidos = $dentro ? leerPedidos($carpeta) : [];
 $estados = $dentro ? leerEstados($carpeta) : [];
+
+/* CÓMO LE FUE A CADA PEDIDO CAMINO A ODOO  ·  15/10/2026
+   ---------------------------------------------------------------------------
+   Desde que existe la cola, un pedido entra a Odoo solo, por Apps Script. Lo
+   que no existía era forma de verlo desde acá: el vendedor abría un pedido y
+   no sabía si estaba en el ERP, y si había fallado, el motivo quedaba escrito
+   en una planilla de Google que nadie abre.
+
+   Eso ya pasó el mismo día que se encendió: el primer pedido real falló —la
+   ficha del cliente pertenecía a Camping 44— y nos enteramos porque yo estaba
+   mirando el registro. Sin eso, el pedido se quedaba afuera y nadie lo notaba.
+
+   Esto se lee de la base; si la base no contesta, el panel sigue andando y
+   simplemente no muestra la columna. El panel tiene que poder atender pedidos
+   aunque todo lo demás esté caído: es lo único que no puede fallar. */
+$odoo = [];
+if ($dentro) {
+    try {
+        require_once __DIR__ . '/db.php';
+        foreach (db_filas('SELECT numero, odoo_estado, odoo_id, odoo_nota FROM pedidos') as $f) {
+            $odoo[(string)$f['numero']] = $f;
+        }
+    } catch (Throwable $e) { $odoo = []; }
+}
+
+/** Cómo mostrar el estado hacia Odoo. Devuelve null si no hay nada que decir. */
+function odooDe(array $odoo, string $numero): ?array
+{
+    $f = $odoo[$numero] ?? null;
+    if (!$f) return null;
+    $e = (string)($f['odoo_estado'] ?? '');
+
+    /* Vacío = pedido anterior a la cola. No se muestra nada: poner "sin
+       enviar" en pedidos viejos sería una alarma falsa de por vida. */
+    if ($e === '') return null;
+
+    if ($e === 'hecho') {
+        return ['ok', 'En Odoo', (string)($f['odoo_nota'] ?: ('presupuesto ' . (int)$f['odoo_id']))];
+    }
+    if ($e === 'error') {
+        return ['mal', 'No entró a Odoo', (string)($f['odoo_nota'] ?? 'sin detalle')];
+    }
+    return ['espera', 'Esperando a Odoo', 'entra en la próxima pasada, cada 5 minutos'];
+}
 
 $filtro = (string)($_GET['estado'] ?? '');
 $busca  = trim((string)($_GET['q'] ?? ''));
@@ -219,6 +308,9 @@ function telWa(string $t): string {
   .stat__sub{font-size:12.5px;color:var(--suave);margin-top:2px}
   .stat--alerta{border-color:var(--naranja);background:var(--naranja-suave)}
   .stat--alerta .stat__lbl{color:var(--naranja-txt)}
+  /* Rojo y no naranja: "sin atender" es trabajo pendiente, esto es algo roto. */
+  .stat--trabado{border-color:var(--rojo);background:var(--rojo-bg)}
+  .stat--trabado .stat__lbl,.stat--trabado .stat__val{color:var(--rojo)}
 
   /* ---------- Filtros ---------- */
   .barra{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
@@ -293,6 +385,17 @@ function telWa(string $t): string {
   .var{color:var(--suave);font-size:12.5px}
   .cod{color:var(--tenue);font-size:11.5px;font-family:ui-monospace,Menlo,monospace}
   .tot-fila td{font-weight:800;font-size:15.5px;border-top:2px solid var(--tinta);border-bottom:0;padding-top:10px}
+
+  /* Estado del pedido camino a Odoo. Tres colores y no uno: "entró",
+     "todavía no" y "falló" piden tres reacciones distintas, y en gris se leen
+     todos igual. El rojo es el que importa — es el que alguien tiene que ver
+     sin buscarlo. */
+  .odoo{margin-top:12px;padding:9px 12px;border-radius:9px;font-size:13px;line-height:1.5}
+  .odoo strong{display:block;font-size:13.5px}
+  .odoo span{color:inherit;opacity:.85}
+  .odoo--ok{background:var(--verde-bg);color:var(--verde)}
+  .odoo--mal{background:var(--rojo-bg);color:var(--rojo)}
+  .odoo--espera{background:#EEF1F4;color:var(--suave)}
 
   .dato{margin-bottom:12px;line-height:1.65}
   .dato strong{display:block}
@@ -369,6 +472,31 @@ function telWa(string $t): string {
 
     <!-- Resumen. Responde de un vistazo: ¿qué tengo que atender hoy? -->
     <div class="stats">
+      <?php
+        /* LOS QUE NO ENTRARON A ODOO, Y POR QUÉ VAN ARRIBA DE TODO
+           --------------------------------------------------------
+           Un pedido que falla camino a Odoo no se nota: en el panel se ve
+           igual que cualquier otro, con su cliente y su total. Lo único que
+           pasa es que nunca llega al ERP, y eso se descubre semanas después
+           cuando no aparece facturado.
+
+           Por eso esta tarjeta aparece SOLO cuando hay alguno trabado, y en
+           rojo. Si no hay ninguno no ocupa lugar: un contador en cero que
+           está siempre ahí deja de leerse a la semana. */
+        $trabados = 0;
+        foreach ($pedidos as $pp) {
+            $o = odooDe($odoo, (string)$pp['numero']);
+            if ($o && $o[0] === 'mal') $trabados++;
+        }
+        if ($trabados > 0):
+      ?>
+        <div class="stat stat--trabado">
+          <div class="stat__lbl">Sin llegar a Odoo</div>
+          <div class="stat__val"><?= $trabados ?></div>
+          <div class="stat__sub"><?= $trabados === 1 ? 'pedido trabado' : 'pedidos trabados' ?></div>
+        </div>
+      <?php endif; ?>
+
       <div class="stat <?= $conteo['nuevo'] > 0 ? 'stat--alerta' : '' ?>">
         <div class="stat__lbl">Sin atender</div>
         <div class="stat__val"><?= $conteo['nuevo'] ?></div>
@@ -510,6 +638,18 @@ function telWa(string $t): string {
                 <tr><td style="color:var(--suave)">Envío</td><td style="color:var(--suave)"><?= gs($p['envio'] ?? null) ?></td></tr>
                 <tr class="tot-fila"><td>Total</td><td><?= gs($p['total'] ?? null) ?></td></tr>
               </table>
+
+              <?php
+                /* El estado hacia Odoo, debajo del total: es parte de "qué pasó
+                   con este pedido", no un dato aparte. */
+                $od = odooDe($odoo, (string)$p['numero']);
+                if ($od):
+              ?>
+                <div class="odoo odoo--<?= $od[0] ?>">
+                  <strong><?= h($od[1]) ?></strong>
+                  <span><?= h($od[2]) ?></span>
+                </div>
+              <?php endif; ?>
             </div>
 
             <div class="col">

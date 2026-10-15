@@ -210,6 +210,43 @@ $pedido = [
     'ip'        => $_SERVER['REMOTE_ADDR'] ?? '',
 ];
 
+/* --- EL CUPÓN SE VUELVE A EVALUAR ACÁ  ·  15/10/2026 ------------------------
+   El navegador manda el código, nunca el descuento. Lo que llegue como 'total'
+   es lo que vio el cliente y sirve para comparar, pero el número que vale es
+   el que sale de esta cuenta: mismo archivo —api/cupones.php— que usó
+   api/cupon.php para mostrarlo, sobre el subtotal que llegó acá.
+
+   Si el cupón no existe, venció o no llega al mínimo, el pedido entra igual
+   SIN descuento. Rechazarlo entero sería perder una venta por un código mal
+   escrito, y el vendedor lo ve en el panel con la nota de qué pasó.
+   --------------------------------------------------------------------------- */
+$codigoCupon = strtoupper(preg_replace('/[^A-Za-z0-9\-_]/', '',
+                                       (string)($p['cupon'] ?? '')));
+$pedido['cupon']     = '';
+$pedido['descuento'] = 0;
+
+if ($codigoCupon !== '' && $pedido['subtotal'] !== null) {
+    require_once __DIR__ . '/cupones.php';
+    /* El documento y el correo salen del pedido ya normalizado, no de lo que
+       mandó el navegador suelto: es lo mismo que queda guardado y lo mismo que
+       va a ver quien atienda. */
+    $docCupon  = (string)($cliente['documento'] ?? '');
+    $mailCupon = (string)($cliente['email'] ?? '');
+
+    $ev = cupones_evaluar($codigoCupon, (int)round($pedido['subtotal']), $docCupon, $mailCupon);
+    if (!empty($ev['ok'])) {
+        $pedido['cupon']     = (string)$ev['codigo'];
+        $pedido['descuento'] = (int)$ev['descuento'];
+        $pedido['total']     = $pedido['subtotal'] - $pedido['descuento']
+                             + (float)($pedido['envio'] ?? 0);
+        cupones_marcar_uso($pedido['cupon'], $docCupon, $mailCupon, (string)$pedido['numero']);
+    } else {
+        /* Queda escrito para quien atienda: el cliente lo escribió y va a
+           preguntar por qué no se lo tomaron. */
+        $pedido['cuponRechazado'] = $codigoCupon . ' — ' . (string)($ev['mensaje'] ?? 'no aplica');
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 1) Guardar — un archivo por mes, un pedido por línea (formato JSONL).
 //    Se elige así y no una base de datos porque no necesita instalar nada,
@@ -244,6 +281,12 @@ function cuerpoTexto(array $pe): string {
     }
     $L[] = '';
     $L[] = 'Subtotal: ' . moneda($pe['subtotal']);
+    if (!empty($pe['cupon'])) {
+        $L[] = 'Cupón ' . $pe['cupon'] . ': -' . moneda($pe['descuento']);
+    }
+    if (!empty($pe['cuponRechazado'])) {
+        $L[] = 'Cupón NO aplicado: ' . $pe['cuponRechazado'];
+    }
     $L[] = 'Envio:    ' . moneda($pe['envio']);
     $L[] = 'TOTAL:    ' . moneda($pe['total']);
     $L[] = '';
@@ -475,8 +518,13 @@ try {
     }
 
     db_consulta(
-        'INSERT INTO pedidos (numero, cliente_id, email, total, estado, resumen, creado)
-         VALUES (?, ?, ?, ?, ?, ?, ?)',
+        /* odoo_estado = 'pendiente' entra acá y no por omisión de la columna:
+           el valor por omisión es '' justamente para que los pedidos viejos no
+           se manden a Odoo cuando la columna se crea. Lo que hace que un
+           pedido entre en la cola es haber pasado por este INSERT. */
+        'INSERT INTO pedidos (numero, cliente_id, email, total, estado, resumen,
+                              odoo_estado, creado)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [
             $numero,
             $quien ? (int)$quien['id'] : null,
@@ -487,6 +535,7 @@ try {
             (int)round((float)($pedido['total'] ?? 0)),
             'nuevo',
             mb_substr(implode(' · ', $resumen), 0, 2000),
+            'pendiente',
             db_ahora(),
         ]);
     $enBase = true;
