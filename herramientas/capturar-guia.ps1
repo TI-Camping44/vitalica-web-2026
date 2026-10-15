@@ -50,6 +50,20 @@ function Capturar {
   $objetivo = $Url
 
   if ($ConSesion) {
+    # LA CLAVE NO VA ESCRITA ACA  ·  15/10/2026
+    #
+    # Estaba escrita tal cual, y este archivo esta en un repositorio PUBLICO.
+    # La clave del entorno de pruebas estuvo a la vista de cualquiera, y de
+    # paso dejaba ver el patron con el que el equipo arma sus contrasenas, que
+    # se parecia demasiado al de produccion.
+    #
+    # Ahora se pide al correr el script. Son cuatro segundos una vez por
+    # tanda de capturas, y no queda escrita en ningun lado.
+    if (-not $script:ClavePruebas) {
+      $script:ClavePruebas = Read-Host "Clave del panel de pruebas"
+    }
+    $claveEscapada = $script:ClavePruebas -replace "'", "\'"
+
     # Se reescribe el puente con el destino de esta captura
     $html = @"
 <!doctype html><meta charset="utf-8"><title>puente</title>
@@ -58,7 +72,7 @@ function Capturar {
 (async () => {
   const d = new FormData();
   d.append('usuario', 'Admin');
-  d.append('clave', 'Pruebas-Admin-2026');
+  d.append('clave', '$claveEscapada');
   try { await fetch('/api/acceso.php', { method: 'POST', body: d, credentials: 'same-origin' }); }
   catch (e) {}
   location.replace('$Url');

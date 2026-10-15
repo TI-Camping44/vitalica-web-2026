@@ -97,11 +97,11 @@ return [
        ⚠️ ESCRIBÍ ACÁ UNA CLAVE INVENTADA POR VOS, y cambiala desde el panel
        apenas entres.
 
-       Acá había una que parecía de verdad —"!Vitalica26"— y este archivo está
-       en el repositorio y viajó en paquetes de despliegue. Cualquiera que lo
-       haya visto alguna vez la conoce. Si la de producción sigue siendo esa,
-       hay que cambiarla hoy: con esa clave se entra al panel, y en el panel
-       están los pedidos con nombre, teléfono y dirección de cada cliente.
+       Acá había escrita una que parecía de verdad, y este archivo está en un
+       repositorio PÚBLICO y viajó en paquetes de despliegue: cualquiera que lo
+       haya abierto alguna vez la conocía. Con esa clave se entra al panel, y
+       en el panel están los pedidos con nombre, teléfono y dirección de cada
+       cliente. Se cambió en producción el 15/10/2026.
 
        Una contraseña en un archivo de ejemplo no es un ejemplo: es una
        contraseña que alguien va a dejar puesta. */
