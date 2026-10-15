@@ -162,14 +162,45 @@
       ? '<span class="envio-gratis">' + ((entrega === 'retiro' || entrega === 'gimnasio') ? 'Sin costo' : 'Gratis') + '</span>'
       : (env === null ? 'A confirmar' : Vitalica.formatearGs(env));
 
+    /* El cupón descuenta sobre el subtotal, nunca sobre el envío: un 20% que
+       se coma parte del flete sale del margen sin que nadie lo haya decidido.
+       La misma regla está escrita en api/cupones.php, que es quien recalcula
+       al guardar el pedido. */
+    var desc = descuentoCupon(sub);
+
     // El total solo se muestra si se puede calcular de verdad.
-    var total = (sub != null && env != null) ? sub + env : null;
+    var total = (sub != null && env != null) ? sub - desc + env : null;
+
+    var lineaCupon = cuponPuesto
+      ? '<div class="resumen-linea resumen-linea--cupon"><span>Cupón ' + escapar(cuponPuesto.codigo) +
+        ' <small class="texto-apagado">' + escapar(cuponPuesto.etiqueta) + '</small></span>' +
+        '<span>− ' + fmt(desc) + '</span></div>'
+      : '';
 
     return lineas +
       '<div class="resumen-linea resumen-linea--sep"><span>Unidades</span><span>' + unidades + '</span></div>' +
       '<div class="resumen-linea"><span>Subtotal</span><span>' + fmt(sub) + '</span></div>' +
+      lineaCupon +
       '<div class="resumen-linea resumen-linea--envio"><span>Envío</span><span>' + htmlEnvio + '</span></div>' +
       '<div class="resumen-total"><span>Total</span><span>' + fmt(total) + '</span></div>';
+  }
+
+  /* ---- El cupón ------------------------------------------------------------
+     cuponPuesto es null mientras no haya ninguno aplicado. Guarda lo que
+     contestó el servidor —código, etiqueta y descuento— y NO se recalcula en
+     el navegador: si el carrito cambia después de aplicarlo, se vuelve a
+     preguntar, porque el descuento depende del subtotal.
+     -------------------------------------------------------------------------- */
+  var cuponPuesto = null;
+
+  function descuentoCupon(sub) {
+    if (!cuponPuesto || sub == null) return 0;
+    return Math.min(cuponPuesto.descuento || 0, sub);
+  }
+
+  function escapar(t) {
+    return String(t == null ? '' : t)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
   /* ---- Arma el texto del pedido que se manda por WhatsApp ----
@@ -190,9 +221,17 @@
     var sub = Carrito.subtotal();
     var env = costoEnvio(datos.entrega);
     L.push('');
+    var desc = descuentoCupon(sub);
     if (sub != null) L.push('Subtotal: ' + Vitalica.formatearGs(sub));
+    /* El cupón va en el mensaje aunque el vendedor lo vea después en el panel:
+       quien atiende por WhatsApp tiene que poder explicar el número sin
+       abrir otra pantalla. */
+    if (cuponPuesto && desc > 0) {
+      L.push('Cupón ' + cuponPuesto.codigo + ' (' + cuponPuesto.etiqueta + '): −' +
+             Vitalica.formatearGs(desc));
+    }
     L.push('Envío: ' + (env === null ? 'a confirmar' : (env === 0 ? 'sin costo' : Vitalica.formatearGs(env))));
-    if (sub != null && env != null) L.push('*TOTAL: ' + Vitalica.formatearGs(sub + env) + '*');
+    if (sub != null && env != null) L.push('*TOTAL: ' + Vitalica.formatearGs(sub - desc + env) + '*');
 
     L.push('');
     L.push('*MIS DATOS*');
@@ -286,24 +325,37 @@
             campo('Nombre', 'nombre', 'text', true) +
             campo('Apellido', 'apellido', 'text', true) +
             campo('Teléfono (WhatsApp)', 'telefono', 'tel', true) +
-            campo('Email', 'email', 'email', false) +
+            /* Obligatorio desde el 15/10/2026. Era opcional porque el pedido se
+               cierra por WhatsApp y el correo no hacía falta para contactar.
+               Pero sí hace falta para la factura, y además es la llave con la
+               que "Tus pedidos" encuentra las compras que alguien hizo antes
+               de tener cuenta: sin correo, ese pedido queda huérfano y la
+               persona no lo ve nunca más. */
+            campo('Email', 'email', 'email', true) +
           '</div>' +
           /* CÉDULA O RUC · 13/10/2026
              Va fuera de la grilla porque son dos controles que forman un solo
-             dato y no entran en media columna. Es opcional: quien no pide
-             factura a su nombre no tiene por qué dejarlo. Quien sí la pide
-             evita que alguien se lo tenga que preguntar después por WhatsApp,
-             que es como se venía haciendo. */
+             dato y no entran en media columna.
+
+             OBLIGATORIO desde el 15/10/2026. Nació opcional —"quien no pide
+             factura no tiene por qué dejarlo"— y eso estaba mal: toda venta
+             lleva factura, así que el dato se terminaba pidiendo igual por
+             WhatsApp, después, cuando la persona ya se fue. Preguntarlo acá,
+             cuando está escribiendo sus datos, cuesta menos que perseguirla.
+
+             Y desde que el formulario se autocompleta por RUC, este campo
+             dejó de ser un costo: para quien ya es cliente es el campo que le
+             ahorra los otros cuatro. */
           '<div class="campo" style="margin-top:var(--space-3)">' +
-            '<label for="c-documento">Cédula o RUC <span class="texto-apagado">(opcional, para la factura)</span></label>' +
+            '<label for="c-documento">Cédula o RUC</label>' +
             '<div class="campo-doble">' +
-              '<select id="c-doc-tipo" name="docTipo" aria-label="Tipo de documento">' +
+              '<select id="c-doc-tipo" name="docTipo" aria-label="Tipo de documento" required>' +
                 '<option value="">— Elegí —</option>' +
                 '<option value="ci">Cédula</option>' +
                 '<option value="ruc">RUC</option>' +
               '</select>' +
               '<input id="c-documento" name="documento" type="text" inputmode="numeric" ' +
-                     'placeholder="1234567">' +
+                     'placeholder="1234567" required>' +
             '</div>' +
             '<span class="campo__ayuda" data-ayuda-doc>Si facturás con RUC, elegí RUC y escribilo con el guión.</span>' +
           '</div>' +
@@ -340,6 +392,26 @@
       '<aside class="carrito__resumen">' +
         '<h2>Tu pedido</h2>' +
         '<div data-resumen>' + resumen('gran-asuncion') + '</div>' +
+
+        /* EL CUPÓN  ·  15/10/2026
+           Va acá, pegado al total, y no arriba con los datos personales:
+           es lo único del formulario que cambia el número, y la persona
+           tiene que ver cómo cambia mientras lo escribe.
+
+           Es un <div> y no un <input> suelto dentro del <form>: si fuera un
+           campo más, apretar Enter para aplicar el cupón mandaría el pedido
+           entero. Por eso el botón es type="button" y el campo no tiene
+           name: no viaja con el formulario, lo lee el código. */
+        '<div class="cupon" data-cupon>' +
+          '<label for="c-cupon" class="cupon__label">¿Tenés un cupón?</label>' +
+          '<div class="cupon__fila">' +
+            '<input id="c-cupon" type="text" autocomplete="off" spellcheck="false" ' +
+                   'maxlength="32" placeholder="Código" data-cupon-codigo>' +
+            '<button type="button" class="cupon__btn" data-cupon-aplicar>Aplicar</button>' +
+          '</div>' +
+          '<p class="cupon__aviso" data-cupon-aviso role="status"></p>' +
+        '</div>' +
+
         '<p class="carrito__nota">El precio final se confirma por WhatsApp. Pedido <strong>' + numeroPedido + '</strong>.</p>' +
       '</aside>' +
     '</form>';
@@ -354,16 +426,52 @@
     var inp = form && form.querySelector('[name="documento"]');
     var ayu = form && form.querySelector('[data-ayuda-doc]');
     if (!sel || !inp) return;
-    sel.addEventListener('change', function () {
+    /* El patrón acompaña a la elección. Sin esto, alguien elige RUC, escribe
+       4696950 sin guión, manda, y el rechazo llega del servidor cuando ya
+       cerró la pestaña. Con el patrón el navegador lo frena en el momento y le
+       dice qué falta, en su idioma y al lado del campo. */
+    function ajustar() {
       var ruc = sel.value === 'ruc';
       inp.placeholder = ruc ? '80012345-6' : '1234567';
+      inp.pattern = ruc ? '\\d{5,10}-\\d' : '\\d{5,10}';
+      inp.title = ruc
+        ? 'El RUC va con guión y dígito verificador: 80012345-6'
+        : 'La cédula va sin puntos ni guión: 1234567';
       if (ayu) {
         ayu.textContent = ruc
           ? 'Con el guión y el dígito verificador, como figura en tu constancia.'
           : 'Si facturás con RUC, elegí RUC y escribilo con el guión.';
       }
-    });
+    }
+    sel.addEventListener('change', ajustar);
+    ajustar();
   })();
+
+  /* SI EL RUC YA ES CLIENTE, SE COMPLETA SOLO  ·  15/10/2026
+     ------------------------------------------------------------------
+     Pedido de Diego: que alguien que ya le compra a Vitalica no tenga que
+     volver a escribir sus datos solo porque está comprando por la web.
+
+     Acá se completan ciudad y dirección. La razón social no tiene campo
+     propio en el checkout —hay Nombre y Apellido, que son de una persona—
+     así que va en el aviso: "Te reconocimos: SERPICO S.R.L.". Alcanza para
+     que entienda por qué se le llenaron dos campos solos.
+
+     Nunca pisa lo que ya escribió. Ver assets/js/ruc-autollenar.js. */
+  if (window.VitalicaRuc) {
+    window.VitalicaRuc.conectar({
+      selTipo: form.querySelector('[name="docTipo"]'),
+      inpDoc:  form.querySelector('[name="documento"]'),
+      destinos: {
+        nombre:    form.querySelector('[name="nombre"]'),
+        apellido:  form.querySelector('[name="apellido"]'),
+        ciudad:    form.querySelector('[name="ciudad"]'),
+        direccion: form.querySelector('[name="direccion"]')
+      },
+      dondeAvisar: form.querySelector('[data-ayuda-doc]')
+    });
+  }
+
   var camposDir  = form.querySelector('[data-campos-direccion]');
 
   /* ------------------------------------------------------------------
@@ -465,6 +573,121 @@
   var selLocal   = form.querySelector('[data-selector-local]');
   var notaPago   = form.querySelector('[data-pago-nota]');
   var contResumen= form.querySelector('[data-resumen]');
+
+  /* ---- Aplicar y sacar el cupón -------------------------------------------
+     Quién decide: el servidor. Acá no se interpreta ninguna regla —vigencia,
+     mínimo, usos— porque esas reglas ya están escritas en api/cupones.php y
+     una segunda copia en JavaScript es una copia que un día va a decir otra
+     cosa. Se manda el código y el subtotal, y se guarda lo que conteste.
+     -------------------------------------------------------------------------- */
+  (function cuponVivo() {
+    var caja   = form.querySelector('[data-cupon]');
+    if (!caja || typeof fetch !== 'function') return;
+
+    var input  = caja.querySelector('[data-cupon-codigo]');
+    var boton  = caja.querySelector('[data-cupon-aplicar]');
+    var aviso  = caja.querySelector('[data-cupon-aviso]');
+
+    function decir(texto, bien) {
+      aviso.textContent = texto || '';
+      aviso.className = 'cupon__aviso' + (texto ? (bien ? ' cupon__aviso--ok' : ' cupon__aviso--mal') : '');
+    }
+
+    function repintar() {
+      contResumen.innerHTML = resumen(entregaElegida());
+    }
+
+    function sacar() {
+      cuponPuesto = null;
+      input.disabled = false;
+      input.value = '';
+      boton.textContent = 'Aplicar';
+      decir('', false);
+      repintar();
+    }
+
+    /* Quién es, para el "uno por persona". Salen de los campos de arriba, que
+       son obligatorios: cuando alguien llega al cupón normalmente ya los
+       llenó. Si no, se le pide antes de consultar — es mejor pedirle la cédula
+       que decirle "cupón aplicado" y desdecirse al guardar el pedido. */
+    function quienEs() {
+      var d = form.querySelector('[name="documento"]');
+      var m = form.querySelector('[name="email"]');
+      return {
+        documento: d ? String(d.value || '').trim() : '',
+        email:     m ? String(m.value || '').trim() : ''
+      };
+    }
+
+    function aplicar() {
+      var codigo = String(input.value || '').trim().toUpperCase();
+      if (!codigo) { decir('Escribí un código.', false); return; }
+
+      var sub = Carrito.subtotal();
+      if (sub == null) { decir('No se puede aplicar hasta saber el precio.', false); return; }
+
+      var yo = quienEs();
+      if (!yo.documento) {
+        decir('Cargá tu cédula o RUC más arriba y volvé a probar.', false);
+        var campoDoc = form.querySelector('[name="documento"]');
+        if (campoDoc) { campoDoc.focus(); campoDoc.scrollIntoView({ block: 'center' }); }
+        return;
+      }
+
+      boton.disabled = true;
+      decir('Verificando…', true);
+
+      fetch('api/cupon.php?codigo=' + encodeURIComponent(codigo) +
+            '&subtotal=' + encodeURIComponent(String(sub)) +
+            '&documento=' + encodeURIComponent(yo.documento) +
+            '&email=' + encodeURIComponent(yo.email), { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          boton.disabled = false;
+          if (!d || !d.ok) {
+            cuponPuesto = null;
+            decir((d && d.mensaje) || 'Ese código no se pudo aplicar.', false);
+            repintar();
+            return;
+          }
+          cuponPuesto = { codigo: d.codigo, etiqueta: d.etiqueta, descuento: d.descuento };
+          input.value = d.codigo;
+          input.disabled = true;
+          boton.textContent = 'Quitar';
+          decir('Cupón aplicado: ' + d.etiqueta + ' menos.', true);
+          repintar();
+        })
+        .catch(function () {
+          boton.disabled = false;
+          decir('No se pudo verificar. Probá de nuevo o escribinos.', false);
+        });
+    }
+
+    boton.addEventListener('click', function () {
+      if (cuponPuesto) sacar(); else aplicar();
+    });
+
+    /* Enter dentro del campo aplica el cupón, no manda el pedido. */
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); if (!cuponPuesto) aplicar(); }
+    });
+
+    /* Si cambia el documento DESPUÉS de aplicar el cupón, hay que preguntar de
+       nuevo: el "uno por persona" se resuelve contra ese número, y quien lo
+       corrige puede pasar a ser alguien que ya lo usó. Sin esto, cambiar la
+       cédula después de aplicar sería la forma de saltarse el límite. */
+    var campoDoc = form.querySelector('[name="documento"]');
+    if (campoDoc) {
+      campoDoc.addEventListener('change', function () {
+        if (!cuponPuesto) return;
+        var codigo = cuponPuesto.codigo;
+        sacar();
+        input.value = codigo;
+        aplicar();
+      });
+    }
+  })();
+
 
   function entregaElegida() {
     var sel = form.querySelector('input[name="entrega"]:checked');
@@ -630,7 +853,13 @@
           entrega: datos.entrega, entregaLabel: datos.entregaLabel,
           pago: idPago || '', pagoLabel: datos.pagoLabel,
           subtotal: sub0, envio: env0,
-          total: (sub0 != null && env0 != null) ? sub0 + env0 : null,
+          /* Se manda el CÓDIGO, no el descuento. api/pedido.php lo vuelve a
+             evaluar con api/cupones.php sobre el subtotal que él mismo
+             calcula: si alguien edita este JavaScript y manda un descuento
+             inventado, el pedido guardado no lo tiene. El total que va acá es
+             el que vio el cliente, y sirve para comparar. */
+          cupon: cuponPuesto ? cuponPuesto.codigo : '',
+          total: (sub0 != null && env0 != null) ? sub0 - descuentoCupon(sub0) + env0 : null,
           items: items.map(function (it) {
             return {
               id: it.producto.id,

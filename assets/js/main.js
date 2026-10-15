@@ -93,18 +93,87 @@
      sitio muestra precio de góndola. Ese es el modo seguro: el error nunca
      puede terminar en precio mayorista para alguien que no lo es.
 
-     Al final se avisa con un evento, porque el catálogo y la ficha ya se
-     pintaron con el precio de lista cuando esta respuesta llega. */
+     EL PROBLEMA DEL PRIMER PINTADO  ·  15/10/2026
+     --------------------------------------------
+     Esta respuesta llega DESPUÉS de que la página se pintó. El evento de
+     abajo existía desde el principio y no lo escuchaba nadie, así que un
+     comercio aprobado entraba, veía Gs. 330.000 —el precio de góndola— y ese
+     número no se corregía nunca. Mostrar un precio equivocado es peor que no
+     tener la función.
+
+     Se resuelve sin tocar cada página, con dos piezas:
+
+       1) La respuesta se guarda en sessionStorage. A partir de la segunda
+          página de la visita se instala ANTES de que corran los scripts de
+          página —que se cargan después de este archivo— y todo sale bien
+          desde el primer trazo, sin parpadeo y sin esperar a la red.
+
+       2) La primera vez de la visita, cuando no había copia, se recarga una
+          sola vez. No puede repetirse: al recargar ya existe la copia del
+          punto 1. Cuesta una carga extra por visita y solo a los mayoristas.
+
+     Es sessionStorage y no localStorage a propósito: dura lo que la pestaña.
+     Precios de un cliente guardados en el navegador para siempre, en una
+     computadora que puede ser compartida, no.  */
+
+  var CLAVE_MAY = 'vitalica_mayorista';
+
+  /* Síncrono y antes de todo: los scripts de página corren después de este
+     archivo, así que lo que se instale acá ya está cuando ellos pintan. */
+  var habiaCopia = false;
+  try {
+    var copia = sessionStorage.getItem(CLAVE_MAY);
+    if (copia) {
+      window.VITALICA_MAYORISTA = JSON.parse(copia);
+      document.documentElement.classList.add('es-mayorista');
+      habiaCopia = true;
+    }
+  } catch (e) { /* modo privado o storage lleno: se sigue sin copia */ }
+
   function traerPreciosMayorista() {
     if (typeof fetch !== 'function') return;
+
+    var arranque = Date.now();
 
     fetch('api/precios-mayorista.php', { credentials: 'same-origin' })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
-        if (!d || !d.mayorista) return;
+        if (!d) return;
+
+        if (!d.mayorista) {
+          /* Dejó de ser mayorista en esta misma visita: cerró sesión, o Diego
+             le quitó la cuenta. Si quedaba copia hay que borrarla y volver a
+             pintar, porque la página está mostrando precios que ya no le
+             corresponden. */
+          if (habiaCopia) {
+            try { sessionStorage.removeItem(CLAVE_MAY); } catch (e) {}
+            location.reload();
+          }
+          return;
+        }
+
         window.VITALICA_MAYORISTA = d;
+        document.documentElement.classList.add('es-mayorista');
         document.body.classList.add('es-mayorista');
         document.dispatchEvent(new CustomEvent('vitalica:mayorista', { detail: d }));
+
+        var seGuardo = false;
+        try {
+          sessionStorage.setItem(CLAVE_MAY, JSON.stringify(d));
+          seGuardo = true;
+        } catch (e) { /* storage lleno o bloqueado */ }
+
+        /* Recargar solo si la página se pintó con precios de góndola. Y solo
+           si la respuesta llegó enseguida: pasados unos segundos la persona ya
+           está leyendo o haciendo clic, y recargarle la página debajo de las
+           manos es peor que un precio desactualizado que igual se corrige en
+           la pantalla siguiente.
+
+           Y solo si la copia quedó guardada. Si el navegador no deja escribir
+           —modo privado estricto, storage lleno— la recarga no arreglaría
+           nada: volvería a no haber copia y recargaría de nuevo en cada
+           página, para siempre. En ese caso es mejor el precio de góndola. */
+        if (!habiaCopia && seGuardo && (Date.now() - arranque) < 4000) location.reload();
       })
       .catch(function () { /* queda el precio de gondola, que es lo correcto */ });
   }
