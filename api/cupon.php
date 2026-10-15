@@ -1,0 +1,100 @@
+<?php
+/* ============================================================================
+   VITALICA — api/cupon.php  ·  ¿VALE ESTE CÓDIGO?
+   ----------------------------------------------------------------------------
+   Lo llama el checkout cuando alguien escribe un cupón y aprieta "Aplicar".
+
+       GET api/cupon.php?codigo=VERANO20&subtotal=450000
+       → {"ok":true,"codigo":"VERANO20","descuento":90000,"etiqueta":"20%"}
+       → {"ok":false,"error":"vencido","mensaje":"Ese cupón ya venció."}
+
+   La cuenta la hace api/cupones.php, que es el mismo archivo que usa
+   api/pedido.php al guardar. Lo que se muestra acá y lo que queda en el pedido
+   salen del mismo lugar.
+
+   TOPE, PORQUE ESTO TAMBIÉN SE PUEDE ADIVINAR
+   -------------------------------------------
+   Un cupón es un código corto. Sin tope, alguien prueba VERANO10, VERANO15,
+   VERANO20, NAVIDAD... hasta encontrar uno. Treinta intentos por hora por IP:
+   quien tiene su código lo escribe una vez, y quien está probando se queda sin
+   turnos enseguida. Los intentos fallidos quedan anotados.
+   ============================================================================ */
+
+declare(strict_types=1);
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff');
+
+require_once __DIR__ . '/cupones.php';
+
+const CUPON_POR_HORA = 30;
+
+function cupon_responder(array $d, int $codigo = 200): void
+{
+    http_response_code($codigo);
+    echo json_encode($d, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+    cupon_responder(['ok' => false, 'error' => 'metodo'], 405);
+}
+
+$codigo   = cupones_limpiar((string)($_GET['codigo'] ?? ''));
+$subtotal = (int)($_GET['subtotal'] ?? 0);
+
+/* Quién pregunta, para el "uno por persona". El checkout los manda desde los
+   campos que la persona ya llenó —los dos son obligatorios y están más arriba
+   en el formulario—, así que el aviso llega mientras todavía está en la
+   pantalla y no cuando el pedido ya salió por WhatsApp.
+
+   api/pedido.php vuelve a hacer esta misma verificación al guardar: lo que
+   llega acá es lo que el navegador dice, y el navegador se edita. */
+$documento = (string)($_GET['documento'] ?? '');
+$email     = (string)($_GET['email'] ?? '');
+
+if ($codigo === '') {
+    cupon_responder(['ok' => false, 'error' => 'vacio', 'mensaje' => 'Escribí un código.']);
+}
+
+/* --- El tope, por IP ------------------------------------------------------- */
+$cfgArchivo = __DIR__ . '/config.php';
+$cfg = is_readable($cfgArchivo) ? (require $cfgArchivo) : [];
+$carpeta = ($cfg['carpeta_pedidos'] ?? '') ?: (__DIR__ . '/almacen');
+
+$ip     = (string)($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
+$ahora  = time();
+$ritmo  = $carpeta . '/ritmo-cupon-' . substr(sha1($ip), 0, 16) . '.txt';
+$marcas = [];
+
+if (is_file($ritmo)) {
+    $marcas = array_values(array_filter(
+        explode(',', (string)@file_get_contents($ritmo)),
+        fn($t) => is_numeric($t) && ($ahora - (int)$t) < 3600
+    ));
+}
+
+if (count($marcas) >= CUPON_POR_HORA) {
+    @file_put_contents($carpeta . '/cupones.log',
+        date('c') . " · $ip · $codigo · TOPE\n", FILE_APPEND | LOCK_EX);
+    cupon_responder(['ok' => false, 'error' => 'tope',
+                     'mensaje' => 'Probaste varias veces. Esperá un rato o escribinos.'], 429);
+}
+
+$marcas[] = (string)$ahora;
+@file_put_contents($ritmo, implode(',', $marcas), LOCK_EX);
+
+/* --- La respuesta ---------------------------------------------------------- */
+$r = cupones_evaluar($codigo, $subtotal, $documento, $email);
+
+/* Solo se anotan los que fallan: los que andan ya quedan en el pedido. Un
+   archivo lleno de "VERANO20 ok" no le sirve a nadie; uno con cincuenta
+   códigos distintos fallando desde la misma IP, sí. */
+if (empty($r['ok'])) {
+    @file_put_contents($carpeta . '/cupones.log',
+        date('c') . " · $ip · $codigo · " . (string)$r['error'] . "\n",
+        FILE_APPEND | LOCK_EX);
+}
+
+cupon_responder($r);

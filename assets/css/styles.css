@@ -2992,6 +2992,56 @@ p { color: var(--color-tinta); }
 .resumen-linea--envio span:last-child { font-weight: 600; }
 .resumen-linea--envio .envio-gratis { color: var(--color-exito); font-weight: 700; }
 
+/* ---------------------------------------------------------------------------
+   CUPÓN DE DESCUENTO  ·  15/10/2026
+   Va pegado al total, en la columna del resumen. El descuento se pinta en
+   verde porque es lo único del resumen que BAJA el número: en negro se
+   confunde con una línea más del detalle.
+   --------------------------------------------------------------------------- */
+.resumen-linea--cupon span:last-child { color: var(--color-exito); font-weight: 700; }
+
+.cupon {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-linea);
+}
+.cupon__label {
+  display: block;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.cupon__fila { display: flex; gap: 8px; }
+.cupon__fila input {
+  flex: 1;
+  min-width: 0;          /* sin esto el input desborda la columna en pantallas chicas */
+  padding: 10px 12px;
+  border: 1px solid var(--color-linea);
+  border-radius: var(--radio-sm);
+  font: inherit;
+  text-transform: uppercase;
+}
+.cupon__fila input:disabled {
+  background: #F2F4F7;
+  color: var(--color-tinta-suave);
+  font-weight: 700;
+}
+.cupon__btn {
+  padding: 10px 16px;
+  border: 0;
+  border-radius: var(--radio-sm);
+  background: #24262B;
+  color: #fff;
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cupon__btn:disabled { opacity: .55; cursor: default; }
+.cupon__aviso { margin: 6px 0 0; font-size: var(--fs-xs); min-height: 1em; }
+.cupon__aviso--ok  { color: var(--color-exito); }
+.cupon__aviso--mal { color: var(--color-alerta); }
+
 /* Número de pedido en la pantalla de confirmación. */
 .confirmacion__numero {
   display: inline-block;

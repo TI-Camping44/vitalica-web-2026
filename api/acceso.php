@@ -30,6 +30,7 @@ if (isset($_POST['clave'])) {
                      'equipo.php' => 'equipo.php', 'blog.php' => 'blog.php',
                      'esquema.php' => 'esquema.php', 'analitica.php' => 'analitica.php',
                      'mayoristas.php' => 'mayoristas.php',
+                     'descuentos.php' => 'descuentos.php',
                      'analitica-autorizar.php' => 'analitica-autorizar.php',
                      'odoo-sync.php' => 'odoo-sync.php'];
         $ir = $destinos[$volver] ?? 'acceso.php';
@@ -112,6 +113,7 @@ function e($s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'
      que cambia precios, y conviene que no se confunda de un vistazo con
      Pedidos, que es naranja y se usa todo el día. */
   .opcion--mayoristas .opcion__ico{background:#E8F4EE;color:#1F6B4A}
+  .opcion--cupones .opcion__ico{background:#FBEFE3;color:#A4551A}
   /* Analitica en azul: no es una tarea, es informacion. Distinguirla de las
      otras evita que alguien entre buscando algo para hacer. */
   .opcion--analitica .opcion__ico{background:#E7EEFB;color:#2B5BA8}
@@ -220,6 +222,18 @@ function e($s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'
       </span>
       <h2>Mayoristas</h2>
       <p>Aprobar o rechazar a los comercios que piden precios mayoristas.</p>
+    </a>
+
+    <a class="opcion opcion--cupones" href="descuentos.php">
+      <span class="opcion__ico">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z"/>
+          <path d="M9 9l6 6"/><path d="M9.5 9.5h.01"/><path d="M14.5 14.5h.01"/>
+        </svg>
+      </span>
+      <h2>Cupones</h2>
+      <p>Crear códigos de descuento y apagar los que ya no van.</p>
     </a>
     <?php endif; ?>
 
