@@ -146,19 +146,23 @@ $marcas[] = (string)$ahora;
 @file_put_contents($ritmo, implode(',', $marcas), LOCK_EX);
 
 /* --- La copia --------------------------------------------------------------
-   La genera herramientas/sync-clientes.php desde la máquina de sistemas, porque
-   este servidor no puede salir a Odoo. Si no está, no es un error que haya que
-   mostrarle a nadie: el formulario simplemente no se autocompleta.
+   Desde el 19/10/2026 la trae Apps Script solo, todos los días, y se guarda
+   como JSON fuera de public_html. Antes la generaba Facundo en su máquina y
+   la subía; mientras existan las dos, api/datos-fuente.php decide cuál usar.
+
+   Si no hay ninguna, no es un error que haya que mostrarle a nadie: el
+   formulario simplemente no se autocompleta.
    --------------------------------------------------------------------------- */
-$archivo = __DIR__ . '/datos-clientes.php';
-if (!is_readable($archivo)) {
+require_once __DIR__ . '/datos-fuente.php';
+$datos = fuente_clientes();
+
+if (!$datos) {
     @file_put_contents($carpeta . '/ruc-consultas.log',
         date('c') . " · $ip · $ruc · SIN COPIA\n", FILE_APPEND | LOCK_EX);
     ruc_responder(['ok' => true, 'hay' => false]);
 }
 
-$datos = require $archivo;
-$fila  = is_array($datos) ? ($datos[$indice][$clave] ?? null) : null;
+$fila = $datos[$indice][$clave] ?? null;
 
 /* Si escribió la cédula pelada y no está en ese índice, puede ser una empresa
    cuyo RUC empieza con ese número. No cuesta nada mirar. */
@@ -175,11 +179,31 @@ if (!$fila && $indice === 'ci' && is_array($datos)) {
 if (!$fila) ruc_responder(['ok' => true, 'hay' => false]);
 
 /* Se nombran los campos uno por uno y no se devuelve $fila entera. Si algún día
-   alguien agrega el teléfono a la copia, acá no sale solo. */
+   alguien agrega el teléfono a la copia, acá no sale solo.
+
+   EL PRECIO ESPECIAL VIAJA COMO UN SÍ O UN NO  ·  19/10/2026
+   ---------------------------------------------------------------------------
+   Pidieron que si el RUC ya es cliente con lista asignada, la web le muestre
+   su precio. La lista está en la copia —Diego Kemper tiene Retail 3— y sale
+   devolverla gratis. No se devuelve, y el motivo es concreto:
+
+   un RUC está impreso en todas las facturas de esa empresa. Si escribirlo
+   alcanza para ver su precio, cualquiera escribe el RUC de un comercio
+   conocido y se lleva la tabla de precios de Vitalica. Y si el checkout
+   además se lo aplica, no lo mira: COMPRA a ese precio. Un número que está
+   en cualquier factura se convierte en un descuento del 30%.
+
+   Tampoco viaja el NOMBRE de la lista: "Retail 3" ya dice que es el mejor
+   precio de los tres.
+
+   Entonces viaja un booleano. Con eso la web le puede decir "tenés precio
+   especial, entrá a tu cuenta" —que es cierto, es útil, y lo lleva al lugar
+   donde sí se le puede mostrar el número porque ahí demostró quién es. */
 ruc_responder([
     'ok'        => true,
     'hay'       => true,
     'nombre'    => (string)($fila['n'] ?? ''),
     'ciudad'    => (string)($fila['c'] ?? ''),
     'direccion' => (string)($fila['d'] ?? ''),
+    'especial'  => trim((string)($fila['l'] ?? '')) !== '',
 ]);

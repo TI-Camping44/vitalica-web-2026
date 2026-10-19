@@ -31,7 +31,11 @@
       var p = it.producto;
       var cat = Datos.categoria(p.categoria);
       return '<div class="carrito-item" data-id="' + p.id + '" data-variante="' + (it.variante || '') + '">' +
-        '<a class="carrito-item__media" href="producto.html?id=' + p.id + '"><img src="' + p.imagen + '" alt="' + p.nombre + '"></a>' +
+        /* La foto de la VARIANTE elegida, no la genérica del producto.
+           Mismo arreglo que en el carrito desplegable: ver main.js. */
+        '<a class="carrito-item__media" href="producto.html?id=' + p.id + '"><img src="' +
+          ((it.varianteInfo && it.varianteInfo.imagen) || p.imagen) +
+          '" alt="' + p.nombre + '"></a>' +
         '<div class="carrito-item__info">' +
           '<a class="carrito-item__nombre" href="producto.html?id=' + p.id + '">' + p.nombre + '</a>' +
           '<span class="carrito-item__cat">' + (cat ? cat.nombre : '') + '</span>' +

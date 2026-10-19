@@ -220,8 +220,14 @@ switch ($accion) {
            antes de tener cuenta quedaron sin dueño, pero llevan su correo.
            Sin esto, se registra y ve "no tenés pedidos" el mismo día que
            compró, que es exactamente cuando más ganas tiene de mirar. */
+        /* La factura viaja también: número y CDC. Es lo que el cliente va a
+           buscar cuando necesite su comprobante, y con el CDC lo descarga él
+           mismo del portal de la DNIT sin tener que pedírselo a nadie.
+
+           No viaja nada más de Odoo: ni el id interno, ni el estado de la
+           entrega, ni el número de presupuesto. Son datos nuestros, no suyos. */
         $filas = db_filas(
-            'SELECT numero, total, estado, creado, resumen
+            'SELECT numero, total, estado, creado, resumen, factura, factura_cdc
                FROM pedidos
               WHERE cliente_id = ? OR (cliente_id IS NULL AND email = ?)
               ORDER BY creado DESC

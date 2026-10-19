@@ -110,6 +110,39 @@ $faltaTabla = false;
    Retail 1 es el mejor precio o el peor. */
 const MAYORISTAS_LISTAS = ['Retail 1', 'Retail 2', 'Retail 3', 'Embajadores'];
 
+/**
+ * Con qué lista le factura Odoo hoy a ese documento, o '' si no es cliente.
+ *
+ * Sale de api/datos-clientes.php, la copia que genera
+ * herramientas/sync-clientes.php. No se consulta a Odoo en vivo: este
+ * servidor no puede salir, y aunque pudiera, esta pantalla no es lugar para
+ * esperar catorce segundos.
+ *
+ * Si no está la copia, devuelve '' y el desplegable queda como antes. Que
+ * falte un archivo no puede dejar a Diego sin poder aprobar a nadie.
+ */
+function mayoristas_lista_de_odoo(string $documento): string
+{
+    require_once __DIR__ . '/datos-fuente.php';
+    $datos = fuente_clientes();
+    if (!$datos) return '';
+
+    /* Se busca igual que en api/ruc.php: por RUC con guión y, si no está, por
+       el número pelado. La misma persona escribe su documento de las dos
+       formas según el día. */
+    $d = preg_replace('/[^0-9\-]/', '', trim($documento));
+    if ($d === '') return '';
+
+    $f = $datos['rucs'][$d] ?? ($datos['ci'][explode('-', $d)[0]] ?? null);
+    $lista = is_array($f) ? trim((string)($f['l'] ?? '')) : '';
+
+    /* Solo si esa lista existe entre las que esta pantalla ofrece. Si en Odoo
+       le pusieron una que la web no maneja —una en dólares, una promo— no se
+       sugiere nada: mejor que Diego elija a que aparezca preseleccionada una
+       opción que no está en el desplegable. */
+    return in_array($lista, MAYORISTAS_LISTAS, true) ? $lista : '';
+}
+
 try {
     $pendientes = clientes_mayoristas_pendientes();
 
@@ -186,6 +219,9 @@ $hace = function (?string $f) use ($e): string {
   .no{background:#fff;color:#A3342F;border:1px solid #E4C4C1}
   select{font:inherit;padding:8px 10px;border:1px solid #D6DAE1;border-radius:8px;background:#fff}
   label{font-size:13px;color:#5B6270}
+  /* De dónde salió la lista preseleccionada. En verde porque es una ayuda,
+     no una advertencia: Diego puede cambiarla igual. */
+  .sugerida{margin:6px 0 0;font-size:12.5px;line-height:1.45;color:#1F7A4C}
   table{width:100%;border-collapse:collapse;font-size:14px;background:#fff;
         border:1px solid #E4E7EC;border-radius:12px;overflow:hidden}
   th,td{padding:10px 14px;text-align:left;border-bottom:1px solid #EEF0F3}
@@ -267,13 +303,31 @@ $hace = function (?string $f) use ($e): string {
         <?php /* El desplegable se muestra siempre, aunque todavía no haya
                  precios: asignar la lista es una decisión comercial y se puede
                  tomar antes de que existan los números. */ ?>
+        <?php
+          /* LA LISTA QUE YA TIENE EN ODOO  ·  19/10/2026
+             ----------------------------------------------------------------
+             Si ese RUC ya es cliente de Vitalica, Odoo sabe con qué lista se
+             le factura. Diego la estaba eligiendo a dedo de un desplegable,
+             y ahí hay dos formas de equivocarse: darle una peor que la que ya
+             tiene -queda facturando distinto de lo que ve en la web- o elegir
+             "Embajadores" creyendo que es premium, cuando es la MÁS CARA de
+             las cuatro.
+
+             Se preselecciona la de Odoo. Diego sigue decidiendo: puede
+             cambiarla, y el cartelito le dice de dónde salió. */
+          $sugerida = mayoristas_lista_de_odoo((string)($p['documento'] ?? ''));
+        ?>
         <label for="l<?= (int)$p['id'] ?>">Lista de precios</label>
         <select id="l<?= (int)$p['id'] ?>" name="lista">
           <option value="">General — sin lista propia</option>
           <?php foreach ($nombres as $n): ?>
-            <option value="<?= $e($n) ?>"><?= $e($n) ?></option>
+            <option value="<?= $e($n) ?>"<?= $n === $sugerida ? ' selected' : '' ?>><?= $e($n) ?></option>
           <?php endforeach; ?>
         </select>
+        <?php if ($sugerida !== ''): ?>
+          <p class="sugerida">En Odoo ya se le factura con <strong><?= $e($sugerida) ?></strong>.
+            Viene elegida por eso; cambiala si corresponde otra.</p>
+        <?php endif; ?>
 
         <button class="si" type="submit" name="decision" value="aprobado">Aprobar</button>
         <button class="no" type="submit" name="decision" value="rechazado">Rechazar</button>

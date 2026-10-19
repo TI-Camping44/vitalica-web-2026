@@ -145,10 +145,24 @@ do {
        varios megas que a veces corta por timeout, y cuando corta no se sabe
        si quedó a la mitad. */
     $tanda = odoo_ejecutar($cfg, $uid, 'res.partner', 'search_read', [$dominio], [
-        'fields' => ['name', 'vat', 'city', 'street', 'street2'],
+        /* property_product_pricelist es la lista que tiene asignada ese
+           contacto: Diego Kemper tiene Retail 3, otro tiene Público. La web no
+           la usa para mostrar precios —eso sería regalar la tabla a quien
+           escriba un RUC de una factura— sino para dos cosas:
+
+             · avisarle a la persona que TIENE precio especial, sin el número,
+               e invitarla a entrar a su cuenta;
+             · y rellenarle a Diego la lista cuando aprueba una cuenta
+               mayorista, en vez de que la elija a dedo.
+
+           Va con el contexto de empresa porque sin él Odoo rechaza la lectura:
+           "no tiene acceso 'leer' a Lista de precios". */
+        'fields' => ['name', 'vat', 'city', 'street', 'street2',
+                     'property_product_pricelist', 'email'],
         'limit'  => 500,
         'offset' => $pagina * 500,
         'order'  => 'id asc',
+        'context' => ['allowed_company_ids' => [$emp]],
     ]);
     $contactos = array_merge($contactos, $tanda);
     $pagina++;
@@ -171,10 +185,40 @@ foreach ($contactos as $p) {
     $calle2 = trim((string)($p['street2'] ?: ''));
     if ($calle2 !== '') $calle = trim($calle . ' ' . $calle2);
 
+    /* La lista asignada, por nombre. Se guarda el nombre y no el id porque es
+       lo que entiende el resto del sitio: precios_mayorista va por nombre de
+       lista, y mayoristas.php ofrece esos mismos nombres.
+
+       'Público' y las que están en dólares no cuentan como precio especial:
+       la primera es el precio de góndola y las segundas no se pueden mostrar
+       en un sitio que cobra en guaraníes. */
+    $lista = is_array($p['property_product_pricelist'] ?? null)
+           ? trim((string)($p['property_product_pricelist'][1] ?? '')) : '';
+    $lista = preg_replace('/\s*\(PYG\)\s*$/', '', $lista);      // "Retail 3 (PYG)" → "Retail 3"
+    if ($lista === 'Público' || stripos($lista, 'USD') !== false) $lista = '';
+
+    /* EL CORREO VA HASHEADO, Y SOLO SI HAY LISTA  ·  19/10/2026
+       ------------------------------------------------------------------------
+       Sirve para una sola cosa: cuando alguien entra a su cuenta y su documento
+       coincide con un contacto de Odoo que tiene lista, comprobar que además
+       sea el dueño de ese correo. Sin eso, cualquiera se registra con el RUC de
+       un comercio —que está impreso en sus facturas— y compra a su precio.
+
+       Se guarda el SHA-256, no el correo. Así el archivo sigue sin ser una
+       lista de direcciones aprovechable: para saber si un correo está, hay que
+       conocerlo de antemano y preguntar, que es justo lo que hace el sitio.
+
+       Y solo para los 48 que tienen lista. Los otros 5.400 no lo necesitan, y
+       lo que no está no se puede filtrar. */
+    $correo = mb_strtolower(trim((string)($p['email'] ?: '')));
+    $hash   = ($lista !== '' && $correo !== '') ? hash('sha256', $correo) : '';
+
     $fila = [
         'n' => trim((string)($p['name'] ?? '')),      // razón social
         'c' => ciudad_limpia((string)($p['city'] ?: '')),
         'd' => $calle,
+        'l' => $lista,                                 // lista de precios, o ''
+        'e' => $hash,                                  // sha256 del correo, o ''
     ];
     if ($fila['n'] === '') continue;
 
@@ -183,7 +227,12 @@ foreach ($contactos as $p) {
            y otra sin nada, la primera le sirve a la persona y la segunda no. */
         $repetidos[$ruc] = ($repetidos[$ruc] ?? 1) + 1;
         $viejo = $porRuc[$ruc];
-        $peso = fn($f) => ($f['c'] !== '' ? 1 : 0) + ($f['d'] !== '' ? 1 : 0);
+        /* Tener lista asignada pesa el doble que tener ciudad o dirección: de
+           dos fichas del mismo RUC, la que dice "Retail 3" es la que sabe algo
+           que las otras no, y perderla sería no reconocer a un cliente que sí
+           tiene precio acordado. */
+        $peso = fn($f) => ($f['c'] !== '' ? 1 : 0) + ($f['d'] !== '' ? 1 : 0)
+                        + ($f['l'] !== '' ? 2 : 0);
         if ($peso($fila) <= $peso($viejo)) continue;
     }
     $porRuc[$ruc] = $fila;

@@ -342,10 +342,34 @@
 
   function varianteActual() {
     if (!variantes.length) return null;
+
     var v = variantes.find(function (x) {
       return (!saborSel || x.sabor === saborSel) && (!tamanoSel || x.tamano === tamanoSel);
     });
-    return v || variantes[0];
+    if (v) return v;
+
+    /* EL SABOR MANDA SOBRE LA PRESENTACIÓN  ·  19/10/2026
+       ------------------------------------------------------------------
+       Acá había un `return v || variantes[0]`. Cuando la combinación no
+       existía —y existían caminos para llegar a eso— devolvía la primera
+       variante del producto EN SILENCIO: otro sabor, el que viniera
+       primero. El carrito y el pedido salían con un producto que la
+       persona nunca eligió.
+
+       El orden de preferencia ahora es explícito:
+
+         1. la combinación exacta;
+         2. cualquiera del SABOR elegido, aunque sea otra presentación;
+         3. recién al final, la primera.
+
+       Sabor y presentación no valen lo mismo. Mandar 700 g en vez de
+       2270 g es un error de tamaño que se ve y se corrige; mandar vainilla
+       en vez de chocolate es mandar otro producto. */
+    if (saborSel) {
+      var mismoSabor = variantes.find(function (x) { return x.sabor === saborSel; });
+      if (mismoSabor) return mismoSabor;
+    }
+    return variantes[0];
   }
 
   /* El precio unitario de la variante elegida, como número. Lo escribe
@@ -480,7 +504,31 @@
         pv = Datos.precioPorCantidad(v.codigo, cantidad(), pv);
       }
 
-      if (pv != null) {
+      /* EL PRECIO ESPECIAL SE MUESTRA COMO TAL  ·  19/10/2026
+         ------------------------------------------------------------------
+         Pedido de Diego. Hasta hoy, un cliente con lista acordada veía el
+         número bajo y nada más: no sabía que era un precio especial. Un
+         descuento que no se ve es un descuento que no agradece nadie.
+
+         Ahora ve el de góndola tachado y abajo el suyo.
+
+         Esto es solo para quien tiene la sesión iniciada y lista asignada.
+         Al que escribe un RUC en el formulario se le avisa que tiene precio
+         especial, pero NO se le muestra el número: un RUC está impreso en
+         todas las facturas de esa empresa. Ver api/ruc.php. */
+      var dos = Datos.preciosDe ? Datos.preciosDe(v.codigo, cantidad()) : null;
+
+      if (dos && dos.especial != null) {
+        precioUnitario = dos.especial;
+        elPrecio.innerHTML =
+          '<s class="precio-antes precio-antes--arriba">' +
+            Vitalica.formatearGs(dos.gondola) +
+          '</s>' +
+          '<span class="precio-especial">' + Vitalica.formatearGs(dos.especial) + '</span>' +
+          '<span class="precio-especial__lbl">Tu precio</span>';
+        if (elNota) { elNota.hidden = true; }
+
+      } else if (pv != null) {
         // Precio exacto de la variante elegida. Sin "Desde": ya no hay dudas.
         // Si hay promo vigente, se aplica sobre ESTE precio (no sobre el más
         // barato del producto) y se muestra el de lista tachado al lado.
@@ -533,7 +581,29 @@
        promos, "Desde" y precio por variante sigue viviendo en un solo lugar.
 
        El <span> se escribe siempre; que se vea o no lo decide el CSS. */
+    /* EL BOTÓN DICE QUÉ SE ESTÁ AGREGANDO  ·  19/10/2026
+       ----------------------------------------------------------------------
+       La ficha abre con el primer sabor ya elegido. Quien no toca los botones
+       y aprieta "Agregar" se lleva ese, sin enterarse de que había que elegir
+       — y después el pedido sale con un sabor que la persona nunca quiso.
+
+       El botón ahora lo dice: "Agregar al carrito · Cookies · 700 g". No
+       obliga a nada ni agrega un paso; solo pone a la vista lo que está por
+       pasar, justo donde la persona está mirando cuando decide. */
     var elBoton = cont.querySelector('[data-agregar]');
+    if (elBoton && v) {
+      var spanV = elBoton.querySelector('.btn__variante');
+      if (!spanV) {
+        spanV = document.createElement('span');
+        spanV.className = 'btn__variante';
+        elBoton.appendChild(spanV);
+      }
+      var partes = [];
+      if (v.sabor)  partes.push(v.sabor);
+      if (v.tamano) partes.push(v.tamano);
+      spanV.textContent = partes.length ? partes.join(' · ') : '';
+    }
+
     if (elBoton && elPrecio) {
       var spanP = elBoton.querySelector('.btn__precio');
       if (!spanP) {
@@ -618,6 +688,28 @@
         if (posibles.indexOf(tamanoSel) === -1 && posibles.length) tamanoSel = posibles[0];
       } else {
         tamanoSel = b.dataset.valor;
+
+        /* Y LO MISMO AL REVÉS  ·  19/10/2026
+           --------------------------------------------------------------
+           Esta rama no comprobaba nada. Si alguien elegía Chocolate Dubai
+           —que solo viene en 700 g— y después tocaba 2270 g, quedaba una
+           combinación que no existe. varianteActual() no la encontraba y
+           caía en variantes[0], o sea el PRIMER sabor del producto.
+
+           Resultado: el carrito y el pedido salían con un sabor que la
+           persona nunca eligió. Eso no es un número mal mostrado, es
+           despachar otra cosa.
+
+           Si el sabor elegido no viene en esta presentación, se pasa al
+           primero que sí la tenga. Se cambia lo que la persona NO acaba de
+           tocar, igual que en la rama de arriba. */
+        var conEseTamano = variantes.filter(function (v) {
+          return v.tamano === tamanoSel;
+        });
+        var sigueExistiendo = conEseTamano.some(function (v) {
+          return v.sabor === saborSel;
+        });
+        if (!sigueExistiendo && conEseTamano.length) saborSel = conEseTamano[0].sabor;
       }
       refrescar();
     });
@@ -628,6 +720,18 @@
   function agregarAlCarrito() {
     var v = varianteActual();
     Carrito.agregar(p.id, cantidad(), v ? v.codigo : null);
+
+    /* AddToCart para Meta. Si la persona rechazó las cookies esto no hace
+       nada: el aviso vive en analitica.js y ahí se decide. */
+    if (window.VitalicaCookies && VitalicaCookies.evento) {
+      VitalicaCookies.evento('AddToCart', {
+        content_ids: [v ? v.codigo : p.id],
+        content_name: p.nombre,
+        content_type: 'product',
+        value: precioUnitario || p.precio || 0,
+        currency: 'PYG'
+      });
+    }
     if (Vitalica.abrirCarrito) Vitalica.abrirCarrito();
   }
   cont.querySelector('[data-agregar]').addEventListener('click', agregarAlCarrito);
@@ -1540,5 +1644,22 @@
       contRel.innerHTML = rel.map(function (x) { return Vitalica.cardProducto(x); }).join('');
       if (wrap) wrap.hidden = false;
     }
+  }
+
+  /* ViewContent: "esta persona miró este producto"  ·  19/10/2026
+     Es el evento con el que marketing arma el público de "vio un producto en
+     los últimos 30 días". Va al final, cuando la ficha ya se pintó: antes
+     sería avisar de algo que todavía no pasó.
+
+     Si rechazaron las cookies, no hace nada. */
+  if (window.VitalicaCookies && VitalicaCookies.evento) {
+    var vIni = varianteActual();
+    VitalicaCookies.evento('ViewContent', {
+      content_ids: [vIni ? vIni.codigo : p.id],
+      content_name: p.nombre,
+      content_type: 'product',
+      value: p.precio || 0,
+      currency: 'PYG'
+    });
   }
 })();

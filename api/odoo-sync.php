@@ -29,10 +29,12 @@ $guardado  = null;
 $error     = '';
 $generado  = '';
 
-/* Lo que dejó herramientas/sync-mayorista.php y subió con el paquete. */
-$archivoDatos = __DIR__ . '/datos-mayorista.php';
-$hayArchivo   = is_readable($archivoDatos);
-$fechaArchivo = $hayArchivo ? date('d/m/Y H:i', (int)filemtime($archivoDatos)) : '';
+/* Los precios que trajo Apps Script del sync diario, o -mientras convivan las
+   dos formas- el archivo que subía Facundo a mano. Ver api/datos-fuente.php. */
+require_once __DIR__ . '/datos-fuente.php';
+$datosMay    = fuente_mayorista();
+$hayArchivo  = !empty($datosMay['filas']);
+$fechaArchivo = fuente_fecha($datosMay);
 
 /* Token por sesión: sin esto, un enlace preparado podría hacer que quien está
    conectado reescriba los precios sin enterarse. */
@@ -50,12 +52,12 @@ if (($_POST['accion'] ?? '') !== '') {
            el paquete, porque este servidor no puede salir a Odoo: su firewall
            rechaza la conexión en 2 ms, antes de que el paquete salga.
            Ver api/odoo-diagnostico.php. */
-        if (!is_readable($archivoDatos)) {
-            $error = 'No está api/datos-mayorista.php. Lo genera '
-                   . 'herramientas/sync-mayorista.php y sube con el paquete.';
+        if (!$hayArchivo) {
+            $error = 'Todavía no hay precios guardados. Los trae Apps Script una vez '
+                   . 'por día; si hace falta ya, corré puenteSyncMayorista allá.';
         } else {
-            $d = require $archivoDatos;
-            $filas = is_array($d) ? (array)($d['filas'] ?? []) : [];
+            $d = $datosMay;
+            $filas = (array)($d['filas'] ?? []);
             if (!$filas) {
                 $error = 'El archivo está pero no tiene precios adentro. Volvé a generarlo.';
             } else {
@@ -178,15 +180,14 @@ $gs = fn($n): string => 'Gs. ' . number_format((float)$n, 0, ',', '.');
         </button>
       </form>
       <p class="nota" style="margin-top:10px">
-        <code>datos-mayorista.php</code>, subido el <strong><?= $e($fechaArchivo) ?></strong>.
-        Lo genera <code>herramientas/sync-mayorista.php</code> desde la máquina de
-        sistemas y viaja en el paquete.
+        Traídos de Odoo<?= $fechaArchivo !== '' ? ' el <strong>' . $e($fechaArchivo) . '</strong>' : '' ?>.
+        El sync corre solo una vez por día; nadie tiene que subir nada.
       </p>
     <?php else: ?>
       <div class="aviso aviso--ojo" style="margin:0">
-        <strong>Falta <code>api/datos-mayorista.php</code>.</strong>
-        Se genera corriendo <code>php herramientas/sync-mayorista.php</code> en la
-        máquina de sistemas, y sube con el paquete como cualquier otro archivo.
+        <strong>Todavía no hay precios guardados.</strong>
+        Los trae Apps Script una vez por día. Si hacen falta ahora, hay que correr
+        <code>puenteSyncMayorista</code> a mano desde el editor del puente.
       </div>
     <?php endif; ?>
   </div>

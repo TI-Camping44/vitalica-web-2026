@@ -245,6 +245,26 @@ const Vitalica = {
             // Si hay una promo vigente, el precio de lista se muestra tachado
             // al lado: sin la referencia, un descuento no se percibe.
             (function (pr, self) {
+              /* EL PRECIO ESPECIAL, TAMBIÉN EN LA GRILLA  ·  19/10/2026
+                 ----------------------------------------------------------
+                 Va primero porque manda sobre la promo: un descuento de
+                 campaña no se suma al precio acordado, ya está adentro.
+                 Misma regla que en data.js.
+
+                 Sin esto, la grilla mostraba góndola y la ficha mostraba el
+                 especial. El mismo producto con dos números distintos en dos
+                 pantallas es la clase de cosa que hace que alguien no termine
+                 de comprar. */
+              var dos = Datos.preciosDeProducto
+                      ? Datos.preciosDeProducto(p.id, p.precio) : null;
+              if (dos && dos.especial != null) {
+                return '<s class="precio-antes precio-antes--arriba">' +
+                         self.formatearGs(dos.gondola) + '</s>' +
+                       '<span class="precio precio--especial">' +
+                         (p.precioDesde ? 'Desde ' : '') + self.formatearGs(dos.especial) +
+                       '</span>' +
+                       '<span class="precio-especial__lbl">Tu precio</span>';
+              }
               if (pr.precioAntes == null) {
                 return '<span class="precio">' + (p.precioDesde ? 'Desde ' : '') + self.formatearGs(p.precio) + '</span>';
               }

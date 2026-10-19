@@ -75,7 +75,7 @@
       aviso = null;
     }
 
-    function mostrarAviso(razonSocial) {
+    function mostrarAviso(razonSocial, especial) {
       quitarAviso();
       var ancla = o.dondeAvisar || o.inpDoc;
       aviso = document.createElement('p');
@@ -86,8 +86,22 @@
          con dos puntos se ve a un metro de distancia. */
       var nombre = String(razonSocial || '').trim();
       var cierre = /[.!?]$/.test(nombre) ? '' : '.';
-      aviso.innerHTML = 'Te reconocimos: <strong>' + texto(nombre) + '</strong>' + cierre +
-                        ' Revisá que los datos estén bien.';
+      var html = 'Te reconocimos: <strong>' + texto(nombre) + '</strong>' + cierre +
+                 ' Revisá que los datos estén bien.';
+
+      /* PRECIO ESPECIAL: SE AVISA, NO SE MUESTRA  ·  19/10/2026
+         --------------------------------------------------------------------
+         El servidor manda un sí o un no, nunca el precio ni el nombre de la
+         lista, porque en este momento quien escribe el RUC es un desconocido
+         y ese número está impreso en todas las facturas de la empresa.
+
+         Lo que sí se puede hacer es decírselo y llevarlo a donde el precio se
+         le puede mostrar: su cuenta. Ahí ya demostró quién es. */
+      if (especial) {
+        html += '<br><strong>Tenés precio especial acordado con Vitalica.</strong> ' +
+                '<a href="cuenta.html">Entrá a tu cuenta</a> y lo ves aplicado en todo el sitio.';
+      }
+      aviso.innerHTML = html;
       if (ancla.parentNode) ancla.parentNode.insertBefore(aviso, ancla.nextSibling);
     }
 
@@ -125,7 +139,7 @@
           poner(destinos.ciudad,    d.ciudad);
           poner(destinos.direccion, d.direccion);
 
-          mostrarAviso(d.nombre);
+          mostrarAviso(d.nombre, !!d.especial);
         })
         .catch(function () { /* sin red: el formulario queda como estaba */ });
     }

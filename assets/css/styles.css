@@ -3169,6 +3169,37 @@ p { color: var(--color-tinta); }
 .carrito-item__unit .precio-antes,
 .resumen-linea .precio-antes { font-size: 0.85em; }
 
+/* ---------------------------------------------------------------------------
+   PRECIO ESPECIAL  ·  19/10/2026
+   El de góndola va ARRIBA y tachado; el suyo abajo, grande. Al revés —el
+   tachado al lado, como en las promos— el ojo lee primero el número grande
+   y no entiende de dónde sale el descuento. Acá la secuencia importa:
+   "esto cuesta / vos pagás".
+   --------------------------------------------------------------------------- */
+.precio-antes--arriba {
+  display: block;
+  margin-left: 0;
+  font-size: 0.5em;          /* el contenedor es grande: esto lo baja a texto normal */
+  line-height: 1.2;
+}
+.precio-especial { display: block; }
+
+/* En la tarjeta del catálogo el contenedor es más chico que en la ficha, así
+   que el tachado y la etiqueta necesitan sus propios tamaños: con los de la
+   ficha quedaban microscópicos. */
+.card-producto__precio .precio-antes--arriba { font-size: 0.8rem; }
+.card-producto__precio .precio--especial { display: block; }
+.card-producto__precio .precio-especial__lbl { font-size: 0.62rem; }
+.precio-especial__lbl {
+  display: block;
+  font-size: 0.32em;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--color-exito);
+  line-height: 1.4;
+}
+
 
 /* --- Panel de administrador: campos nuevos de la sección de campañas --- */
 .admin-campo select,
@@ -4172,6 +4203,19 @@ p { color: var(--color-tinta); }
    rediseño (assets/css/tema-2026.css) y ahí se enciende. */
 .btn__precio { display: none; }
 
+/* Qué variante se está por agregar, dentro del botón  ·  19/10/2026.
+   En una línea aparte y más chico: el botón sigue diciendo "Agregar al
+   carrito" como acción, y debajo aclara sobre qué. */
+.btn__variante {
+  display: block;
+  font-size: 0.72em;
+  font-weight: 600;
+  opacity: .82;
+  margin-top: 2px;
+  letter-spacing: .01em;
+}
+.btn__variante:empty { display: none; }
+
 
 /* ==========================================================================
    40. MEDIDOR DE ENVÍO GRATIS (carrito drawer)
@@ -5028,6 +5072,33 @@ body.con-visor { overflow: hidden; }
   color: var(--color-tinta-suave);
   font-size: var(--fs-xs);
 }
+/* La factura dentro del pedido, en la cuenta del cliente  ·  19/10/2026.
+   El CDC parte palabras porque son 44 dígitos seguidos: sin esto desborda
+   la fila en celular. */
+.cuenta__factura {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: #F4F6F8;
+  border-radius: 8px;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
+.cuenta__factura strong { display: block; }
+.cuenta__cdc {
+  display: block;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.78em;
+  color: var(--color-tinta-suave);
+  word-break: break-all;
+  margin-top: 2px;
+}
+.cuenta__cdc-link {
+  display: inline-block;
+  margin-top: 4px;
+  font-weight: 600;
+  color: var(--color-primario);
+}
+
 .cuenta__pedido-der { display: flex; align-items: center; gap: var(--space-3); }
 .cuenta__pedido-total { font-weight: 700; font-variant-numeric: tabular-nums; }
 .cuenta__pedido-estado {

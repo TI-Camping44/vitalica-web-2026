@@ -82,6 +82,10 @@
 const PUENTE_PERMITIDO = {
   'res.partner':            ['search_read', 'search_count', 'create', 'write'],
   'sale.order':             ['create', 'search_read', 'write'],
+  /* Solo LEER facturas, y nada más. Se usa para traer el número y el CDC al
+     panel y a la cuenta del cliente. Crear o modificar una factura desde la
+     web no tiene por qué poder hacerse nunca: eso es contabilidad. */
+  'account.move':           ['search_read'],
   'sale.order.line':        ['create', 'search_read'],
   'product.product':        ['search_read', 'search_count'],
   'product.template':       ['search_read'],
@@ -508,10 +512,22 @@ function puenteEmpujarPedidos() {
 
   Logger.log('Pedidos esperando: ' + pend.pedidos.length);
   if (!pend.pedidos.length) {
-    Logger.log('No hay nada que mandar. Todo en orden.');
-    return;   // sin ruido en la planilla: esto pasa cada cinco minutos
+    Logger.log('No hay pedidos nuevos para mandar.');
   }
 
+  /* OJO CON EL `return` QUE HABÍA ACÁ  ·  19/10/2026
+     ----------------------------------------------------------------------
+     Cuando no había pedidos nuevos esta función se iba, y como la vuelta
+     -puenteTraerEstados_- está al final, no se ejecutaba nunca. Lo normal es
+     que no haya pedidos nuevos: o sea que la vuelta solo corría en el minuto
+     exacto en que alguien compraba.
+
+     Resultado: S01093 se confirmó, se entregó y se facturó en Odoo, y el
+     panel de la web siguió diciendo "Nuevo".
+
+     Las dos mitades son independientes y las dos tienen que correr siempre.
+     Por eso ahora el bucle se saltea solo si no hay nada, en vez de cortar
+     la función entera. */
   for (var i = 0; i < pend.pedidos.length; i++) {
     var ped = pend.pedidos[i];
     var t0 = Date.now();
@@ -543,6 +559,130 @@ function puenteEmpujarPedidos() {
     }
   }
   Logger.log('Listo.');
+
+  /* Y antes de irse, la vuelta: qué pasó en Odoo con los que ya mandamos. */
+  puenteTraerEstados_(url, sec);
+}
+
+
+/* ==========================================================================
+   LA VUELTA  ·  19/10/2026
+   --------------------------------------------------------------------------
+   Hasta hoy esto iba en un solo sentido. El pedido llegaba a Odoo, Ilana
+   confirmaba la cotización, pasaba a "Orden de venta"... y el panel de la web
+   seguía diciendo "Nuevo". El cliente, en "Tus pedidos", también.
+
+   Ahora en la misma pasada se pregunta por los que ya están en Odoo y no
+   terminaron, y si cambiaron, se le avisa a la web.
+
+   Va dentro del mismo disparador a propósito: un segundo disparador es otra
+   cosa que configurar, que se olvida, y que un día alguien borra sin saber
+   qué hacía.
+   ========================================================================== */
+
+/* De los tres campos de Odoo al único estado que maneja el panel.
+   El orden de las comprobaciones importa: cancelado gana sobre todo, y la
+   entrega gana sobre la confirmación. */
+function puenteEstadoWeb_(o) {
+  if (o.state === 'cancel') return 'cancelado';
+
+  if (o.state === 'sale') {
+    if (o.delivery_status === 'full')    return 'entregado';
+    if (o.delivery_status === 'started' ||
+        o.delivery_status === 'partial') return 'enviado';
+    return 'confirmado';
+  }
+
+  /* 'sent' es cotización enviada al cliente: alguien ya lo contactó. */
+  if (o.state === 'sent') return 'contactado';
+
+  /* draft y to_approve_manager no mueven nada: el pedido todavía no se
+     confirmó y el panel puede estar más adelantado por trabajo del vendedor. */
+  return '';
+}
+
+function puenteTraerEstados_(url, sec) {
+  var r = puenteWebPost_(url, { secreto: sec, accion: 'seguimiento' });
+  if (!r || !r.ok || !r.pedidos || !r.pedidos.length) return;
+
+  /* Una sola llamada a Odoo para todos, no una por pedido. */
+  var ids = r.pedidos.map(function (p) { return Number(p.odoo_id); });
+  var enOdoo = odooCall_('sale.order', 'search_read', [[['id', 'in', ids]]],
+                 puenteContextoVitalica_({
+                   fields: ['id', 'name', 'state', 'delivery_status', 'invoice_ids'] }));
+
+  var porId = {};
+  for (var i = 0; i < enOdoo.length; i++) porId[enOdoo[i].id] = enOdoo[i];
+
+  /* LAS FACTURAS, EN UNA SOLA LLAMADA  ·  19/10/2026
+     ----------------------------------------------------------------------
+     Se juntan los ids de factura de TODOS los pedidos y se piden de una vez,
+     en vez de una llamada por pedido. Con cuarenta pedidos serían cuarenta
+     llamadas a Odoo por minuto, y Apps Script tiene seis minutos por
+     ejecución.
+
+     Solo se piden las de los pedidos que todavía no tienen factura guardada:
+     una vez que está, no cambia. */
+  var faltaFactura = {};
+  var idsFactura = [];
+  for (var k = 0; k < r.pedidos.length; k++) {
+    if (r.pedidos[k].factura) continue;                 // ya la tiene
+    var oo = porId[Number(r.pedidos[k].odoo_id)];
+    if (!oo || !oo.invoice_ids || !oo.invoice_ids.length) continue;
+    faltaFactura[r.pedidos[k].numero] = oo.invoice_ids[0];
+    idsFactura.push(oo.invoice_ids[0]);
+  }
+
+  var porFactura = {};
+  if (idsFactura.length) {
+    /* 'posted' = asentada. Una factura en borrador todavía no existe para la
+       DNIT y no tiene CDC: mandarla sería darle al cliente un número que
+       puede cambiar. */
+    var facturas = odooCall_('account.move', 'search_read',
+      [[['id', 'in', idsFactura], ['state', '=', 'posted']]],
+      puenteContextoVitalica_({ fields: ['id', 'name', 'cdc'] }));
+    for (var m = 0; m < facturas.length; m++) porFactura[facturas[m].id] = facturas[m];
+  }
+
+  var cambios = 0;
+  for (var j = 0; j < r.pedidos.length; j++) {
+    var ped = r.pedidos[j];
+    var o = porId[Number(ped.odoo_id)];
+    if (!o) continue;
+
+    var nuevo = puenteEstadoWeb_(o);
+
+    /* La factura de este pedido, si la encontramos recién. */
+    var fac = porFactura[faltaFactura[ped.numero]] || null;
+
+    /* Se manda si cambió el estado O si hay factura nueva. Un pedido ya
+       entregado puede facturarse después, y esa factura tiene que llegar
+       igual aunque el estado no se mueva. */
+    if ((!nuevo || nuevo === ped.estado) && !fac) continue;
+
+    var carga = { secreto: sec, accion: 'estado', numero: ped.numero,
+                  estado: nuevo || ped.estado };
+    if (fac) {
+      carga.factura = fac.name;
+      carga.factura_cdc = fac.cdc || '';
+    }
+
+    var resp = puenteWebPost_(url, carga);
+    /* La web puede rechazar el cambio de estado por no ir para atrás: eso no
+       es un error, y la factura se guarda igual. */
+    if (resp && resp.ok) {
+      if (resp.cambio) {
+        cambios++;
+        puenteAnotar_('ESTADO', ped.numero, o.name + ': ' + ped.estado + ' → ' + nuevo, 0);
+        Logger.log('  ' + ped.numero + ' (' + o.name + '): ' + ped.estado + ' → ' + nuevo);
+      }
+      if (fac) {
+        puenteAnotar_('FACTURA', ped.numero, fac.name, 0);
+        Logger.log('  ' + ped.numero + ' → factura ' + fac.name);
+      }
+    }
+  }
+  if (cambios) Logger.log('Estados actualizados: ' + cambios);
 }
 
 /** Arma el presupuesto en Odoo y devuelve su id. */
@@ -671,15 +811,396 @@ function puenteWebPost_(url, cuerpo) {
 
 /** Instala el disparador de pedidos. Correr UNA sola vez. */
 function puenteCrearDisparadorPedidos() {
+  /* Si ya hay uno, se BORRA y se crea de nuevo. Antes salía sin hacer nada y
+     eso dejaba el disparador viejo —el de cinco minutos— corriendo para
+     siempre: cambiar el número acá no servía de nada hasta que alguien lo
+     borrara a mano desde el panel de disparadores. */
   var ya = ScriptApp.getProjectTriggers();
   for (var i = 0; i < ya.length; i++) {
     if (ya[i].getHandlerFunction() === 'puenteEmpujarPedidos') {
-      Logger.log('El disparador de pedidos ya estaba instalado.');
-      return;
+      ScriptApp.deleteTrigger(ya[i]);
+      Logger.log('Saqué el disparador anterior.');
     }
   }
-  ScriptApp.newTrigger('puenteEmpujarPedidos').timeBased().everyMinutes(5).create();
-  Logger.log('Listo: los pedidos se mandan a Odoo cada 5 minutos.');
+  /* CADA MINUTO, NO CADA CINCO  ·  19/10/2026
+     ------------------------------------------------------------------------
+     Empezó en cinco y la primera prueba con Diego fue "llega pero tarda
+     muchísimo". Tenía razón: cinco minutos mirando Odoo sin que aparezca nada
+     se sienten eternos, sobre todo cuando estás mostrando que funciona.
+
+     Uno es el mínimo que permite Apps Script. Son 1.440 corridas por día, y
+     las que no encuentran nada salen en uno o dos segundos sin escribir en la
+     planilla: unos 40 minutos de ejecución diarios contra las 6 horas que da
+     Workspace. Entra holgado.
+
+     Más rápido que esto no se puede por disparador. Si algún día hace falta
+     que sea instantáneo, habría que avisarle a Apps Script desde la web al
+     guardar el pedido — y eso choca con que el puente tarda entre 4 y 14
+     segundos en responder, que es justo lo que llevó a hacer una cola. */
+  ScriptApp.newTrigger('puenteEmpujarPedidos').timeBased().everyMinutes(1).create();
+  Logger.log('Listo: los pedidos se mandan a Odoo cada minuto.');
+}
+
+
+/* ==========================================================================
+   EL SYNC DIARIO  ·  19/10/2026
+   --------------------------------------------------------------------------
+   Esto reemplaza las tres herramientas que Facundo corría a mano en su
+   máquina y después subía por cPanel:
+
+       sync-clientes.php   → las fichas de clientes y sus listas de precio
+       sync-mayorista.php  → los precios de Retail 1/2/3 y Embajadores
+       sync-precios.php    → los precios públicos y el stock
+
+   Apps Script llega a los dos lados, así que puede hacer el viaje completo.
+   Corre una vez por día de madrugada y nadie toca nada.
+
+   LO QUE SE MANDA SON DATOS, NO ARCHIVOS
+   --------------------------------------
+   De acá sale una lista de valores. El texto de los archivos lo escribe
+   api/datos.php del lado del servidor, validando número por número. Mandar
+   el archivo ya armado convertiría este script en una forma de escribir
+   código en el servidor, y el secreto que lo protege vive en un config.php
+   de un hosting compartido.
+
+   Se instala con puenteCrearDisparadorDiario(), una sola vez.
+   ========================================================================== */
+
+/** POST a api/datos.php con el tipo y la lista. */
+function puenteMandarDatos_(tipo, datos) {
+  var p = PropertiesService.getScriptProperties();
+  var base = p.getProperty('WEB_COLA_URL');      // .../api/cola.php
+  var sec  = p.getProperty('PUENTE_SECRETO');
+  if (!base || !sec) throw new Error('Faltan WEB_COLA_URL o PUENTE_SECRETO.');
+
+  var url = base.replace(/cola\.php$/, 'datos.php');
+  var r = puenteWebPost_(url, { secreto: sec, tipo: tipo, datos: datos });
+  if (!r || !r.ok) throw new Error('La web rechazó los datos: ' + JSON.stringify(r));
+  return r;
+}
+
+/* --------------------------------------------------------------------------
+   1 · Las fichas de clientes
+   -------------------------------------------------------------------------- */
+function puenteSyncClientes() {
+  var t0 = Date.now();
+  var contactos = [];
+  var pagina = 0, tanda;
+
+  /* De a 500. Una sola llamada con 7.000 registros arma una respuesta de
+     varios megas que a veces corta, y cuando corta no se sabe si quedó a la
+     mitad. NO se filtra por empresa: en este Odoo la libreta de contactos es
+     una sola para Camping 44 y Vitalica. */
+  do {
+    tanda = odooCall_('res.partner', 'search_read',
+      [[['vat', '!=', false], ['customer_rank', '>', 0]]],
+      puenteContextoVitalica_({
+        fields: ['name', 'vat', 'city', 'street', 'street2', 'email',
+                 'property_product_pricelist'],
+        limit: 500, offset: pagina * 500, order: 'id asc'
+      }));
+    contactos = contactos.concat(tanda);
+    pagina++;
+  } while (tanda.length === 500 && pagina < 40);
+
+  Logger.log('Contactos leídos de Odoo: ' + contactos.length);
+
+  var filas = [];
+  for (var i = 0; i < contactos.length; i++) {
+    var c = contactos[i];
+
+    var ruc = String(c.vat || '').toUpperCase().replace(/[^0-9\-]/g, '');
+    if (!/^\d{5,10}-\d$/.test(ruc)) continue;        // cédulas sueltas afuera
+
+    /* La lista asignada. 'Público' y las de dólares no cuentan como precio
+       especial: la primera es el precio de góndola y las segundas no se
+       pueden mostrar en un sitio que cobra en guaraníes. */
+    var lista = Array.isArray(c.property_product_pricelist)
+              ? String(c.property_product_pricelist[1] || '') : '';
+    lista = lista.replace(/\s*\(PYG\)\s*$/, '');
+    if (lista === 'Público' || /USD/i.test(lista)) lista = '';
+
+    /* El correo va HASHEADO y solo si hay lista. Sirve para comprobar que
+       quien dice ser ese RUC es el dueño de ese correo; guardarlo en claro
+       convertiría el archivo en una lista para spam. */
+    var correo = String(c.email || '').toLowerCase().trim();
+    var hash = (lista && correo) ? puenteSha256_(correo) : '';
+
+    var calle = String(c.street || '').trim();
+    var calle2 = String(c.street2 || '').trim();
+    if (calle2) calle = (calle + ' ' + calle2).trim();
+
+    filas.push({
+      ruc: ruc,
+      n: String(c.name || '').trim(),
+      c: puenteCiudad_(String(c.city || '')),
+      d: calle,
+      l: lista,
+      e: hash
+    });
+  }
+
+  var r = puenteMandarDatos_('clientes', filas);
+  puenteAnotar_('SYNC', 'clientes', r.guardados + ' fichas', Date.now() - t0);
+  Logger.log('Guardadas en la web: ' + r.guardados);
+}
+
+/* "ASUNCION (DISTRITO)" → "Asuncion". Odoo las guarda en mayúsculas y con el
+   distrito entre paréntesis; al formulario va como la escribiría una persona. */
+function puenteCiudad_(c) {
+  c = String(c || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+  if (!c) return '';
+  return c.toLowerCase().replace(/(^|\s)(\S)/g, function (m, a, b) {
+    return a + b.toUpperCase();
+  });
+}
+
+/* SHA-256 en hexadecimal, igual que hash('sha256', ...) de PHP, para que los
+   dos lados comparen lo mismo. */
+function puenteSha256_(texto) {
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, texto,
+                                      Utilities.Charset.UTF_8);
+  var s = '';
+  for (var i = 0; i < bytes.length; i++) {
+    var b = (bytes[i] + 256) % 256;
+    s += (b < 16 ? '0' : '') + b.toString(16);
+  }
+  return s;
+}
+
+/* --------------------------------------------------------------------------
+   2 · Los precios mayoristas
+   -------------------------------------------------------------------------- */
+function puenteSyncMayorista() {
+  var t0 = Date.now();
+  var ctx = puenteContextoVitalica_({});
+
+  var nombres = ['Retail 1', 'Retail 2', 'Retail 3', 'Embajadores'];
+  var listas = odooCall_('product.pricelist', 'search_read',
+    [[['name', 'in', nombres]]],
+    puenteContextoVitalica_({ fields: ['id', 'name', 'currency_id'] }));
+
+  var porId = {};
+  for (var i = 0; i < listas.length; i++) {
+    /* Una lista en otra moneda no se trae: mezclar monedas sin conversión es
+       la forma más cara de equivocarse. */
+    var mon = Array.isArray(listas[i].currency_id) ? String(listas[i].currency_id[1]) : '';
+    if (mon && mon.indexOf('PYG') === -1) continue;
+    porId[listas[i].id] = listas[i].name;
+  }
+
+  var ids = Object.keys(porId).map(Number);
+  if (!ids.length) throw new Error('No se encontró ninguna lista en guaraníes.');
+
+  var items = odooCall_('product.pricelist.item', 'search_read',
+    [[['pricelist_id', 'in', ids]]],
+    puenteContextoVitalica_({
+      /* product_tmpl_id va en la lista porque las reglas de Vitalica apuntan
+         al producto, no a la variante. Faltaba, y por eso la primera
+         corrección seguía dando cero: el campo llegaba vacío. */
+      fields: ['pricelist_id', 'applied_on', 'product_id', 'product_tmpl_id',
+               'min_quantity', 'compute_price', 'fixed_price',
+               'date_start', 'date_end'] }));
+
+  /* Solo reglas de PRECIO FIJO. Un porcentaje sobre otra lista, o una regla
+     por categoría, habría que recalcularla acá y el número podría no
+     coincidir con el que factura Odoo.
+
+     LAS DOS FORMAS DE APUNTAR A UN PRODUCTO  ·  19/10/2026
+     ------------------------------------------------------------------
+     La primera versión solo aceptaba '0_product_variant' y trajo CERO
+     precios. Las 200 reglas de Vitalica son '1_product': apuntan al
+     producto (product_tmpl_id) y no a la variante, y en esas el campo
+     product_id viene vacío.
+
+     Se aceptan las dos. Una regla sobre el producto vale para todas sus
+     variantes, así que se emite una fila por cada código de barras. */
+  var hoy = new Date();
+  var crudas = [];
+  var idsVariante = [], idsPlantilla = [];
+
+  for (var j = 0; j < items.length; j++) {
+    var it = items[j];
+    if (it.compute_price !== 'fixed') continue;
+    if (!(Number(it.fixed_price) > 0)) continue;
+    if (it.date_start && new Date(it.date_start) > hoy) continue;
+    if (it.date_end && new Date(it.date_end) < hoy) continue;
+
+    if (it.applied_on === '0_product_variant' && Array.isArray(it.product_id)) {
+      crudas.push(it); idsVariante.push(it.product_id[0]);
+    } else if (it.applied_on === '1_product' && Array.isArray(it.product_tmpl_id)) {
+      crudas.push(it); idsPlantilla.push(it.product_tmpl_id[0]);
+    }
+  }
+
+  /* Los códigos de barras, en una sola llamada para las dos formas. La web
+     identifica cada variante por el código impreso en el producto, no por el
+     id de Odoo. */
+  var prods = odooCall_('product.product', 'search_read',
+    [['|', ['id', 'in', idsVariante], ['product_tmpl_id', 'in', idsPlantilla]]],
+    puenteContextoVitalica_({ fields: ['id', 'barcode', 'name', 'product_tmpl_id'],
+                              limit: 2000 }));
+
+  var porVariante = {};     // id de variante → producto
+  var porPlantilla = {};    // id de plantilla → [productos]
+  for (var k = 0; k < prods.length; k++) {
+    if (!prods[k].barcode) continue;        // sin código no se puede aplicar
+    porVariante[prods[k].id] = prods[k];
+    var t = Array.isArray(prods[k].product_tmpl_id) ? prods[k].product_tmpl_id[0] : null;
+    if (t !== null) {
+      if (!porPlantilla[t]) porPlantilla[t] = [];
+      porPlantilla[t].push(prods[k]);
+    }
+  }
+
+  var filas = [];
+  for (var m = 0; m < crudas.length; m++) {
+    var c = crudas[m];
+    var nombreLista = porId[Array.isArray(c.pricelist_id) ? c.pricelist_id[0] : c.pricelist_id];
+    if (!nombreLista) continue;
+
+    var destino = (c.applied_on === '0_product_variant')
+                ? [porVariante[c.product_id[0]]].filter(Boolean)
+                : (porPlantilla[c.product_tmpl_id[0]] || []);
+
+    for (var n = 0; n < destino.length; n++) {
+      filas.push({
+        lista: nombreLista,
+        codigo: String(destino[n].barcode),
+        nombre: String(destino[n].name || ''),
+        desde: Math.max(1, Number(c.min_quantity) || 1),
+        precio: Math.round(Number(c.fixed_price))
+      });
+    }
+  }
+
+  var r = puenteMandarDatos_('mayorista', filas);
+  puenteAnotar_('SYNC', 'mayorista', r.guardados + ' precios', Date.now() - t0);
+  Logger.log('Precios mayoristas guardados: ' + r.guardados);
+}
+
+/* --------------------------------------------------------------------------
+   3 · Los precios públicos y el stock
+   -------------------------------------------------------------------------- */
+function puenteSyncPrecios() {
+  var t0 = Date.now();
+  var p = PropertiesService.getScriptProperties();
+
+  /* EL MAPEO: QUÉ CÓDIGOS DE BARRAS SON DE QUÉ PRODUCTO
+     ----------------------------------------------------------------------
+     Es el mismo odoo-mapeo.json que usaba la herramienta vieja. Sin él, el
+     sync no sabe que esos cinco códigos del Pure Whey son el mismo producto
+     del sitio en distintos sabores.
+
+     Se busca en dos lugares, en este orden:
+
+       1. Un archivo del proyecto que declare  var ODOO_MAPEO = { ... }
+       2. La propiedad del script ODOO_MAPEO, con el JSON como texto
+
+     Dos caminos porque el primero es más cómodo —se edita como código, con
+     resaltado y validación— y el segundo no obliga a tocar el código para
+     cambiar un dato. Cualquiera sirve; si están los dos, manda el archivo. */
+  var mapa = null;
+
+  if (typeof ODOO_MAPEO !== 'undefined' && ODOO_MAPEO) {
+    mapa = ODOO_MAPEO;
+  } else {
+    try { mapa = JSON.parse(p.getProperty('ODOO_MAPEO') || '{}'); }
+    catch (e) { throw new Error('ODOO_MAPEO no es JSON válido.'); }
+  }
+
+  var codigos = [];
+  for (var id in mapa) {
+    for (var i = 0; i < mapa[id].length; i++) codigos.push(String(mapa[id][i]));
+  }
+  if (!codigos.length) {
+    throw new Error('Falta la propiedad ODOO_MAPEO con los códigos de cada producto.');
+  }
+
+  var prods = odooCall_('product.product', 'search_read',
+    [[['barcode', 'in', codigos]]],
+    puenteContextoVitalica_({
+      fields: ['barcode', 'list_price', 'qty_available'], limit: 2000 }));
+
+  var porCodigo = {};
+  for (var j = 0; j < prods.length; j++) porCodigo[String(prods[j].barcode)] = prods[j];
+
+  var precios = {}, desde = {}, stock = {}, precioVar = {}, stockVar = {};
+
+  for (var pid in mapa) {
+    var min = null, max = null, suma = 0, hubo = false;
+
+    for (var k = 0; k < mapa[pid].length; k++) {
+      var c = String(mapa[pid][k]);
+      var o = porCodigo[c];
+      if (!o) continue;
+
+      var precio = Math.round(Number(o.list_price) || 0);
+      var qty = Math.max(0, Math.round(Number(o.qty_available) || 0));
+
+      /* Un precio en 0 o en 1 Gs no es un precio: es una carga a medias en
+         Odoo. Se saltea para que no arrastre el "desde" del producto. */
+      if (precio > 1) {
+        precioVar[c] = precio;
+        if (min === null || precio < min) min = precio;
+        if (max === null || precio > max) max = precio;
+        hubo = true;
+      }
+      stockVar[c] = qty;
+      suma += qty;
+    }
+
+    if (hubo) {
+      precios[pid] = min;
+      desde[pid] = (max !== min);     // precios distintos → "Desde Gs. X"
+      stock[pid] = suma;
+    }
+  }
+
+  var r = puenteMandarDatos_('precios', {
+    precios: precios, desde: desde, stock: stock,
+    precioVar: precioVar, stockVar: stockVar
+  });
+
+  puenteAnotar_('SYNC', 'precios', Object.keys(precios).length + ' productos', Date.now() - t0);
+  Logger.log('Productos con precio: ' + Object.keys(precios).length);
+  Logger.log('Variantes con precio: ' + Object.keys(precioVar).length);
+}
+
+/* --------------------------------------------------------------------------
+   Los tres juntos, que es lo que corre el disparador.
+   Si uno falla, los otros siguen: que no haya precios mayoristas no es motivo
+   para quedarse sin stock actualizado.
+   -------------------------------------------------------------------------- */
+function puenteSyncDiario() {
+  var tareas = [
+    ['clientes',  puenteSyncClientes],
+    ['mayorista', puenteSyncMayorista],
+    ['precios',   puenteSyncPrecios]
+  ];
+  for (var i = 0; i < tareas.length; i++) {
+    try {
+      Logger.log('— ' + tareas[i][0] + ' —');
+      tareas[i][1]();
+    } catch (err) {
+      var msg = String(err.message || err);
+      puenteAnotar_('ERROR', 'sync ' + tareas[i][0], msg, 0);
+      Logger.log('  FALLÓ: ' + msg);
+    }
+  }
+  Logger.log('Sync diario terminado.');
+}
+
+/** Instala el disparador diario. Correr UNA sola vez. */
+function puenteCrearDisparadorDiario() {
+  var ya = ScriptApp.getProjectTriggers();
+  for (var i = 0; i < ya.length; i++) {
+    if (ya[i].getHandlerFunction() === 'puenteSyncDiario') ScriptApp.deleteTrigger(ya[i]);
+  }
+  /* A las 4 de la mañana: Odoo está quieto, nadie está comprando, y si algo
+     falla hay toda la mañana para arreglarlo antes de que importe. */
+  ScriptApp.newTrigger('puenteSyncDiario').timeBased().atHour(4).everyDays(1).create();
+  Logger.log('Listo: el sync corre todos los días entre las 4 y las 5 de la mañana.');
 }
 
 

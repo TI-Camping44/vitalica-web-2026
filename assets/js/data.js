@@ -147,7 +147,11 @@ const VITALICA_CONFIG = {
   },
 
   // Google Analytics 4 (el mismo ID que ya corre en producción)
-  analytics: { ga4: 'G-TE97P39PW1' },
+  /* metaPixel: el ID que da Events Manager, pedido por Martín el 19/10/2026.
+     Mientras esté vacío el píxel NO se carga y no cambia nada; cuando Daniela
+     pase el número, se pega acá y empieza a andar — siempre detrás del cartel
+     de cookies, igual que GA4. Ver assets/js/analitica.js. */
+  analytics: { ga4: 'G-TE97P39PW1', metaPixel: '' },
 
   /* MOSTRAR RESEÑAS Y RATINGS
      Las estrellas y el "+1.240 opiniones" de la maqueta son inventados.
@@ -2668,10 +2672,98 @@ const Datos = {
     var may = this.precioMayorista(codigo, 1);
     if (may != null) return may;
 
+    return this.precioGondola(codigo);
+  },
+
+  /* El precio de góndola, sin mirar si hay lista mayorista.
+     Existe desde el 19/10/2026 para poder mostrar los dos números juntos:
+     el de góndola tachado y abajo el que le toca a esa persona. Antes
+     precioVariante() era el único camino y devolvía uno u otro, así que el
+     cliente veía el precio bajo sin enterarse de que era un precio especial
+     —y un descuento que no se ve es un descuento que no agradece nadie. */
+  precioGondola: function (codigo) {
     var tabla = (typeof window !== 'undefined' && window.VITALICA_PRECIOS_VARIANTE) || null;
     if (!tabla || codigo == null) return null;
     var v = tabla[codigo];
     return (v == null || v === '') ? null : Number(v);
+  },
+
+  /**
+   * Los dos precios de una variante, para pintarlos juntos.
+   *
+   * Devuelve { gondola, especial } donde especial es null cuando no hay
+   * precio acordado, o cuando el acordado NO es más barato: mostrar "antes
+   * 100.000, tu precio 100.000" es ruido, y "tu precio 120.000" sería una
+   * mala noticia disfrazada de beneficio.
+   */
+  preciosDe: function (codigo, cantidad) {
+    var gondola  = this.precioGondola(codigo);
+    var especial = this.precioMayorista(codigo, cantidad || 1);
+
+    if (especial == null || gondola == null || especial >= gondola) {
+      return { gondola: gondola, especial: null };
+    }
+    return { gondola: gondola, especial: especial };
+  },
+
+  /**
+   * Lo mismo pero para un PRODUCTO entero, que es lo que muestra la tarjeta
+   * del catálogo: el precio más barato entre sus variantes.
+   *
+   * Existe desde el 19/10/2026 porque sin esto la grilla seguía mostrando el
+   * precio de góndola mientras la ficha mostraba el especial. El mismo
+   * producto con dos números distintos en dos pantallas del mismo sitio es
+   * la clase de cosa que hace que alguien no termine de comprar.
+   *
+   * Devuelve { gondola, especial } con especial = null cuando no hay precio
+   * acordado para ninguna variante.
+   */
+  preciosDeProducto: function (idProducto, precioGondolaProducto) {
+    var gondola = (precioGondolaProducto == null) ? null : Number(precioGondolaProducto);
+    if (!this.esMayorista()) return { gondola: gondola, especial: null };
+
+    /* LOS DOS NÚMEROS SALEN DE LA MISMA VARIANTE  ·  19/10/2026
+       ------------------------------------------------------------------
+       La primera versión tomaba el precio mayorista MÁS BARATO entre todas
+       las variantes. Salió a producción y la grilla mostró esto:
+
+           Whey Protein Complex    Gs. 330.000 tachado → Gs. 14.000
+
+       Catorce mil guaraníes. Varios productos tienen un sobre de 35 g, y
+       ese sobre mayorista cuesta más o menos eso: el mínimo lo ganaba
+       siempre el sobre, mientras el precio tachado seguía siendo el de la
+       bolsa de 700 g. Dos presentaciones distintas, una al lado de la otra,
+       como si fueran la misma.
+
+       Ahora se elige UNA variante —la más barata de góndola, que es la que
+       el precio del producto ya representa— y de ESA salen los dos números.
+       Si esa variante no tiene precio mayorista cargado, no se muestra nada
+       especial: antes un número incomparable, mejor ninguno. */
+    if (gondola === null) return { gondola: null, especial: null };
+
+    /* Se busca entre las variantes que valen EXACTAMENTE lo que muestra la
+       tarjeta. En el Whey hay seis que valen 330.000 —las de 700 g en
+       distintos sabores— y nueve que no, incluidos los sobres de 35 g a
+       20.000. El precio del producto representa a las primeras.
+
+       Tomar el mínimo entre todas era lo que ponía "Gs. 14.000" debajo de un
+       "Gs. 330.000" tachado: el mínimo lo ganaba el sobre. Igualando el
+       precio de góndola, los dos números hablan de la misma presentación. */
+    var vs = this.variantes(idProducto);
+    var especial = null;
+
+    for (var i = 0; i < vs.length; i++) {
+      if (this.precioGondola(vs[i].codigo) !== gondola) continue;
+      var e = this.precioMayorista(vs[i].codigo, 1);
+      if (e != null && (especial === null || e < especial)) especial = e;
+    }
+
+    /* Si ninguna variante de ese precio tiene mayorista cargado, no se
+       inventa nada: mejor sin precio especial que con uno incomparable. */
+    if (especial === null || especial >= gondola) {
+      return { gondola: gondola, especial: null };
+    }
+    return { gondola: gondola, especial: especial };
   },
 
   /* ---- PRECIOS MAYORISTAS  ·  12/10/2026 --------------------------------
@@ -2765,8 +2857,18 @@ const Datos = {
 
       /* El precio sale del código de barras, igual que en la ficha. Si Odoo
          todavía no lo publicó, se usa el del producto antes que no mostrar
-         ninguno: una tarjeta sin precio se lee como un error. */
-      var precio = self.precioVariante(s.codigo);
+         ninguno: una tarjeta sin precio se lee como un error.
+
+         GÓNDOLA Y NO precioVariante()  ·  19/10/2026
+         precioVariante() ya devuelve el precio mayorista cuando el cliente
+         tiene lista. Esta tarjeta nacía entonces con el precio especial
+         adentro, sin el de góndola al lado, mientras el resto de la grilla
+         mostraba góndola: Diego veía una tarjeta con un número y las demás
+         con otro, sin explicación.
+
+         Acá va SIEMPRE el de góndola. Quien pone el precio especial —y el
+         tachado arriba— es la tarjeta, en components.js, para todas igual. */
+      var precio = self.precioGondola(s.codigo);
       if (precio == null) precio = padre.precio;
 
       extra.push(Object.assign({}, padre, {

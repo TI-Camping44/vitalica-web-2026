@@ -166,7 +166,8 @@ $odoo = [];
 if ($dentro) {
     try {
         require_once __DIR__ . '/db.php';
-        foreach (db_filas('SELECT numero, odoo_estado, odoo_id, odoo_nota FROM pedidos') as $f) {
+        foreach (db_filas('SELECT numero, odoo_estado, odoo_id, odoo_nota, factura, factura_cdc
+                             FROM pedidos') as $f) {
             $odoo[(string)$f['numero']] = $f;
         }
     } catch (Throwable $e) { $odoo = []; }
@@ -396,6 +397,16 @@ function telWa(string $t): string {
   .odoo--ok{background:var(--verde-bg);color:var(--verde)}
   .odoo--mal{background:var(--rojo-bg);color:var(--rojo)}
   .odoo--espera{background:#EEF1F4;color:var(--suave)}
+
+  /* La factura. Fondo neutro y no verde: que esté facturado no es una
+     novedad buena ni mala, es un dato. El verde está reservado para "entró
+     a Odoo", que sí es algo que puede fallar. */
+  .factura{margin-top:8px;padding:9px 12px;border-radius:9px;background:#F4F6F8;
+           border:1px solid var(--linea);font-size:13px;line-height:1.5}
+  .factura strong{display:block;font-size:13.5px}
+  .factura__cdc{display:block;font-family:ui-monospace,Consolas,monospace;
+                font-size:11.5px;color:var(--tinta);word-break:break-all;margin-top:3px}
+  .factura__ayuda{display:block;font-size:11.5px;color:var(--suave);margin-top:3px}
 
   .dato{margin-bottom:12px;line-height:1.65}
   .dato strong{display:block}
@@ -648,6 +659,26 @@ function telWa(string $t): string {
                 <div class="odoo odoo--<?= $od[0] ?>">
                   <strong><?= h($od[1]) ?></strong>
                   <span><?= h($od[2]) ?></span>
+                </div>
+              <?php endif; ?>
+
+              <?php
+                /* LA FACTURA  ·  19/10/2026
+                   Número y CDC, traídos de Odoo. El CDC va partido en bloques
+                   porque son 44 dígitos seguidos: así se puede leer en voz
+                   alta por teléfono sin perder la cuenta. */
+                $fac = $odoo[(string)$p['numero']] ?? [];
+                $fNum = trim((string)($fac['factura'] ?? ''));
+                if ($fNum !== ''):
+                  $cdc = preg_replace('/\D/', '', (string)($fac['factura_cdc'] ?? ''));
+              ?>
+                <div class="factura">
+                  <strong>Facturado · <?= h($fNum) ?></strong>
+                  <?php if ($cdc !== ''): ?>
+                    <span class="factura__cdc"><?= h(trim(chunk_split($cdc, 4, ' '))) ?></span>
+                    <span class="factura__ayuda">CDC · con este código el cliente
+                      descarga su factura en el portal de la DNIT</span>
+                  <?php endif; ?>
                 </div>
               <?php endif; ?>
             </div>

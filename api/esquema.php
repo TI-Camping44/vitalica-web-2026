@@ -290,6 +290,21 @@ function esquema_tablas(): array
             'odoo_id'     => 'ENTERO NOT NULL DEFAULT 0',
             'odoo_nota'   => 'TEXTO(255) NULL',
 
+            /* LA FACTURA  ·  19/10/2026
+               ----------------------------------------------------------------
+               Cuando Odoo factura el pedido, el número y el CDC vuelven acá.
+
+               El CDC es el código de control de la factura electrónica
+               paraguaya: 44 dígitos con los que el cliente consulta y descarga
+               su KuDE en el portal de la DNIT. Es lo que hace falta para que
+               tenga su comprobante sin que nadie se lo mande a mano.
+
+               El PDF no se puede traer: Odoo bloquea el método que lo genera
+               para las llamadas externas ("Private methods cannot be called
+               remotely"). Por eso se guardan los datos y no el archivo. */
+            'factura'     => "TEXTO(40) NOT NULL DEFAULT ''",
+            'factura_cdc' => "TEXTO(60) NOT NULL DEFAULT ''",
+
             'creado'     => 'FECHA NOT NULL',
             '@fk'        => ['cliente_id -> clientes(id) DESLIGA'],
             '@indices'   => [

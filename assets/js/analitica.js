@@ -68,6 +68,60 @@
     gtag('config', id);
   }
 
+  /* ---------- Cargar el píxel de Meta (solo si aceptaron) ----------
+     Pedido de Martín el 19/10/2026 para poder mostrar anuncios a quien ya
+     visitó un producto y armar públicos parecidos.
+
+     Va exactamente con la misma llave que GA4: si la persona dice que no, el
+     script de Meta NO se pide y no se instala ninguna cookie suya. Por eso
+     está acá adentro y no suelto en el HTML de cada página — un píxel pegado
+     en el <head> se carga siempre y el cartel pasa a ser decorativo.
+
+     El ID sale de data.js → VITALICA_CONFIG.analytics.metaPixel. Vacío
+     significa que todavía no lo configuraron y no se hace nada: el sitio no
+     depende de esto para funcionar. */
+  var pixelCargado = false;
+
+  function cargarPixel() {
+    if (pixelCargado) return;
+    var id = (typeof VITALICA_CONFIG !== 'undefined' &&
+              VITALICA_CONFIG.analytics && VITALICA_CONFIG.analytics.metaPixel) || '';
+    if (!id) return;
+    pixelCargado = true;
+
+    /* El cargador oficial de Meta, tal cual lo entrega Events Manager. No se
+       reescribe "más lindo": si Meta cambia algo, esto se reemplaza entero. */
+    !function (f, b, e, v, n, t, s) {
+      if (f.fbq) return; n = f.fbq = function () {
+        n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments);
+      };
+      if (!f._fbq) f._fbq = n;
+      n.push = n; n.loaded = !0; n.version = '2.0'; n.queue = [];
+      t = b.createElement(e); t.async = !0; t.src = v;
+      s = b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(t, s);
+    }(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
+
+    window.fbq('init', id);
+    window.fbq('track', 'PageView');
+  }
+
+  /**
+   * Un evento del píxel, si está cargado.
+   *
+   * Lo llaman la ficha de producto, el carrito y el checkout. Si la persona
+   * rechazó las cookies, fbq no existe y esto no hace nada: el sitio sigue
+   * andando igual y no se manda nada a Meta. Por eso se pregunta acá y no en
+   * cada lugar que lo usa.
+   *
+   * Los nombres son los que pidió Martín y los que entiende Meta:
+   * ViewContent, AddToCart, InitiateCheckout, Lead, Contact.
+   */
+  function evento(nombre, datos) {
+    try {
+      if (typeof window.fbq === 'function') window.fbq('track', nombre, datos || {});
+    } catch (e) { /* nunca romper la página por una métrica */ }
+  }
+
   /* ---------- El cartel ---------- */
   function mostrarCartel() {
     if (document.querySelector('[data-cookies]')) return;
@@ -79,9 +133,18 @@
     caja.setAttribute('aria-label', 'Aviso de cookies');
     caja.innerHTML =
       '<div class="cookies__texto">' +
-        '<strong>Usamos cookies para medir visitas</strong>' +
-        '<p>Nos ayudan a entender qué se busca en la web y mejorarla. ' +
-           'No las usamos para publicidad. Podés cambiar tu elección cuando quieras. ' +
+        /* EL TEXTO CAMBIÓ CUANDO ENTRÓ EL PÍXEL  ·  19/10/2026
+           --------------------------------------------------------------
+           Decía "No las usamos para publicidad". Era cierto hasta hoy, y
+           dejó de serlo con el píxel de Meta, que existe justamente para
+           mostrar anuncios a quien visitó la web.
+
+           Se cambió el cartel ANTES de instalar el píxel, no después.
+           Aprobado por Martín el 19/10/2026. */
+        '<strong>Usamos cookies para medir visitas y para publicidad</strong>' +
+        '<p>Nos ayudan a entender qué se busca en la web y a mostrarte ' +
+           'nuestros anuncios en otras plataformas. Podés rechazarlas y el ' +
+           'sitio funciona igual. ' +
            '<a href="privacidad.html">Ver política de privacidad</a>.</p>' +
       '</div>' +
       '<div class="cookies__acciones">' +
@@ -97,7 +160,7 @@
     requestAnimationFrame(function () { caja.classList.add('cookies--visible'); });
 
     caja.querySelector('[data-cookies-si]').addEventListener('click', function () {
-      guardar('si'); cerrar(caja); cargarGA();
+      guardar('si'); cerrar(caja); cargarGA(); cargarPixel();
     });
     caja.querySelector('[data-cookies-no]').addEventListener('click', function () {
       guardar('no'); cerrar(caja);
@@ -120,7 +183,7 @@
 
   function iniciar() {
     var d = decision();
-    if (d === 'si') cargarGA();
+    if (d === 'si') { cargarGA(); cargarPixel(); }
     else if (d !== 'no') mostrarCartel();
 
     document.addEventListener('click', function (e) {
@@ -135,5 +198,8 @@
     iniciar();
   }
 
-  window.VitalicaCookies = { reabrir: reabrir, decision: decision };
+  /* `evento` sale afuera para que la ficha, el carrito y el checkout puedan
+     avisar sin saber nada de cookies ni de Meta. Si la persona rechazó, la
+     llamada no hace nada. */
+  window.VitalicaCookies = { reabrir: reabrir, decision: decision, evento: evento };
 })();

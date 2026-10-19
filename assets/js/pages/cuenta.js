@@ -673,10 +673,34 @@
       d.innerHTML =
         '<ul class="cuenta__pedidos">' +
         r.pedidos.map(function (p) {
+          /* LA FACTURA  ·  19/10/2026
+             --------------------------------------------------------------
+             Cuando Odoo factura el pedido, el número y el CDC llegan solos y
+             se muestran acá. El CDC es el código de la factura electrónica:
+             con eso el cliente entra al portal de la DNIT y descarga su
+             comprobante, sin tener que pedírselo a nadie por WhatsApp.
+
+             El PDF no se puede traer de Odoo —bloquea ese método para las
+             llamadas externas— así que esto es lo que sí podemos darle, y
+             alcanza. */
+          var fac = '';
+          if (p.factura) {
+            fac = '<div class="cuenta__factura">' +
+                    '<strong>Factura ' + esc(p.factura) + '</strong>' +
+                    (p.factura_cdc
+                      ? '<span class="cuenta__cdc">CDC ' + esc(p.factura_cdc) + '</span>' +
+                        '<a class="cuenta__cdc-link" ' +
+                           'href="https://ekuatia.set.gov.py/consultas/" ' +
+                           'target="_blank" rel="noopener">Descargala en el portal de la DNIT →</a>'
+                      : '') +
+                  '</div>';
+          }
+
           return '<li class="cuenta__pedido">' +
                    '<div>' +
                      '<strong>' + esc(p.numero) + '</strong>' +
                      '<span class="cuenta__pedido-fecha">' + esc(fechaLinda(p.creado)) + '</span>' +
+                     fac +
                    '</div>' +
                    '<div class="cuenta__pedido-der">' +
                      '<span class="cuenta__pedido-total">' + guaranies(p.total) + '</span>' +

@@ -175,6 +175,98 @@ switch ($accion) {
         cola_responder(['ok' => true]);
     }
 
+    /* LA VUELTA: QUÉ PEDIDOS HAY QUE MIRAR EN ODOO  ·  19/10/2026
+       ------------------------------------------------------------------------
+       Hasta hoy la información iba en un solo sentido. La web empujaba el
+       pedido y ahí se terminaba: Ilana confirmaba la cotización en Odoo, el
+       pedido pasaba a "Orden de venta", y el panel de la web —y el cliente en
+       "Tus pedidos"— seguían diciendo "Nuevo". Dos pantallas mostrando el
+       estado del mismo pedido y contradiciéndose.
+
+       Se devuelven los que ya están en Odoo y todavía no terminaron. Los
+       entregados y los cancelados no se vuelven a preguntar: no van a cambiar
+       más y preguntarlos sería gastar llamadas para siempre. */
+    case 'seguimiento': {
+        /* Se incluye 'factura' para que Apps Script no vuelva a pedirle a Odoo
+           la factura de un pedido que ya la tiene guardada. */
+        $filas = db_filas(
+            "SELECT numero, odoo_id, estado, factura FROM pedidos
+              WHERE odoo_estado = 'hecho' AND odoo_id > 0
+                AND (estado NOT IN ('entregado', 'cancelado') OR factura = '')
+              ORDER BY creado DESC
+              LIMIT 40");
+        cola_responder(['ok' => true, 'pedidos' => $filas]);
+    }
+
+    /* Y acá vuelve lo que Odoo contestó. */
+    case 'estado': {
+        $numero = preg_replace('/[^A-Za-z0-9\-]/', '', (string)($entra['numero'] ?? ''));
+        $nuevo  = (string)($entra['estado'] ?? '');
+        if ($numero === '') cola_responder(['ok' => false, 'error' => 'Falta el número'], 400);
+
+        /* LA FACTURA VIENE EN LA MISMA LLAMADA  ·  19/10/2026
+           --------------------------------------------------------------------
+           Número y CDC, cuando Odoo ya facturó. Se guardan aunque el estado no
+           cambie: un pedido puede quedarse en "entregado" y facturarse después,
+           y esa factura tiene que llegar igual.
+
+           El CDC son 44 dígitos. Es lo que el cliente usa para consultar y
+           descargar su comprobante en el portal de la DNIT, así que se valida
+           que sean solo números antes de guardarlo. */
+        $fNum = mb_substr(trim((string)($entra['factura'] ?? '')), 0, 40);
+        $fCdc = preg_replace('/\D/', '', (string)($entra['factura_cdc'] ?? ''));
+        if ($fNum !== '') {
+            db_consulta('UPDATE pedidos SET factura = ?, factura_cdc = ? WHERE numero = ?',
+                        [$fNum, mb_substr($fCdc, 0, 60), $numero]);
+        }
+
+        $validos = ['nuevo','contactado','confirmado','preparando','enviado','entregado','cancelado'];
+        if (!in_array($nuevo, $validos, true)) {
+            /* Sin estado válido pero con factura: ya se guardó arriba y se
+               contesta bien. No es un error. */
+            cola_responder(['ok' => true, 'cambio' => false, 'factura' => $fNum !== '']);
+        }
+
+        /* NUNCA PARA ATRÁS.
+           Si el vendedor ya marcó "Enviado" a mano y Odoo todavía dice
+           "confirmado", mandarlo para atrás le borraría trabajo hecho y le
+           haría desconfiar del panel. Odoo adelanta el estado, no lo
+           retrocede. La única excepción es cancelado, que es una decisión y
+           no un avance. */
+        $orden = array_flip($validos);
+        $actual = (string)db_valor('SELECT estado FROM pedidos WHERE numero = ?', [$numero]);
+        if ($actual === '') cola_responder(['ok' => false, 'error' => 'No existe ese pedido'], 404);
+
+        $avanza = $nuevo === 'cancelado'
+               || (isset($orden[$actual]) && $orden[$nuevo] > $orden[$actual]);
+
+        if (!$avanza) cola_responder(['ok' => true, 'cambio' => false, 'estado' => $actual]);
+
+        db_consulta('UPDATE pedidos SET estado = ? WHERE numero = ?', [$nuevo, $numero]);
+
+        /* El panel lee el estado de su propio archivo, no de la base, así que
+           hay que escribirlo también ahí o el vendedor no lo ve. Son las dos
+           mitades del mismo dato; ver api/panel.php. */
+        $arch = $carpeta . '/estados.json';
+        $es = [];
+        if (is_file($arch)) {
+            $j = json_decode((string)@file_get_contents($arch), true);
+            if (is_array($j)) $es = $j;
+        }
+        $previo = $es[$numero] ?? [];
+        $es[$numero] = [
+            'estado'      => $nuevo,
+            'responsable' => (string)($previo['responsable'] ?? ''),
+            'nota'        => trim((string)($previo['nota'] ?? '')
+                           . ($previo['nota'] ?? '' ? ' · ' : '') . 'Actualizado desde Odoo'),
+            'actualizado' => date('c'),
+        ];
+        @file_put_contents($arch,
+            json_encode($es, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE), LOCK_EX);
+
+        cola_responder(['ok' => true, 'cambio' => true, 'estado' => $nuevo]);
+    }
+
     case 'error': {
         $numero = preg_replace('/[^A-Za-z0-9\-]/', '', (string)($entra['numero'] ?? ''));
         $nota   = mb_substr(trim((string)($entra['nota'] ?? '')), 0, 255);

@@ -586,6 +586,77 @@ function clientes_es_mayorista(?array $c): bool
     return $c !== null && ($c['mayorista'] ?? 'no') === 'aprobado';
 }
 
+/**
+ * Si en Odoo ya tiene lista acordada, se le aplica sin que nadie apruebe nada.
+ *
+ * POR QUÉ  ·  19/10/2026
+ * ----------------------
+ * La aprobación del panel no es un control de seguridad: es una DECISIÓN
+ * COMERCIAL —con qué precio le vendemos a este comercio—. Y si esa decisión ya
+ * está tomada y escrita en Odoo, volver a tomarla en el panel es un trámite
+ * que no agrega nada y que deja al cliente viendo precio de góndola mientras
+ * espera. Diego esperó seis días.
+ *
+ * Entonces: lista en Odoo → se aplica sola. Sin lista en Odoo → el panel, que
+ * es donde esa decisión todavía no existe y alguien tiene que tomarla.
+ *
+ * LAS DOS LLAVES
+ * --------------
+ * No alcanza con el documento. Nadie verifica que el RUC que alguien carga en
+ * su cuenta sea suyo, y un RUC está impreso en todas las facturas de esa
+ * empresa: con solo eso, cualquiera se registra con el RUC de un comercio
+ * conocido y compra a su precio.
+ *
+ * Así que se exige que COINCIDAN LAS DOS COSAS: el documento y el correo. El
+ * correo de la cuenta está verificado —es por donde entró— y el de Odoo lo
+ * cargó Vitalica. Quien tenga las dos es esa empresa.
+ *
+ * El correo de Odoo no está guardado en claro: en la copia hay un SHA-256, y
+ * acá se compara hash contra hash. Ver herramientas/sync-clientes.php.
+ *
+ * Devuelve el nombre de la lista si la aplicó, o '' si no hizo nada.
+ */
+function clientes_mayorista_desde_odoo(array $c): string
+{
+    /* Ya resuelto: no se toca. Si Diego lo rechazó a mano, esto no puede
+       revertirlo por su cuenta — una decisión tomada manda sobre la
+       automática. */
+    $estado = (string)($c['mayorista'] ?? 'no');
+    if ($estado === 'aprobado' || $estado === 'rechazado') return '';
+
+    $doc = preg_replace('/[^0-9\-]/', '', (string)($c['documento'] ?? ''));
+    $mail = mb_strtolower(trim((string)($c['email'] ?? '')));
+    if ($doc === '' || $mail === '') return '';
+
+    require_once __DIR__ . '/datos-fuente.php';
+    $datos = fuente_clientes();
+    if (!$datos) return '';
+
+    /* Igual que api/ruc.php: por RUC con guión y, si no, por el número pelado. */
+    $f = $datos['rucs'][$doc] ?? ($datos['ci'][explode('-', $doc)[0]] ?? null);
+    if (!is_array($f)) return '';
+
+    $lista = trim((string)($f['l'] ?? ''));
+    $hash  = trim((string)($f['e'] ?? ''));
+    if ($lista === '' || $hash === '') return '';
+
+    /* hash_equals y no ==: comparar hashes con == filtra por el tiempo de
+       respuesta cuántos caracteres coincidieron. */
+    if (!hash_equals($hash, hash('sha256', $mail))) return '';
+
+    try {
+        db_consulta(
+            "UPDATE clientes
+                SET mayorista = 'aprobado', lista_odoo = ?, may_resuelto = ?
+              WHERE id = ? AND mayorista <> 'rechazado'",
+            [$lista, db_ahora(), (int)$c['id']]);
+    } catch (Throwable $e) {
+        return '';   // sin base, sigue viendo precio de góndola: nunca al revés
+    }
+
+    return $lista;
+}
+
 /** El comercio pide la cuenta mayorista.
  *
  *  Se puede pedir desde 'no' y desde 'rechazado'. Lo segundo es a propósito:

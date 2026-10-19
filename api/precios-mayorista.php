@@ -60,6 +60,18 @@ $cliente = clientes_actual();
    diga que sí, el comercio ve los mismos precios que cualquiera. Dar la
    lista a quien la pidió y después quitársela si lo rechazan es peor que
    hacerlo esperar. */
+/* Antes de decir que no: si en Odoo ya tiene lista acordada y el correo
+   coincide, se le aplica sola y no hace falta que nadie apruebe nada. La
+   decisión comercial ya estaba tomada; el panel es para cuando no existe.
+   Ver clientes_mayorista_desde_odoo(). */
+if ($cliente && ($cliente['mayorista'] ?? 'no') !== 'aprobado') {
+    $auto = clientes_mayorista_desde_odoo($cliente);
+    if ($auto !== '') {
+        $cliente['mayorista']  = 'aprobado';
+        $cliente['lista_odoo'] = $auto;
+    }
+}
+
 if (!$cliente || ($cliente['mayorista'] ?? 'no') !== 'aprobado') {
     precios_may_responder(['mayorista' => false]);
 }

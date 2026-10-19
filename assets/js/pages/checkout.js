@@ -418,6 +418,18 @@
 
   var form       = document.getElementById('form-checkout');
 
+  /* InitiateCheckout  ·  19/10/2026
+     Llegó al checkout con cosas en el carrito. Es el paso previo al pedido y
+     lo que marketing usa para el público de "inició checkout sin comprar".
+     Si rechazó las cookies, no hace nada. */
+  if (window.VitalicaCookies && VitalicaCookies.evento) {
+    VitalicaCookies.evento('InitiateCheckout', {
+      num_items: items.reduce(function (n, it) { return n + it.cantidad; }, 0),
+      value: Carrito.subtotal() || 0,
+      currency: 'PYG'
+    });
+  }
+
   /* El placeholder y la ayuda del documento cambian al elegir CI o RUC: un
      RUC lleva guión y una cédula no, y avisarlo recién en el error llega
      tarde. */
@@ -816,6 +828,25 @@
       entrega: entrega, entregaLabel: etiquetas[entrega],
       pagoLabel: mPago ? mPago.nombre : ''
     };
+
+    /* Lead: el pedido se mandó. Es el evento que mide de verdad, y el que
+       marketing excluye de las campañas de adquisición. Va acá y no en el
+       botón: acá ya está todo validado y el pedido existe.
+
+       El total se calcula de nuevo en vez de usar sub0/env0, que se declaran
+       más abajo: con `var` eso no rompe —quedan undefined— pero el evento
+       habría salido con valor 0 y nadie lo habría notado hasta ver los
+       informes de Meta en blanco. */
+    if (window.VitalicaCookies && VitalicaCookies.evento) {
+      var subLead = Carrito.subtotal();
+      var envLead = costoEnvio(entrega);
+      VitalicaCookies.evento('Lead', {
+        content_name: 'Pedido web',
+        value: (subLead != null && envLead != null)
+             ? (subLead - descuentoCupon(subLead) + envLead) : 0,
+        currency: 'PYG'
+      });
+    }
 
     var numero = (VITALICA_CONFIG.whatsapp && VITALICA_CONFIG.whatsapp.numero) || '';
     var url = 'https://wa.me/' + numero + '?text=' + encodeURIComponent(construirMensaje(datos));

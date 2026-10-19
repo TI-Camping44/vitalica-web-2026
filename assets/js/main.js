@@ -485,7 +485,17 @@
       // data-variante identifica la línea: dos sabores del mismo producto son
       // dos líneas distintas y cada una tiene sus propios botones.
       return '<div class="drawer-item" data-id="' + p.id + '" data-variante="' + (it.variante || '') + '">' +
-        '<a class="drawer-item__media" href="producto.html?id=' + p.id + '"><img src="' + p.imagen + '" alt="' + p.nombre + '"></a>' +
+        /* LA FOTO DE LA VARIANTE, NO LA DEL PRODUCTO  ·  19/10/2026
+           --------------------------------------------------------------
+           Acá iba p.imagen, que es la foto genérica del producto. Alguien
+           elegía Collagen de Piña, el carrito decía "Piña · 240 g" —bien— y
+           al lado mostraba el pote de Sandía, que es rojo. El texto estaba
+           bien y la foto no, y a ese tamaño gana la foto: se lee como otro
+           sabor.
+           Si la variante no tiene foto propia, se usa la del producto. */
+        '<a class="drawer-item__media" href="producto.html?id=' + p.id + '"><img src="' +
+          ((it.varianteInfo && it.varianteInfo.imagen) || p.imagen) +
+          '" alt="' + p.nombre + '"></a>' +
         '<div class="drawer-item__info">' +
           '<a class="drawer-item__nombre" href="producto.html?id=' + p.id + '">' + p.nombre + '</a>' +
           (it.varianteTexto ? '<span class="drawer-item__variante">' + it.varianteTexto + '</span>' : '') +

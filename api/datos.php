@@ -1,0 +1,227 @@
+<?php
+/* ============================================================================
+   VITALICA — api/datos.php  ·  LOS DATOS DE ODOO, SIN PASAR POR UNA PERSONA
+   ----------------------------------------------------------------------------
+   Lo llama Apps Script una vez por día. Recibe lo que leyó de Odoo y lo guarda.
+
+       POST { secreto, tipo: 'clientes'|'mayorista'|'precios', datos: [...] }
+
+   POR QUÉ EXISTE
+   --------------
+   Hasta hoy estos tres archivos se generaban en la máquina de sistemas y
+   alguien los subía por cPanel:
+
+       herramientas/sync-clientes.php   → api/datos-clientes.php
+       herramientas/sync-mayorista.php  → api/datos-mayorista.php
+       herramientas/sync-precios.php    → assets/js/precios.js
+
+   Funcionaba, pero dependía de que esa persona estuviera. Si Facundo se toma
+   vacaciones, los precios de la web se congelan en el día que se fue.
+
+   Apps Script llega a los dos lados —a Odoo y a este servidor— así que puede
+   hacer el viaje completo solo.
+
+   ----------------------------------------------------------------------------
+   ESTE ARCHIVO NUNCA ESCRIBE LO QUE LE MANDAN
+   ----------------------------------------------------------------------------
+   Y eso es lo más importante de acá.
+
+   Un endpoint que recibe contenido y lo escribe en un .php o un .js es una
+   puerta para ejecutar código en el servidor: quien consiga el secreto deja
+   de poder "mandar datos" y pasa a poder "mandar programas".
+
+   Entonces:
+
+     · Los datos de clientes y de precios mayoristas se guardan como JSON, y
+       FUERA de public_html —en la carpeta de pedidos, que ya está protegida—.
+       Un JSON no se ejecuta: lo peor que puede pasar es que queden datos
+       basura y el autocompletado deje de andar hasta el próximo sync.
+
+     · precios.js sí tiene que ser un .js dentro de public_html, porque lo
+       carga el navegador. Pero el contenido NO viene de afuera: acá se
+       validan los números uno por uno y el archivo se arma de cero con
+       ellos. Lo que llega son valores, no texto. Un código de barras que no
+       sean dígitos, o un precio que no sea un número, no entra.
+
+   La regla, dicha corta: de afuera llegan NÚMEROS; el texto lo escribe este
+   archivo.
+   ============================================================================ */
+
+declare(strict_types=1);
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff');
+
+function datos_responder(array $d, int $codigo = 200): void
+{
+    http_response_code($codigo);
+    echo json_encode($d, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+$cfgArchivo = __DIR__ . '/config.php';
+$cfg = is_readable($cfgArchivo) ? (require $cfgArchivo) : [];
+$esperado = (string)($cfg['odoo']['puente_secreto'] ?? '');
+$carpeta  = ($cfg['carpeta_pedidos'] ?? '') ?: (__DIR__ . '/almacen');
+
+$entra = json_decode((string)file_get_contents('php://input'), true);
+if (!is_array($entra)) $entra = [];
+
+if ($esperado === '' || !hash_equals($esperado, (string)($entra['secreto'] ?? ''))) {
+    datos_responder(['ok' => false, 'error' => 'No autorizado'], 403);
+}
+
+$tipo  = (string)($entra['tipo'] ?? '');
+$datos = $entra['datos'] ?? null;
+if (!is_array($datos)) datos_responder(['ok' => false, 'error' => 'Faltan los datos'], 400);
+
+/* Guardado atómico: se escribe a un archivo temporal y se renombra. Sin esto,
+   alguien que lea el archivo justo mientras se escribe se encuentra un JSON a
+   medias, y eso se ve como "no existe ningún cliente". */
+function datos_guardar(string $ruta, string $contenido): bool
+{
+    $tmp = $ruta . '.tmp';
+    if (@file_put_contents($tmp, $contenido, LOCK_EX) === false) return false;
+    if (!@rename($tmp, $ruta)) { @unlink($tmp); return false; }
+    return true;
+}
+
+switch ($tipo) {
+
+/* --------------------------------------------------------------------------
+   CLIENTES: el RUC y lo que se completa solo en el formulario.
+   -------------------------------------------------------------------------- */
+case 'clientes': {
+    $rucs = [];
+    $ci   = [];
+
+    foreach ($datos as $f) {
+        if (!is_array($f)) continue;
+
+        /* Misma forma que valida clientes_documento(): dígitos, guion,
+           verificador. Lo que no la cumpla no entra. */
+        $ruc = preg_replace('/[^0-9\-]/', '', (string)($f['ruc'] ?? ''));
+        if (!preg_match('/^(\d{5,10})-(\d)$/', $ruc, $m)) continue;
+
+        $nombre = trim(mb_substr((string)($f['n'] ?? ''), 0, 160));
+        if ($nombre === '') continue;
+
+        $fila = [
+            'n' => $nombre,
+            'c' => trim(mb_substr((string)($f['c'] ?? ''), 0, 80)),
+            'd' => trim(mb_substr((string)($f['d'] ?? ''), 0, 200)),
+            'l' => trim(mb_substr((string)($f['l'] ?? ''), 0, 40)),
+            /* El hash del correo: 64 caracteres hexadecimales y nada más.
+               Si viniera un correo en claro por error, esto lo descarta. */
+            'e' => preg_match('/^[a-f0-9]{64}$/i', (string)($f['e'] ?? ''))
+                 ? strtolower((string)$f['e']) : '',
+        ];
+
+        $rucs[$ruc] = $fila;
+        if (!isset($ci[$m[1]])) $ci[$m[1]] = $fila;
+    }
+
+    /* Un sync que viene casi vacío es un sync que salió mal —se cortó la
+       lectura, cambió un permiso en Odoo—. Pisar 5.000 fichas buenas con
+       veinte es peor que no actualizar: mejor quedarse con las de ayer. */
+    if (count($rucs) < 100) {
+        datos_responder(['ok' => false, 'error' => 'Vinieron solo ' . count($rucs)
+            . ' fichas. No se guarda: parece una lectura incompleta.'], 400);
+    }
+
+    $json = json_encode(['generado' => date('c'), 'rucs' => $rucs, 'ci' => $ci],
+                        JSON_UNESCAPED_UNICODE);
+    if (!datos_guardar($carpeta . '/datos-clientes.json', $json)) {
+        datos_responder(['ok' => false, 'error' => 'No se pudo escribir'], 500);
+    }
+    datos_responder(['ok' => true, 'guardados' => count($rucs)]);
+}
+
+/* --------------------------------------------------------------------------
+   PRECIOS MAYORISTAS: las listas que ve cada comercio aprobado.
+   -------------------------------------------------------------------------- */
+case 'mayorista': {
+    $filas = [];
+    foreach ($datos as $f) {
+        if (!is_array($f)) continue;
+        $codigo = preg_replace('/\D/', '', (string)($f['codigo'] ?? ''));
+        $lista  = trim(mb_substr((string)($f['lista'] ?? ''), 0, 32));
+        $precio = (int)($f['precio'] ?? 0);
+        $desde  = max(1, (int)($f['desde'] ?? 1));
+        if ($codigo === '' || $lista === '' || $precio <= 0) continue;
+
+        $filas[] = ['lista' => $lista, 'codigo' => $codigo,
+                    'desde' => $desde, 'precio' => $precio,
+                    'nombre' => trim(mb_substr((string)($f['nombre'] ?? ''), 0, 160))];
+    }
+
+    if (count($filas) < 10) {
+        datos_responder(['ok' => false, 'error' => 'Vinieron solo ' . count($filas)
+            . ' precios. No se guarda.'], 400);
+    }
+
+    $json = json_encode(['generado' => date('c'), 'filas' => $filas],
+                        JSON_UNESCAPED_UNICODE);
+    if (!datos_guardar($carpeta . '/datos-mayorista.json', $json)) {
+        datos_responder(['ok' => false, 'error' => 'No se pudo escribir'], 500);
+    }
+    datos_responder(['ok' => true, 'guardados' => count($filas)]);
+}
+
+/* --------------------------------------------------------------------------
+   PRECIOS PÚBLICOS Y STOCK: el único que termina en un .js dentro de
+   public_html, porque lo carga el navegador en cada página.
+   -------------------------------------------------------------------------- */
+case 'precios': {
+    /* De afuera llegan cinco listas de pares. Acá se validan y se arma el
+       archivo de cero. Nada de lo que llega se escribe tal cual. */
+    $bloques = [
+        'VITALICA_PRECIOS'           => ['num', $datos['precios']       ?? []],
+        'VITALICA_PRECIO_DESDE'      => ['bool', $datos['desde']        ?? []],
+        'VITALICA_STOCK'             => ['num', $datos['stock']         ?? []],
+        'VITALICA_PRECIOS_VARIANTE'  => ['num', $datos['precioVar']     ?? []],
+        'VITALICA_STOCK_VARIANTE'    => ['num', $datos['stockVar']      ?? []],
+    ];
+
+    if (count((array)($datos['precios'] ?? [])) < 5) {
+        datos_responder(['ok' => false, 'error' => 'Vinieron muy pocos precios. No se guarda.'], 400);
+    }
+
+    $salida = "/* GENERADO POR api/datos.php desde Apps Script — NO EDITAR A MANO */\r\n"
+            . "/* Sincronizado desde Odoo el " . date('d/m/Y H:i') . ".\r\n"
+            . "   Este archivo se reescribe entero cada vez que corre el sync.\r\n"
+            . "   Los precios se cambian en Odoo, no acá. */\r\n";
+
+    foreach ($bloques as $nombre => [$clase, $lista]) {
+        $lineas = [];
+        foreach ((array)$lista as $k => $v) {
+            /* LA CLAVE: solo lo que puede ser una clave de verdad.
+               Un id de producto es a-z, 0-9 y guiones; un código de barras son
+               dígitos. Cualquier otra cosa —comillas, llaves, un <script>— se
+               descarta acá y no llega al archivo. */
+            $clave = (string)$k;
+            if (!preg_match('/^[a-z0-9][a-z0-9\-]{0,63}$/i', $clave)) continue;
+
+            if ($clase === 'bool') {
+                $lineas[] = '  "' . $clave . '": ' . ($v ? 'true' : 'false');
+            } else {
+                if (!is_numeric($v)) continue;
+                $n = (float)$v;
+                if ($n < 0 || $n > 999999999) continue;
+                $lineas[] = '  "' . $clave . '": ' . (string)(0 + $n);
+            }
+        }
+        $salida .= 'window.' . $nombre . " = {\r\n" . implode(",\r\n", $lineas) . "\r\n};\r\n";
+    }
+
+    $destino = dirname(__DIR__) . '/assets/js/precios.js';
+    if (!datos_guardar($destino, $salida)) {
+        datos_responder(['ok' => false, 'error' => 'No se pudo escribir precios.js'], 500);
+    }
+    datos_responder(['ok' => true, 'bytes' => strlen($salida)]);
+}
+
+}
+
+datos_responder(['ok' => false, 'error' => 'Tipo desconocido'], 400);
