@@ -1654,11 +1654,28 @@
      Si rechazaron las cookies, no hace nada. */
   if (window.VitalicaCookies && VitalicaCookies.evento) {
     var vIni = varianteActual();
+
+    /* EL VALOR ES EL QUE SE VE, NO EL CAMPO BASE  ·  20/10/2026
+       --------------------------------------------------------------------
+       Acá decía p.precio, y en producción eso daba Gs. 20.000 para el Whey
+       Protein Complex mientras la ficha mostraba 330.000: p.precio es el
+       campo base del producto y, después del sync de Odoo, quedó con el
+       precio del sachet de 35 g. Es el mismo número que ya nos había
+       mordido en la góndola.
+
+       No es un detalle cosmético: Meta usa 'value' para calcular el retorno
+       de la campaña y para optimizar hacia valor de compra. Informar 20.000
+       en vez de 330.000 ensucia los dos.
+
+       precioUnitario es el que la ficha acaba de pintar, el de la variante
+       elegida, y es el mismo que ya usa AddToCart. Cuando el producto no
+       tiene variantes, refrescar() no corre y queda en null: ahí p.precio sí
+       es el precio bueno, y por eso sigue de respaldo. */
     VitalicaCookies.evento('ViewContent', {
       content_ids: [vIni ? vIni.codigo : p.id],
       content_name: p.nombre,
       content_type: 'product',
-      value: p.precio || 0,
+      value: precioUnitario || p.precio || 0,
       currency: 'PYG'
     });
   }
