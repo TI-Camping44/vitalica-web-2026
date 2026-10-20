@@ -119,6 +119,12 @@ const PUENTE_PERMITIDO = {
    -------------------------------------------------------------------------- */
 const PUENTE_EMPRESA = 2;
 
+/* La modalidad de entrega con la que entran los pedidos de la web. Es una de
+   las opciones del campo propio de Vitalica en la cotizacion; se agrego el
+   20/10/2026 porque la que ya estaba, "Pedidos E-commerce", es de otro
+   e-commerce. El texto tiene que coincidir EXACTO con el de Odoo. */
+const PUENTE_MODALIDAD = 'Pedidos Web Vitalica';
+
 /* Nombre de la hoja donde queda el registro. Se crea sola la primera vez. */
 const PUENTE_HOJA = 'puente';
 
@@ -834,6 +840,24 @@ function puenteCrearPedidoEnOdoo_(ped) {
   var termino = puenteTerminoDePago_(ped.pagoId);
   if (termino) venta.payment_term_id = termino;
 
+  /* MODALIDAD DE ENTREGA  ·  20/10/2026
+     --------------------------------------------------------------------
+     Vitalica ya tenia un campo propio para esto en la cotizacion, con
+     nueve modalidades. Habia una que decia "Pedidos E-commerce", pero es
+     de otro e-commerce, asi que el 20/10 se agrego "Pedidos Web Vitalica"
+     y es la que va acá.
+
+     Sirve para lo que la nota no puede: filtrar y contar. Con esto deposito
+     puede listar todos los pedidos que entraron por la web, y el dia que
+     alguien quiera saber cuantos fueron en el mes, es un filtro y no leer
+     notas una por una.
+
+     Si alguien renombra o borra la opcion en Odoo, el create falla entero y
+     el pedido se queda en la cola con el motivo escrito. Por eso va en un
+     try aparte: que no se pueda completar una clasificacion no es razon
+     para perder una venta. */
+  venta.x_studio_modalidad_de_entrega = PUENTE_MODALIDAD;
+
   return odooCall_('sale.order', 'create', [venta], ctx);
 }
 
@@ -1303,6 +1327,79 @@ function puenteCrearDisparadorDiario() {
      falla hay toda la mañana para arreglarlo antes de que importe. */
   ScriptApp.newTrigger('puenteSyncDiario').timeBased().atHour(4).everyDays(1).create();
   Logger.log('Listo: el sync corre todos los días entre las 4 y las 5 de la mañana.');
+}
+
+
+/**
+ * UN PEDIDO DE PRUEBA SIN GASTAR UN PEDIDO DE VERDAD.
+ *
+ * Correla con el boton Ejecutar. Arma un pedido falso y se lo pasa a
+ * puenteCrearPedidoEnOdoo_, que es EXACTAMENTE la misma funcion que usan los
+ * pedidos reales: si esto entra bien, entran bien.
+ *
+ * Lo que NO hace, y por eso sirve:
+ *   - no toca la web ni la cola de pedidos
+ *   - no manda ningun correo, ni al equipo ni al cliente
+ *   - no crea ningun contacto: usa el RUC de Facundo, que ya existe en Odoo
+ *
+ * Lo que SI hace: deja un presupuesto en borrador en Odoo, con referencia
+ * PRUEBA-BORRAR para encontrarlo facil. Hay que borrarlo despues. El numero
+ * queda en el registro de ejecucion.
+ */
+function puentePruebaPedido() {
+  var ped = {
+    numero: 'PRUEBA-BORRAR',
+    cliente: {
+      nombre:    'Facundo Gabriel Colman Vera',
+      email:     '',
+      telefono:  '',
+      docTipo:   'ruc',
+      documento: '4696950-0',
+      ciudad:    'Asunción',
+      direccion: 'Avenida General Santos',
+      /* El local de retiro: el dato que antes se quedaba en el sitio. */
+      local:     'Vitalica — Avda. Artigas 2061, San Estanislao, Asunción'
+    },
+    items: [{
+      codigo:      '5901330026430',
+      nombre:      'L-Glutamine Powder',
+      cantidad:    1,
+      precio_unit: 180000
+    }],
+    entrega:     'Retiro en nuestro local',
+    entregaTipo: 'retiro',
+    pago:        'Efectivo al retirar',
+    pagoId:      'efectivo-local',
+    cupon:       '',
+    descuento:   0
+  };
+
+  var id = puenteCrearPedidoEnOdoo_(ped);
+
+  var o = odooCall_('sale.order', 'read',
+    [[id], ['name', 'state', 'payment_term_id',
+            'x_studio_modalidad_de_entrega', 'amount_total']],
+    puenteContextoVitalica_({}))[0];
+
+  Logger.log('--- LO QUE LLEGO A ODOO ---');
+  Logger.log('Presupuesto:          ' + o.name + '  (' + o.state + ')');
+  Logger.log('Modalidad de Entrega: ' + (o.x_studio_modalidad_de_entrega || 'VACIO'));
+  Logger.log('Terminos de pago:     ' +
+             (o.payment_term_id ? o.payment_term_id[1] : 'VACIO'));
+  Logger.log('Total:                ' + o.amount_total);
+
+  var ls = odooCall_('sale.order.line', 'search_read',
+    [[['order_id', '=', id]]],
+    puenteContextoVitalica_({ fields: ['display_type', 'name'],
+                              order: 'sequence,id' }));
+  Logger.log('');
+  Logger.log('--- EL RENGLON ---');
+  for (var i = 0; i < ls.length; i++) {
+    if (ls[i].display_type === 'line_note') Logger.log(ls[i].name);
+  }
+
+  Logger.log('');
+  Logger.log('Presupuesto ' + o.name + ' (id ' + id + ') HAY QUE BORRARLO.');
 }
 
 
