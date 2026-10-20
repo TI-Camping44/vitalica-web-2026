@@ -782,23 +782,30 @@ function puenteCrearPedidoEnOdoo_(ped) {
         define Diego con deposito, no el sitio. */
   var local = (ped.cliente && ped.cliente.local) ? String(ped.cliente.local).trim() : '';
 
-  var comoSeEntrega = ped.entrega || '';
+  /* EL LUGAR VA EN SU PROPIO RENGLON  ·  20/10/2026
+     La primera version pegaba todo con guiones y salia
+     "Retiro en nuestro local — Vitalica — Avda. Artigas 2061, San
+     Estanislao, Asunción": dos guiones seguidos en una linea larga. Mario
+     lee esto de un vistazo antes de despachar, asi que el lugar va aparte. */
+  var lugar = '';
   if (ped.entregaTipo === 'retiro') {
-    /* El local es lo que Mario necesita saber y lo que faltaba. Si el sitio
-       tiene un solo punto de retiro igual conviene nombrarlo: el dia que
-       haya dos, esto ya funciona. */
-    if (local) comoSeEntrega += ' — ' + local;
+    lugar = local;
   } else {
     var d = [];
-    if (ped.cliente.ciudad)    d.push(ped.cliente.ciudad);
     if (ped.cliente.direccion) d.push(ped.cliente.direccion);
-    if (d.length) comoSeEntrega += ' — ' + d.join(', ');
+    if (ped.cliente.ciudad)    d.push(ped.cliente.ciudad);
+    lugar = d.join(', ');
   }
 
   var renglon = ['PEDIDO WEB ' + ped.numero];
-  if (comoSeEntrega) renglon.push('Entrega: ' + comoSeEntrega);
-  if (ped.pago)      renglon.push('Pago: ' + ped.pago);
-  if (ped.cupon)     renglon.push('Cupón ' + ped.cupon + ' (-' + ped.descuento + ')');
+  if (ped.entrega) renglon.push('Entrega: ' + ped.entrega);
+  if (lugar)       renglon.push((ped.entregaTipo === 'retiro' ? 'Lugar: ' : 'Dirección: ') + lugar);
+  if (ped.pago)    renglon.push('Pago: ' + ped.pago);
+  if (ped.cupon)   renglon.push('Cupón ' + ped.cupon + ' (-' + ped.descuento + ')');
+
+  /* La de 'note' se arma igual que antes, en una sola linea: ahi el formato
+     no importa, y quien ya la busca la sigue encontrando igual. */
+  var comoSeEntrega = (ped.entrega || '') + (lugar ? ' — ' + lugar : '');
 
   /* El renglón va PRIMERO, con sequence 0, para que no quede escondido
      abajo de diez productos. */
