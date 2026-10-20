@@ -3169,6 +3169,7 @@ const Datos = {
   if (typeof window === 'undefined' || !window.VITALICA_PRECIOS) return;
   var desde = window.VITALICA_PRECIO_DESDE || {};
   var stock = window.VITALICA_STOCK || {};
+  var porVariante = window.VITALICA_PRECIOS_VARIANTE || {};
   VITALICA_PRODUCTOS.forEach(function (p) {
     var precio = window.VITALICA_PRECIOS[p.id];
     if (precio == null || precio === '') return;
@@ -3180,6 +3181,44 @@ const Datos = {
     // sería mentira para las presentaciones más grandes.
     p.precioDesde = !!desde[p.id];
     if (stock[p.id] != null) p.stock = Number(stock[p.id]);
+
+    /* EL SOBRE NO PONE EL PRECIO DEL TITULAR  ·  20/10/2026
+       ----------------------------------------------------------------
+       El sync manda el precio MÁS BARATO de todas las variantes, y desde
+       que los sobres entraron como una presentación más, el más barato es
+       siempre el sobre. En el catálogo quedaba "Pure Whey Isolate 95 —
+       Desde Gs. 30.000" al lado de la foto del pote de 600 g, y
+       "Veggie Protein Complex — Desde Gs. 20.000" al lado del de 500 g.
+
+       El dato no era falso: el sobre existe y cuesta eso. Pero leído como
+       titular, al lado de esa foto y ese nombre, dice otra cosa. Es la
+       tercera vez que este mismo número muerde: antes fueron los Gs.
+       14.000 en góndola y los Gs. 20.000 que le llegaban a Meta.
+
+       Entonces el titular se calcula con las presentaciones de góndola y
+       se saltean los sobres. El sobre sigue a la venta, con su precio, en
+       el selector de la ficha: lo único que cambia es que no habla por
+       todo el producto.
+
+       Va acá, ANTES de los overrides, para que un precio puesto a mano
+       desde el panel siga ganando. */
+    var vs = (typeof VITALICA_VARIANTES !== 'undefined' && VITALICA_VARIANTES[p.id]) || [];
+    if (vs.length > 1) {
+      var deGondola = [];
+      for (var v = 0; v < vs.length; v++) {
+        /* "Sobre 35 g", "Sobre 28 g". Si mañana alguien escribe "Sachet",
+           también entra. Lo que no se toca es el resto: "700 g", "250 g". */
+        if (/^\s*(sobre|sachet)/i.test(String(vs[v].tamano || ''))) continue;
+        var pv = Number(porVariante[vs[v].codigo]);
+        if (pv > 1) deGondola.push(pv);
+      }
+      if (deGondola.length) {
+        var mn = Math.min.apply(null, deGondola);
+        var mx = Math.max.apply(null, deGondola);
+        p.precio = mn;
+        p.precioDesde = (mx !== mn);
+      }
+    }
   });
 })();
 

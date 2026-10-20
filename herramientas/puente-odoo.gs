@@ -92,6 +92,9 @@ const PUENTE_PERMITIDO = {
   'product.pricelist':      ['search_read'],
   'product.pricelist.item': ['search_read'],
   'res.company':            ['search_read'],
+  /* Solo LEER. Se usa para encontrar el id de "Contado" y ponerlo en el
+     presupuesto. Crear o editar un termino de pago es contabilidad. */
+  'account.payment.term':   ['search_read'],
 };
 
 /* --------------------------------------------------------------------------
@@ -747,21 +750,113 @@ function puenteCrearPedidoEnOdoo_(ped) {
     }]);
   }
 
-  /* 3) El presupuesto. La nota lleva lo que Odoo no tiene campo para guardar:
-        el número del pedido web, la forma de entrega y el cupón. Sin eso, el
-        vendedor no puede cruzar lo que ve en Odoo con lo que ve en el panel. */
+  /* 3) DONDE SE ESCRIBE LA ENTREGA Y EL PAGO  ·  reescrito el 20/10/2026
+        --------------------------------------------------------------------
+        Diego hizo un pedido pidiendo retiro y bajo a pagarlo con Mario. A
+        Mario, en la cotizacion, no le figuraba ni el lugar de retiro ni la
+        forma de pago. Los dos datos SI llegaban: estaban en 'note'.
+
+        El problema es que 'note' en Odoo no se llama "Nota". Se llama
+        "Terms and conditions" y es donde van las condiciones comerciales,
+        al pie del presupuesto. Nadie la mira para saber como se entrega un
+        pedido, y hacen bien.
+
+        Ahora la misma informacion va a tres lugares, cada uno por un motivo:
+
+          1. UN RENGLON DE NOTA ENTRE LAS LINEAS (display_type line_note).
+             Es lo que arregla el caso de Diego: aparece arriba de los
+             productos, en la misma lista que Mario ya esta mirando, y sale
+             impreso en el presupuesto. No lleva precio ni cantidad, asi que
+             no toca el total.
+
+          2. EL TERMINO DE PAGO, en payment_term_id, que es el campo que
+             Odoo tiene para eso y se ve en la cabecera. Se busca por nombre
+             y no por id: un id a mano se rompe el dia que alguien reordena
+             la lista.
+
+          3. 'note' se deja como estaba. No molesta, y quien ya se
+             acostumbro a buscarla ahi la sigue encontrando.
+
+        El deposito (warehouse_id) NO se toca. Hoy entra en "VITALICA EAS -
+        CC" por defecto y cambiarlo mueve de donde sale el stock: eso lo
+        define Diego con deposito, no el sitio. */
+  var local = (ped.cliente && ped.cliente.local) ? String(ped.cliente.local).trim() : '';
+
+  var comoSeEntrega = ped.entrega || '';
+  if (ped.entregaTipo === 'retiro') {
+    /* El local es lo que Mario necesita saber y lo que faltaba. Si el sitio
+       tiene un solo punto de retiro igual conviene nombrarlo: el dia que
+       haya dos, esto ya funciona. */
+    if (local) comoSeEntrega += ' — ' + local;
+  } else {
+    var d = [];
+    if (ped.cliente.ciudad)    d.push(ped.cliente.ciudad);
+    if (ped.cliente.direccion) d.push(ped.cliente.direccion);
+    if (d.length) comoSeEntrega += ' — ' + d.join(', ');
+  }
+
+  var renglon = ['PEDIDO WEB ' + ped.numero];
+  if (comoSeEntrega) renglon.push('Entrega: ' + comoSeEntrega);
+  if (ped.pago)      renglon.push('Pago: ' + ped.pago);
+  if (ped.cupon)     renglon.push('Cupón ' + ped.cupon + ' (-' + ped.descuento + ')');
+
+  /* El renglón va PRIMERO, con sequence 0, para que no quede escondido
+     abajo de diez productos. */
+  lineas.unshift([0, 0, {
+    display_type: 'line_note',
+    name: renglon.join('\n'),
+    sequence: 0,
+    product_id: false,
+    product_uom_qty: 0,
+    price_unit: 0
+  }]);
+
   var nota = 'Pedido web ' + ped.numero
-           + (ped.entrega ? ' · ' + ped.entrega : '')
+           + (comoSeEntrega ? ' · ' + comoSeEntrega : '')
            + (ped.pago ? ' · ' + ped.pago : '')
            + (ped.cupon ? ' · Cupón ' + ped.cupon + ' (-' + ped.descuento + ')' : '');
 
-  return odooCall_('sale.order', 'create', [{
+  var venta = {
     partner_id: partnerId,
     client_order_ref: ped.numero,
     note: nota,
     order_line: lineas,
     company_id: PUENTE_EMPRESA
-  }], ctx);
+  };
+
+  var termino = puenteTerminoDePago_(ped.pagoId);
+  if (termino) venta.payment_term_id = termino;
+
+  return odooCall_('sale.order', 'create', [venta], ctx);
+}
+
+/**
+ * El término de pago de Odoo que corresponde al medio elegido en la web.
+ *
+ * La web no cobra: el cliente elige CÓMO va a pagar y después cierra con un
+ * asesor. Los tres medios que ofrece el sitio son todos pago inmediato, así
+ * que mapean a los "Contado" que Vitalica ya tiene cargados.
+ *
+ * Se busca por nombre exacto. Si ese término no existe —alguien lo renombró,
+ * o es un medio nuevo que todavía no se mapeó— devuelve 0 y el presupuesto
+ * entra sin término, que es como entraba hasta hoy. Un pedido no se pierde
+ * por no poder completar un campo.
+ */
+function puenteTerminoDePago_(pagoId) {
+  var NOMBRES = {
+    'efectivo-local': 'Contado',
+    'tarjeta-local':  'Contado',
+    'transferencia':  'Contado Transferencia'
+  };
+
+  var nombre = NOMBRES[String(pagoId || '')];
+  if (!nombre) return 0;
+
+  var t = odooCall_('account.payment.term', 'search_read',
+    [[['name', '=', nombre]]],
+    puenteContextoVitalica_({ fields: ['id'], limit: 1 }));
+
+  return (t && t.length) ? t[0].id : 0;
 }
 
 /**

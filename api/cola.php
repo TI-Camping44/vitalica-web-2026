@@ -128,6 +128,12 @@ switch ($accion) {
                     'documento' => (string)($c['documento'] ?? ''),
                     'ciudad'    => (string)($c['ciudad'] ?? ''),
                     'direccion' => (string)($c['direccion'] ?? ''),
+                    /* EL LOCAL DE RETIRO  ·  20/10/2026
+                       Faltaba, y Diego lo noto en su propio pedido: pidio
+                       retirar y a Mario le llego "Retiro en nuestro local"
+                       sin decir cual. El dato estaba guardado desde el
+                       principio; lo que no hacia era salir de aca. */
+                    'local'     => (string)($c['local'] ?? ''),
                 ],
                 /* 'variante' es el código de barras, que es la llave con la que
                    Odoo encuentra el producto: el id interno del sitio no
@@ -147,7 +153,15 @@ switch ($accion) {
                     ];
                 }, (array)($p['items'] ?? [])),
                 'entrega'  => (string)($p['entregaLabel'] ?? ''),
+                /* 'entregaTipo' es 'retiro' / 'gran-asuncion' / 'interior'.
+                   Va junto con la etiqueta porque el puente necesita decidir
+                   con un valor fijo, no con un texto que marketing puede
+                   reescribir desde el panel. */
+                'entregaTipo' => (string)($p['entrega'] ?? ''),
                 'pago'     => (string)($p['pagoLabel'] ?? ''),
+                /* Igual que arriba: el id del medio de pago, no la etiqueta.
+                   Con esto el puente elige el termino de pago de Odoo. */
+                'pagoId'   => (string)($p['pago'] ?? ''),
                 'cupon'    => (string)($p['cupon'] ?? ''),
                 'descuento'=> (int)($p['descuento'] ?? 0),
                 'subtotal' => (float)($p['subtotal'] ?? 0),
