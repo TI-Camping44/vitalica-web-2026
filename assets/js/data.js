@@ -147,11 +147,15 @@ const VITALICA_CONFIG = {
   },
 
   // Google Analytics 4 (el mismo ID que ya corre en producción)
-  /* metaPixel: el ID que da Events Manager, pedido por Martín el 19/10/2026.
-     Mientras esté vacío el píxel NO se carga y no cambia nada; cuando Daniela
-     pase el número, se pega acá y empieza a andar — siempre detrás del cartel
-     de cookies, igual que GA4. Ver assets/js/analitica.js. */
-  analytics: { ga4: 'G-TE97P39PW1', metaPixel: '' },
+  /* metaPixel: el ID que dio Daniela Frutos el 20/10/2026, del Events Manager
+     de Meta. El dominio ya está verificado con la meta etiqueta que está en
+     el <head> de index.html; sin esa verificación Meta no atribuye eventos.
+
+     El píxel carga SOLO si la persona aceptó las cookies: lo hace
+     cargarPixel() en assets/js/analitica.js, que corre desde el cartel y no
+     desde acá. Si alguien rechaza, fbq ni siquiera existe y los eventos que
+     manda el sitio no hacen nada. */
+  analytics: { ga4: 'G-TE97P39PW1', metaPixel: '1162345459659320' },
 
   /* MOSTRAR RESEÑAS Y RATINGS
      Las estrellas y el "+1.240 opiniones" de la maqueta son inventados.

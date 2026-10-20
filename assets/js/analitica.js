@@ -181,9 +181,34 @@
     mostrarCartel();
   }
 
+  /* DOS MOMENTOS DISTINTOS, Y LA DIFERENCIA IMPORTA  ·  20/10/2026
+     --------------------------------------------------------------------
+     Esto antes era una sola función que esperaba a DOMContentLoaded. El
+     cartel sí tiene que esperar —necesita el <body> para pintarse— pero
+     cargar los medidores NO: la decisión ya está en localStorage y no
+     depende del DOM.
+
+     Esperar costaba un evento. producto.js es un script común al final del
+     body: corre ANTES de DOMContentLoaded. Cuando la ficha disparaba
+     ViewContent, el píxel todavía no se había cargado, fbq no existía, y
+     evento() —que está escrito para no romper nunca la página— se iba en
+     silencio. El evento no se perdía por un error: se perdía por orden.
+     AddToCart y Lead nunca se vieron afectados porque salen de un clic,
+     que siempre es más tarde.
+
+     Ahora los medidores arrancan apenas se lee la decisión. El cargador de
+     Meta define fbq enseguida (una función que encola) aunque fbevents.js
+     todavía esté bajando, así que los eventos de la carga quedan en esa
+     cola y salen solos cuando llega.
+
+     Si la persona no aceptó, acá no se carga nada: igual que antes. */
+  function arrancarMedidores() {
+    if (decision() === 'si') { cargarGA(); cargarPixel(); }
+  }
+
   function iniciar() {
     var d = decision();
-    if (d === 'si') { cargarGA(); cargarPixel(); }
+    if (d === 'si') { cargarGA(); cargarPixel(); }   // por si no corrió arriba
     else if (d !== 'no') mostrarCartel();
 
     document.addEventListener('click', function (e) {
@@ -191,6 +216,8 @@
       if (a) { e.preventDefault(); reabrir(); }
     });
   }
+
+  arrancarMedidores();
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', iniciar);

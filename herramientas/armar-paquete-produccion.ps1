@@ -129,7 +129,14 @@ foreach ($n in ($nombradas | Sort-Object)) {
 # un archivo que en el servidor daba 404. Va el catálogo por nombre y no
 # '*.pdf' a propósito: en la raíz hay otros PDF de trabajo (la guía del
 # equipo, por ejemplo) que no tienen por qué quedar públicos.
-$sueltos = @('*.html', '*.php', 'htaccess', 'robots.txt', 'sitemap.xml', 'odoo-mapeo.json',
+# odoo-mapeo.json SALIO DE ACA  .  20/10/2026
+# Se subia a la raiz del sitio, donde cualquiera lo bajaba escribiendo la
+# direccion: es el mapeo de productos con Odoo. Se borro del servidor el
+# 19/10 y no tiene que volver con el proximo paquete.
+# Lo leia api/sync-precios.php, que era la sincronizacion manual. Desde que
+# el puente de Apps Script trae los precios solo, todos los dias, esa via no
+# se usa mas. Si alguien la corre, avisa que falta el archivo.
+$sueltos = @('*.html', '*.php', 'htaccess', 'robots.txt', 'sitemap.xml',
              'favicon.ico', 'catalogo-vitalica.pdf')
 foreach ($p in $sueltos) {
   Get-ChildItem $raiz -Filter $p -File -ErrorAction SilentlyContinue |
@@ -279,7 +286,8 @@ foreach ($f in 'assets\css\styles.css','assets\css\tema-2026.css','assets\js\dat
 ''
 'NO tiene que estar:'
 foreach ($f in 'odoo-credenciales.ini','api\almacen','htaccess','api\htaccess','api\prueba.php',
-               'assets\js\data-overrides.js') {
+               'assets\js\data-overrides.js',
+               'odoo-mapeo.json','puente-odoo.gs','htaccess-NUEVO.txt') {
   $hay = Test-Path (Join-Path $destino $f)
   "  {0} {1}" -f $(if ($hay) {'OJO  '} else {'OK   '}), $f
 }
