@@ -1201,6 +1201,50 @@ const VITALICA_ARTICULOS = [
    -------------------------------------------------------------------------- */
 const VITALICA_POPUPS = [
 
+  /* TU PROTEINA VIENE CON REGALO  ·  cargado el 20/10/2026
+     ------------------------------------------------------------------------
+     Lo pidio Martin por chat: la placa de la promo de guantes con la compra
+     de una whey. Va como pop-up tal cual la mandaron.
+
+     OJO CON LA FECHA. La placa dice "valida hasta el martes 20 de Octubre",
+     que es HOY. Queda cargada con 'hasta' en esa fecha, asi que se apaga sola
+     a la medianoche. Si marketing la queria para esta semana y la fecha de la
+     placa quedo vieja, se cambia 'hasta' desde el panel y listo --pero la
+     placa tambien habria que rehacerla, porque la fecha esta impresa en la
+     imagen y seria el aviso contradiciendose a si mismo.
+
+     ESTILO 'imagen' Y NO 'placa', por el mismo motivo que el sorteo: esta
+     pieza YA ES el mensaje. Tiene titular, bajada, los tres productos y la
+     vigencia adentro. Ponerle encima nuestro titulo seria escribir dos veces
+     lo mismo, cruzado. Se muestra entera y el boton va abajo.
+
+     DONDE APARECE. Portada y catalogo. En la ficha de producto no: 'paginas'
+     compara el nombre del archivo, no el producto, asi que poner
+     producto.html lo mostraria tambien sobre la creatina y las vitaminas,
+     ofreciendo un regalo que esas compras no dan.
+
+     El boton lleva al catalogo filtrado por Recuperacion, que es donde estan
+     las tres proteinas de la placa. Es un campo del panel: si marketing lo
+     quiere apuntando a una ficha concreta, se cambia en diez segundos. */
+  {
+    id: 'promo-guantes-whey-2026-10',
+    activo: true,
+    etiqueta: 'Promo',
+    titulo: 'Tu proteína viene con regalo',
+    texto: 'Con la compra de tu Whey Protein favorita te llevás un par de guantes de entrenamiento. Exclusivo para compras online.',
+    estilo: 'imagen',
+    imagen: 'assets/img/promo-guantes-whey.jpg',
+    cta:  { texto: 'Ver las proteínas', href: 'productos.html?meta=recuperacion' },
+    cta2: null,
+    paginas: ['index.html', 'productos.html'],
+    segundos: 6,
+    repetirDias: 0,            // 0 = en cada visita
+    soloUnaVez: false,
+    noRepetirSiToco: true,
+    desde: '',
+    hasta: '2026-10-20'
+  },
+
   /* SORTEO BIGG UNDER ARMOUR RUNNING FESTIVAL  ·  cargado el 2/10/2026
      ------------------------------------------------------------------------
      Lo pidió marketing: llevar al sitio el sorteo que publicaron en

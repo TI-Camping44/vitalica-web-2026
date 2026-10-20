@@ -90,6 +90,9 @@ assets/img/*.heic
 !assets/img/olimp-laboratorio-web.jpg
 !assets/img/olimp-laboratorio.jpg
 !assets/img/producto-original.jpg
+# La placa de la promo de guantes: la sirve el pop-up, asi que tiene que
+# viajar con el repo y no solo en el paquete. (20/10/2026)
+!assets/img/promo-guantes-whey.jpg
 
 # Lo mismo en la raíz del proyecto: quedaron sueltos de pruebas viejas.
 /*.webp

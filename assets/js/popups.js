@@ -306,7 +306,49 @@
     if (!elegido) return;
 
     var espera = (elegido.segundos == null ? 5 : elegido.segundos) * 1000;
-    setTimeout(function () { mostrar(elegido); }, espera);
+
+    /* PRIMERO LAS COOKIES, DESPUES LA PROMO  ·  20/10/2026
+       --------------------------------------------------------------------
+       Se vio al cargar la promo de los guantes: el pop-up caia encima del
+       cartel de cookies y le tapaba los botones de Aceptar y Rechazar. Para
+       alguien que entra por primera vez eso es dos avisos a la vez, y el que
+       estorba es justamente el que le pide una decision.
+
+       No es solo prolijidad. De esa decision depende si carga el pixel de
+       Meta: taparla es perder la medicion de esa visita.
+
+       Asi que si el cartel todavia esta en pantalla, se espera. Se mira cada
+       segundo, y recien cuando la persona eligio --o si el cartel nunca
+       aparecio, porque ya habia elegido antes-- se muestra la promo con un
+       respiro de medio segundo.
+
+       El tope de 30 segundos es por las dudas: si algo deja el cartel
+       colgado, la promo igual sale y no se pierde la campana. */
+    function cartelDeCookiesVisible() {
+      if (window.VitalicaCookies && VitalicaCookies.decision) {
+        var d = VitalicaCookies.decision();
+        if (d === 'si' || d === 'no') return false;   // ya eligio
+      }
+      /* getBoundingClientRect y NO offsetParent: el cartel es position
+         fixed, y para un elemento fixed offsetParent siempre da null. Con
+         esa comprobacion el cartel estaba en pantalla y el codigo lo daba
+         por cerrado, que es exactamente el error que esto venia a evitar. */
+      var caja = document.querySelector('[data-cookies], .cookies, #cookies');
+      return !!(caja && caja.getBoundingClientRect().height > 0);
+    }
+
+    setTimeout(function () {
+      if (!cartelDeCookiesVisible()) { mostrar(elegido); return; }
+
+      var intentos = 0;
+      var reloj = setInterval(function () {
+        intentos++;
+        if (!cartelDeCookiesVisible() || intentos >= 30) {
+          clearInterval(reloj);
+          setTimeout(function () { mostrar(elegido); }, 500);
+        }
+      }, 1000);
+    }, espera);
   }
 
   if (document.readyState === 'loading') {
