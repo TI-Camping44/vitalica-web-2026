@@ -81,7 +81,12 @@
    -------------------------------------------------------------------------- */
 const PUENTE_PERMITIDO = {
   'res.partner':            ['search_read', 'search_count', 'create', 'write'],
-  'sale.order':             ['create', 'search_read', 'write'],
+  /* 'read' y 'action_open_reward_wizard' se sumaron el 21/10/2026 para el
+     flujo de cupones: el primero para comprobar como quedo el pedido despues
+     de aplicar el codigo, el segundo para reintentar cuando el 10% quedo en
+     cero (el caso S01148 del documento, cuya causa no se encontro). */
+  'sale.order':             ['create', 'search_read', 'write', 'read',
+                             'action_open_reward_wizard'],
   /* Solo LEER facturas, y nada más. Se usa para traer el número y el CDC al
      panel y a la cuenta del cliente. Crear o modificar una factura desde la
      web no tiene por qué poder hacerse nunca: eso es contabilidad. */
@@ -100,6 +105,17 @@ const PUENTE_PERMITIDO = {
      pueda validar un codigo sin salir a Odoo en cada tecla. */
   'loyalty.rule':           ['search_read'],
   'loyalty.program':        ['search_read'],
+  /* EL ASISTENTE DEL CUPON  ·  21/10/2026
+     Es el mismo que usa el boton "Codigo de cupon" de la cotizacion. Se le
+     crea una fila con el pedido y el codigo, se llama action_apply y Odoo
+     hace el resto: carga la regla, dispara la regla 57 y esta pone el 10%,
+     la direccion, la modalidad, el almacen y el delivery.
+
+     Es la unica forma de que el descuento quede ATADO AL PROGRAMA del
+     gimnasio. Una linea negativa puesta a mano da el mismo total y deja la
+     venta sin atribuir: el tablero de comisiones no la ve y el gimnasio no
+     cobra. */
+  'sale.loyalty.coupon.wizard': ['create', 'action_apply'],
 };
 
 /* --------------------------------------------------------------------------
@@ -260,6 +276,13 @@ function puenteSoloVitalica_(metodo, args, modelo) {
      todas", que es exactamente lo que son. Por eso res.partner queda afuera
      de esta función: su empresa la maneja puenteContactoCompartido_(). */
   if (modelo === 'res.partner') return args;
+
+  /* EL ASISTENTE DEL CUPON TAMPOCO  ·  21/10/2026
+     sale.loyalty.coupon.wizard tiene dos campos y ninguno es company_id:
+     order_id y coupon_code. Clavarle la empresa lo hace reventar con "Invalid
+     field". No hace falta igual: el pedido al que apunta ya es de Vitalica, y
+     de ahi sale la empresa de todo lo que el asistente cree. */
+  if (modelo === 'sale.loyalty.coupon.wizard') return args;
 
   var i = (metodo === 'create') ? 0 : 1;
   var v = args[i];
@@ -700,6 +723,97 @@ function puenteTraerEstados_(url, sec) {
 }
 
 /** Arma el presupuesto en Odoo y devuelve su id. */
+/**
+ * ¿El código de este pedido es un cupón de convenio con un gimnasio?
+ *
+ * Se pregunta A ODOO y no a lo que mandó la web, aunque la web ya lo sabe. Es
+ * a propósito: Odoo es donde el programa existe de verdad, donde está el 10%,
+ * la sucursal y el almacén, y donde la regla 57 va a actuar. Si alguien archiva
+ * un programa o le cambia el código, acá se entera en el mismo momento; si
+ * confiáramos en la copia de la web, seguiríamos aplicando un cupón que allá ya
+ * no existe.
+ *
+ * Es el mismo dominio que usa puenteSyncCupones() y el mismo que recomienda
+ * TI-0067: lo que distingue a un cupón de gimnasio de los otros programas es
+ * tener "Sucursal de entrega" cargada.
+ *
+ * Devuelve { programa, nombre } o null.
+ */
+function puenteCuponDeGimnasio_(codigo) {
+  var cod = String(codigo || '').toUpperCase().trim();
+  if (!cod) return null;
+
+  var r = odooCall_('loyalty.rule', 'search_read',
+    [[['code', '=', cod],
+      ['mode', '=', 'with_code'],
+      ['program_id.company_id', '=', PUENTE_EMPRESA],
+      ['program_id.active', '=', true],
+      ['program_id.x_studio_sucursal_de_entrega', '!=', false]]],
+    puenteContextoVitalica_({ fields: ['code', 'program_id'], limit: 1 }));
+
+  if (!r || !r.length || !Array.isArray(r[0].program_id)) return null;
+  return { programa: r[0].program_id[0], nombre: String(r[0].program_id[1] || '') };
+}
+
+/**
+ * Aplica el código como lo aplica el botón "Código de cupón" de la cotización,
+ * y después comprueba que haya quedado bien.
+ *
+ * POR QUÉ NO ALCANZA CON CREAR Y LISTO  ·  TI-0067, sección 9
+ * -----------------------------------------------------------
+ * El 21/10 un vendedor con permiso "solo sus documentos" cargó GTCMAR y el
+ * pedido quedó con el 10% en Gs. 0 y el delivery "sin costo" en Gs. 20.000. Con
+ * usuario administrador no se reproduce —cinco pruebas— y la causa no se
+ * encontró. Lo que sí se sabe es cómo se arregla: volver a llamar al botón
+ * "Promociones" (action_open_reward_wizard), que recalcula.
+ *
+ * Así que acá se aplica, se lee el resultado, y si el descuento quedó en cero
+ * se reintenta una vez. Dos cosas que no se hacen: no se escribe la línea a
+ * mano —eso la desata del programa y el gimnasio pierde la comisión— y no se
+ * reintenta en bucle: si después del segundo intento sigue en cero, el pedido
+ * queda anotado para que alguien lo mire, con el número a la vista.
+ *
+ * Devuelve el descuento que quedó, en guaraníes y positivo. 0 si no se logró.
+ */
+function puenteAplicarCuponGym_(pedidoId, codigo, programaId) {
+  var ctx = puenteContextoVitalica_({});
+
+  function aplicar() {
+    var w = odooCall_('sale.loyalty.coupon.wizard', 'create',
+      [{ order_id: pedidoId, coupon_code: String(codigo).toUpperCase() }], ctx);
+    /* action_apply devuelve la acción del popup "Recompensas disponibles",
+       que viene vacío porque la regla 57 ya aplicó el 10%. Se ignora: es
+       normal, lo dice el documento. */
+    try { odooCall_('sale.loyalty.coupon.wizard', 'action_apply', [[w]], ctx); }
+    catch (e) { /* el popup puede fallar; lo que importa es el pedido */ }
+  }
+
+  function descuentoActual() {
+    var ls = odooCall_('sale.order.line', 'search_read',
+      [[['order_id', '=', pedidoId], ['is_reward_line', '=', true]]],
+      puenteContextoVitalica_({ fields: ['price_unit', 'price_subtotal', 'reward_id'] }));
+    var total = 0;
+    for (var i = 0; i < ls.length; i++) total += Math.abs(Number(ls[i].price_unit) || 0);
+    return Math.round(total);
+  }
+
+  aplicar();
+  var desc = descuentoActual();
+
+  if (!desc) {
+    /* El caso S01148. Se reintenta UNA vez con el botón Promociones. */
+    try { odooCall_('sale.order', 'action_open_reward_wizard', [[pedidoId]], ctx); }
+    catch (e) { /* si el metodo no esta disponible, se sigue igual */ }
+    desc = descuentoActual();
+    puenteAnotar_(desc ? 'AVISO' : 'ERROR', 'sale.order',
+      'El cupon ' + codigo + ' quedo en 0 y se reintento; ' +
+      (desc ? 'ahora da ' + desc : 'SIGUE EN 0, hay que mirarlo a mano') +
+      ' (pedido ' + pedidoId + ')', 0);
+  }
+
+  return desc;
+}
+
 function puenteCrearPedidoEnOdoo_(ped) {
   var ctx = puenteContextoVitalica_({});
 
@@ -812,7 +926,14 @@ function puenteCrearPedidoEnOdoo_(ped) {
   if (ped.entrega) renglon.push('Entrega: ' + ped.entrega);
   if (lugar)       renglon.push((ped.entregaTipo === 'retiro' ? 'Lugar: ' : 'Dirección: ') + lugar);
   if (ped.pago)    renglon.push('Pago: ' + ped.pago);
-  if (ped.cupon)   renglon.push('Cupón ' + ped.cupon + ' (-' + ped.descuento + ')');
+  if (ped.cupon) {
+    /* Con cupon de gimnasio el monto NO se escribe en el renglon: lo pone
+       Odoo y escribirlo aca seria arriesgarse a que los dos numeros no
+       coincidan. Se nombra el gimnasio, que es lo que Mario necesita. */
+    renglon.push(gym
+      ? ('Cupón ' + ped.cupon + ' · ' + gym.nombre)
+      : ('Cupón ' + ped.cupon + ' (-' + ped.descuento + ')'));
+  }
 
   /* La de 'note' se arma igual que antes, en una sola linea: ahi el formato
      no importa, y quien ya la busca la sigue encontrando igual. */
@@ -857,7 +978,26 @@ function puenteCrearPedidoEnOdoo_(ped) {
   var descuento = Math.round(Number(ped.descuento) || 0);
   var prodDescuento = 0;
 
-  if (descuento > 0) {
+  /* ¿ES UN CUPON DE CONVENIO CON UN GIMNASIO?  ·  21/10/2026
+     --------------------------------------------------------------------
+     Si lo es, el descuento NO se manda: lo pone Odoo. La diferencia no es de
+     forma. Una linea negativa con el producto DESCUENTO da el mismo total y
+     deja la venta SIN ATRIBUIR: el tablero de comisiones reconoce la venta de
+     un gimnasio por la linea de recompensa atada a su programa, y una linea
+     generica no lo es. El socio se lleva su 10% y el gimnasio no cobra.
+
+     Asi que para estos el pedido se arma pelado --solo los productos-- y
+     despues se aplica el codigo con el mismo asistente que usa el boton
+     "Codigo de cupon" de la cotizacion. De ahi en adelante trabaja la regla
+     57 de Odoo: pone el 10%, la direccion de entrega, la modalidad, el
+     almacen y la linea de delivery que corresponda.
+
+     Tampoco se manda la linea de delivery, por lo mismo: la pone la regla
+     segun donde se entrega. Gs. 0 al gimnasio, ninguna en retiro, y el
+     [1000] Delivery PaP cuando va a la direccion del cliente. */
+  var gym = puenteCuponDeGimnasio_(ped.cupon);
+
+  if (descuento > 0 && !gym) {
     var pd = odooCall_('product.product', 'search_read',
       [[['default_code', '=', 'DESCUENTO']]],
       puenteContextoVitalica_({ fields: ['id'], limit: 1 }));
@@ -909,7 +1049,23 @@ function puenteCrearPedidoEnOdoo_(ped) {
      el pedido se queda en la cola con el motivo escrito. Por eso va en un
      try aparte: que no se pueda completar una clasificacion no es razon
      para perder una venta. */
-  venta.x_studio_modalidad_de_entrega = PUENTE_MODALIDAD;
+  /* Con cupon de convenio la modalidad arranca en "Convenio VITALICA", que es
+     con la que Odoo deja cargar el codigo. La regla 57 la cambia despues sola
+     --a Retiro Empaque o a PaP-- segun donde se entrega. Sin cupon queda la de
+     siempre, "Pedidos Web Vitalica". */
+  venta.x_studio_modalidad_de_entrega = gym ? 'Convenio VITALICA' : PUENTE_MODALIDAD;
+
+  if (gym) {
+    /* Donde se entrega. Vacio significa gimnasio para Odoo, pero se manda
+       explicito: lo eligio el cliente en el checkout y dejarlo vacio seria
+       confiar en un valor por defecto que manana puede cambiar.
+
+       Los tres valores son los de x_studio_entrega_cupon y vienen tal cual
+       desde api/cola.php: 'gimnasio', 'salon' o 'domicilio'. */
+    var donde = String(ped.entregaCupon || '').trim();
+    venta.x_studio_entrega_cupon = (donde === 'salon' || donde === 'domicilio')
+      ? donde : 'gimnasio';
+  }
 
   /* Los campos de la cabecera que usa Vitalica para registrar un descuento
      global. La linea negativa de arriba es la que mueve el total; esto es
@@ -923,7 +1079,28 @@ function puenteCrearPedidoEnOdoo_(ped) {
     venta.producto_descuento  = prodDescuento;
   }
 
-  return odooCall_('sale.order', 'create', [venta], ctx);
+  var pedidoId = odooCall_('sale.order', 'create', [venta], ctx);
+
+  /* EL CODIGO SE APLICA DESPUES DE CREAR, no en el create.
+     El asistente necesita un pedido que ya exista para apuntarle, igual que el
+     vendedor: primero carga la cotizacion y recien ahi toca "Codigo de cupon".
+
+     Si falla, el pedido NO se pierde: queda creado, sin el 10%, y anotado en
+     la planilla del puente para que alguien lo complete a mano. Tirar el
+     pedido entero porque no se pudo aplicar un descuento seria cambiar una
+     venta por un descuento. */
+  if (gym && pedidoId) {
+    try {
+      var aplicado = puenteAplicarCuponGym_(pedidoId, ped.cupon, gym.programa);
+      Logger.log('  cupon ' + ped.cupon + ' (' + gym.nombre + ') -> descuento ' + aplicado);
+    } catch (e) {
+      puenteAnotar_('ERROR', 'sale.order',
+        'No se pudo aplicar el cupon ' + ped.cupon + ' en el pedido ' + pedidoId +
+        ': ' + String(e.message || e), 0);
+    }
+  }
+
+  return pedidoId;
 }
 
 /**

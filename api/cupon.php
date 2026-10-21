@@ -136,7 +136,10 @@ if ($gimnasio !== '') {
             ['valor' => 'gimnasio', 'texto' => 'En mi gimnasio (' . $gimnasio . ')',
              'detalle' => 'Lo dejamos en el gimnasio · sin costo de envío', 'costo' => 0],
             ['valor' => 'salon',    'texto' => 'Retiro en Casa Central',
-             'detalle' => 'Pasás a buscarlo cuando te avisamos', 'costo' => 0],
+             /* "cuando te avisamos" era una promesa: compromete a escribir en
+                todos los retiros. Si alguien pasa y nadie le escribio, el
+                sitio quedo debiendo algo. Ver el mismo cambio en checkout.js. */
+             'detalle' => 'Pasás a buscarlo por Casa Central', 'costo' => 0],
             ['valor' => 'domicilio','texto' => 'A mi dirección',
              'detalle' => 'Delivery Punto a Punto', 'costo' => $pap],
         ],

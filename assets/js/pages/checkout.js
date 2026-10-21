@@ -476,7 +476,7 @@
             // La opción de retiro solo existe si hay un punto de retiro propio
             // cargado en VITALICA_CONFIG.retiro.puntos.
             (hayRetiro
-              ? opcionEntrega('retiro', 'Retiro en nuestro local', 'Pasás a buscarlo cuando te avisamos', false)
+              ? opcionEntrega('retiro', 'Retiro en nuestro local', 'Pasás a buscarlo', false)
               : '') +
           '</div>' +
           htmlLocales +
@@ -786,7 +786,7 @@
                       entregaAntesDelGym === 'interior') +
         (hayRetiroPropio
           ? opcionEntrega('retiro', 'Retiro en nuestro local',
-                          'Pasás a buscarlo cuando te avisamos',
+                          'Pasás a buscarlo',
                           entregaAntesDelGym === 'retiro')
           : '');
 
