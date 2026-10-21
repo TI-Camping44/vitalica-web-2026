@@ -73,13 +73,36 @@ function fuente_leer(string $json, string $php): array
         if (is_array($d) && $d) return $d;
     }
 
-    $viejo = __DIR__ . '/' . $php;
-    if (is_readable($viejo)) {
+    /* El $php vacio es un caso real desde el 21/10/2026: los cupones de
+       gimnasio nacieron con el sync y nunca tuvieron una version vieja que
+       alguien subiera a mano. Sin esta guarda, __DIR__ . '/' es un DIRECTORIO,
+       is_readable() dice que si, y el require revienta. */
+    $viejo = $php !== '' ? (__DIR__ . '/' . $php) : '';
+    if ($viejo !== '' && is_file($viejo) && is_readable($viejo)) {
         $d = require $viejo;
         if (is_array($d)) return $d;
     }
 
     return [];
+}
+
+/**
+ * Los cupones de convenio con gimnasios, por código.
+ *
+ * Devuelve ['GTCMAR' => ['gimnasio' => 'GTC Mariscal', 'programa' => 17], …]
+ * o un arreglo vacío si todavía no corrió el sync.
+ *
+ * No tiene respaldo en un .php viejo como los otros dos: esto nació con el
+ * sync, nunca existió una versión que se subiera a mano.
+ */
+function fuente_cupones_gym(): array
+{
+    static $cache = null;
+    if ($cache !== null) return $cache;
+
+    $d = fuente_leer('datos-cupones-gym.json', '');
+    $cache = is_array($d['cupones'] ?? null) ? $d['cupones'] : [];
+    return $cache;
 }
 
 /** Cuándo se actualizó por última vez, para mostrarlo en el panel. */

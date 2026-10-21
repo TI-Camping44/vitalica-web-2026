@@ -95,6 +95,11 @@ const PUENTE_PERMITIDO = {
   /* Solo LEER. Se usa para encontrar el id de "Contado" y ponerlo en el
      presupuesto. Crear o editar un termino de pago es contabilidad. */
   'account.payment.term':   ['search_read'],
+  /* Los cupones de convenio con gimnasios. Solo LEER: los programas los
+     arma Vitalica en Odoo, el puente nada mas los copia para que la web
+     pueda validar un codigo sin salir a Odoo en cada tecla. */
+  'loyalty.rule':           ['search_read'],
+  'loyalty.program':        ['search_read'],
 };
 
 /* --------------------------------------------------------------------------
@@ -1354,6 +1359,70 @@ function puenteSyncPrecios() {
 }
 
 /* --------------------------------------------------------------------------
+   4 · Los cupones de convenio con gimnasios
+   --------------------------------------------------------------------------
+   Los 14 codigos (GTCMAR, BIGGCEN, RMLAM...) con el nombre del gimnasio y el
+   id de su programa en Odoo.
+
+   PARA QUE: para que la web pueda contestar "ese codigo vale, es de GTC
+   Mariscal" sin salir a Odoo. Salir a Odoo desde la web no se puede --SATI
+   bloquea la salida-- y aunque se pudiera, el puente tarda entre 4 y 14
+   segundos: nadie escribe un cupon y espera catorce segundos.
+
+   QUE ES UN CUPON DE GIMNASIO, exactamente: un loyalty.program de Vitalica,
+   activo, con una regla de codigo manual y con "Sucursal de entrega" cargada.
+   Ese ultimo campo es el que lo distingue de los otros programas --el de
+   nutricionistas, el Bono Embajador-- y es el mismo criterio que usa la
+   regla 57 de Odoo para decidir si actua. Si se copiara otro programa, la web
+   aceptaria un codigo que despues Odoo trata distinto.
+   -------------------------------------------------------------------------- */
+function puenteSyncCupones() {
+  var t0 = Date.now();
+
+  var reglas = odooCall_('loyalty.rule', 'search_read',
+    [[['mode', '=', 'with_code'],
+      ['program_id.company_id', '=', PUENTE_EMPRESA],
+      ['program_id.active', '=', true],
+      ['program_id.x_studio_sucursal_de_entrega', '!=', false]]],
+    puenteContextoVitalica_({ fields: ['code', 'program_id'], limit: 200 }));
+
+  if (!reglas.length) throw new Error('Odoo no devolvio ningun cupon de gimnasio.');
+
+  var ids = [];
+  for (var i = 0; i < reglas.length; i++) {
+    if (Array.isArray(reglas[i].program_id)) ids.push(reglas[i].program_id[0]);
+  }
+
+  var prog = odooCall_('loyalty.program', 'search_read',
+    [[['id', 'in', ids]]],
+    puenteContextoVitalica_({ fields: ['id', 'name'], limit: 200 }));
+
+  var nombre = {};
+  for (var j = 0; j < prog.length; j++) {
+    /* "GTC Mariscal . Miembros" se muestra como "GTC Mariscal": el sufijo es
+       para el vendedor en Odoo, al cliente no le dice nada. */
+    nombre[prog[j].id] = String(prog[j].name || '')
+      .replace(/\s*·\s*Miembros\s*$/i, '').trim();
+  }
+
+  var filas = [];
+  for (var k = 0; k < reglas.length; k++) {
+    var r = reglas[k];
+    var pid = Array.isArray(r.program_id) ? r.program_id[0] : 0;
+    var cod = String(r.code || '').toUpperCase().trim();
+    if (!cod || !pid || !nombre[pid]) continue;
+    filas.push({ codigo: cod, gimnasio: nombre[pid], programa: pid });
+  }
+
+  var res = puenteMandarDatos_('cupones', filas);
+  puenteAnotar_('SYNC', 'cupones', res.guardados + ' cupones', Date.now() - t0);
+  Logger.log('Cupones de gimnasio guardados: ' + res.guardados);
+  for (var m = 0; m < filas.length; m++) {
+    Logger.log('  ' + filas[m].codigo + '  ->  ' + filas[m].gimnasio);
+  }
+}
+
+/* --------------------------------------------------------------------------
    Los tres juntos, que es lo que corre el disparador.
    Si uno falla, los otros siguen: que no haya precios mayoristas no es motivo
    para quedarse sin stock actualizado.
@@ -1362,7 +1431,12 @@ function puenteSyncDiario() {
   var tareas = [
     ['clientes',  puenteSyncClientes],
     ['mayorista', puenteSyncMayorista],
-    ['precios',   puenteSyncPrecios]
+    ['precios',   puenteSyncPrecios],
+    /* Los cupones de gimnasio. Van ultimos porque son los mas chicos y los que
+       menos duele perder: si este falla, los precios y los clientes ya se
+       actualizaron. Cada tarea va en su propio try, asi que uno roto no frena
+       a los otros. */
+    ['cupones',   puenteSyncCupones]
   ];
   for (var i = 0; i < tareas.length; i++) {
     try {

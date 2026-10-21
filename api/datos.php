@@ -4,7 +4,7 @@
    ----------------------------------------------------------------------------
    Lo llama Apps Script una vez por día. Recibe lo que leyó de Odoo y lo guarda.
 
-       POST { secreto, tipo: 'clientes'|'mayorista'|'precios', datos: [...] }
+       POST { secreto, tipo: 'clientes'|'mayorista'|'precios'|'cupones', datos: [...] }
 
    POR QUÉ EXISTE
    --------------
@@ -164,6 +164,53 @@ case 'mayorista': {
     $json = json_encode(['generado' => date('c'), 'filas' => $filas],
                         JSON_UNESCAPED_UNICODE);
     if (!datos_guardar($carpeta . '/datos-mayorista.json', $json)) {
+        datos_responder(['ok' => false, 'error' => 'No se pudo escribir'], 500);
+    }
+    datos_responder(['ok' => true, 'guardados' => count($filas)]);
+}
+
+/* --------------------------------------------------------------------------
+   CUPONES DE GIMNASIO  ·  21/10/2026
+   --------------------------------------------------------------------------
+   Los 14 códigos de convenio con gimnasios (GTCMAR, BIGGCEN, RMLAM…), con el
+   nombre del gimnasio y el id de su programa en Odoo.
+
+   NO TERMINA EN UN .js PÚBLICO, Y ESA ES LA DECISIÓN IMPORTANTE.
+   Los precios sí van a un .js porque el navegador los necesita en cada página.
+   Estos no: los valida api/cupon.php, en el servidor. Si la lista fuera
+   pública, cualquiera que abra el código del sitio se lleva los 14 códigos y
+   el 10% sin ser socio de ningún gimnasio. Hoy hay que conocer el código
+   —está en un cartel adentro del gym— y esa barrera, floja como es, es la
+   única que existe. Publicarla sería sacarla.
+
+   El id del programa viaja porque lo necesita el puente para aplicar el cupón
+   en Odoo como lo haría un vendedor. El navegador nunca lo ve.
+   -------------------------------------------------------------------------- */
+case 'cupones': {
+    $filas = [];
+    foreach ($datos as $f) {
+        if (!is_array($f)) continue;
+        /* El código se normaliza igual que en Odoo: mayúsculas, sin espacios.
+           Odoo distingue mayúsculas de minúsculas (GTCLUQ sí, gtcluq no), así
+           que acá se guarda en mayúsculas y api/cupon.php compara igual. */
+        $codigo = strtoupper(preg_replace('/[^A-Za-z0-9\-]/', '', (string)($f['codigo'] ?? '')));
+        $gim    = trim(mb_substr((string)($f['gimnasio'] ?? ''), 0, 80));
+        $prog   = (int)($f['programa'] ?? 0);
+        if ($codigo === '' || $gim === '' || $prog <= 0) continue;
+
+        $filas[$codigo] = ['gimnasio' => $gim, 'programa' => $prog];
+    }
+
+    /* Son 14. Menos de 5 es un sync a medias: mejor quedarse con la copia de
+       ayer que con una lista recortada, que haría rebotar cupones buenos. */
+    if (count($filas) < 5) {
+        datos_responder(['ok' => false, 'error' => 'Vinieron solo ' . count($filas)
+            . ' cupones. No se guarda.'], 400);
+    }
+
+    $json = json_encode(['generado' => date('c'), 'cupones' => $filas],
+                        JSON_UNESCAPED_UNICODE);
+    if (!datos_guardar($carpeta . '/datos-cupones-gym.json', $json)) {
         datos_responder(['ok' => false, 'error' => 'No se pudo escribir'], 500);
     }
     datos_responder(['ok' => true, 'guardados' => count($filas)]);
