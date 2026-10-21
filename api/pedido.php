@@ -233,7 +233,18 @@ if ($codigoCupon !== '' && $pedido['subtotal'] !== null) {
     $docCupon  = (string)($cliente['documento'] ?? '');
     $mailCupon = (string)($cliente['email'] ?? '');
 
-    $ev = cupones_evaluar($codigoCupon, (int)round($pedido['subtotal']), $docCupon, $mailCupon);
+    /* La misma regla que api/cupon.php, y acá es la que manda: lo de allá es
+       para que la persona lo vea mientras compra, pero el navegador se edita.
+       Si alguien con lista acordada manda el cupón igual, el pedido se guarda
+       sin descuento. */
+    /* El motivo viaja con el rechazo. Si no, en el pedido queda "no aplica" y
+       quien atiende no sabe si el cupon estaba vencido, ya usado, o si no se
+       sumo porque el cliente ya tiene precios acordados --que es lo unico de
+       los tres que hay que explicarle al cliente--. */
+    $bloqueoLista = cupones_bloqueado_por_lista();
+    $ev = $bloqueoLista !== ''
+        ? ['ok' => false, 'mensaje' => 'ya tiene precios acordados, no se suma']
+        : cupones_evaluar($codigoCupon, (int)round($pedido['subtotal']), $docCupon, $mailCupon);
     if (!empty($ev['ok'])) {
         $pedido['cupon']     = (string)$ev['codigo'];
         $pedido['descuento'] = (int)$ev['descuento'];
@@ -244,6 +255,29 @@ if ($codigoCupon !== '' && $pedido['subtotal'] !== null) {
         /* Queda escrito para quien atienda: el cliente lo escribió y va a
            preguntar por qué no se lo tomaron. */
         $pedido['cuponRechazado'] = $codigoCupon . ' — ' . (string)($ev['mensaje'] ?? 'no aplica');
+
+        /* Y SE REHACE EL TOTAL  ·  21/10/2026
+           -----------------------------------------------------------------
+           Esto faltaba desde que existe el cupón, y recién se vio probando el
+           bloqueo por lista de precios. El total solo se recalculaba cuando el
+           cupón se ACEPTABA; si se rechazaba --vencido, ya usado, por debajo
+           del mínimo, o ahora por tener precios acordados-- quedaba el que
+           mandó el navegador, que ya venía con el descuento restado.
+
+           El resultado era un pedido que se contradice solo: descuento 0 y un
+           total que tiene un descuento adentro. Y no se quedaba en el archivo:
+           ese total es el que sale en el correo de confirmación. El cliente
+           leía 322.000, Odoo facturaba 355.000, y la diferencia aparecía en el
+           mostrador.
+
+           Se guarda aparte lo que el navegador dijo. Si algún día no coinciden
+           por otro motivo, tener los dos números es lo que permite entender
+           cuál se rompió. */
+        $pedido['totalQueVioElCliente'] = $pedido['total'];
+        $pedido['descuento'] = 0;
+        if (is_numeric($pedido['subtotal'])) {
+            $pedido['total'] = $pedido['subtotal'] + (float)($pedido['envio'] ?? 0);
+        }
     }
 }
 

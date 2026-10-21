@@ -27,6 +27,10 @@ header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 
 require_once __DIR__ . '/cupones.php';
+/* clientes.php es quien sabe si hay una sesión abierta y con qué lista. Se
+   incluye para que cupones_bloqueado_por_lista() pueda preguntarlo: sin esto
+   la función se da por vencida y deja pasar el cupón. */
+require_once __DIR__ . '/clientes.php';
 
 const CUPON_POR_HORA = 30;
 
@@ -56,6 +60,18 @@ $email     = (string)($_GET['email'] ?? '');
 
 if ($codigo === '') {
     cupon_responder(['ok' => false, 'error' => 'vacio', 'mensaje' => 'Escribí un código.']);
+}
+
+/* NO SE SUMAN DOS DESCUENTOS  ·  21/10/2026
+   ---------------------------------------------------------------------------
+   Antes del tope y antes de mirar el código: a quien ya tiene precios
+   acordados se le dice que no, y ni siquiera se le gasta un intento de los
+   treinta por hora. No está haciendo nada raro --probablemente le pasaron el
+   código de su gimnasio sin saber que ya tiene lista-- así que no corresponde
+   tratarlo como a alguien que anda adivinando códigos. */
+$bloqueo = cupones_bloqueado_por_lista();
+if ($bloqueo !== '') {
+    cupon_responder(['ok' => false, 'error' => 'ya_tiene_precio', 'mensaje' => $bloqueo]);
 }
 
 /* --- El tope, por IP ------------------------------------------------------- */

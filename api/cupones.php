@@ -93,6 +93,59 @@ function cupones_ya_uso(string $codigo, string $documento, string $email): bool
  * producto, no flete. Si descontara sobre el total, un cupón del 20% estaría
  * regalando parte del envío y eso sale del margen sin que nadie lo decida.
  */
+/**
+ * ¿Esta persona ya tiene un precio acordado? Entonces el cupón no corre.
+ *
+ * POR QUÉ  ·  21/10/2026
+ * ----------------------
+ * Lo marcó Facundo al cargar los 14 cupones de gimnasio: "el Sr. Diego ya
+ * tiene un descuento porque tiene otra lista de precio, no le debería dejar
+ * colocar el cupón del gimnasio porque tendría un 10% más otra vez".
+ *
+ * Tiene razón y no es un detalle. Una lista como Retail 3 ya es un precio
+ * negociado; el 10% del gimnasio encima es un segundo descuento sobre el
+ * primero, y nadie lo autorizó. Peor: el cliente lo ve aplicado en pantalla,
+ * compra, y el descuento aparece recién cuando alguien revisa por qué ese
+ * pedido salió más barato de lo que debía.
+ *
+ * QUIÉN QUEDA AFUERA, EXACTAMENTE
+ * -------------------------------
+ * Solo quien está comprando CON SU SESIÓN ABIERTA y tiene lista asignada. Y
+ * eso no es una limitación, es la definición: el precio especial únicamente
+ * se muestra con la sesión abierta (ver api/precios-mayorista.php). Quien
+ * compra como invitado está pagando precio de góndola aunque en Odoo tenga
+ * lista, así que su cupón es legítimo y se le aplica.
+ *
+ * Devuelve el motivo para mostrar, o '' si puede usar el cupón.
+ */
+function cupones_bloqueado_por_lista(): string
+{
+    /* Sin sesión no hay precio especial que proteger. Se pregunta primero
+       porque es el caso de la mayoría y evita tocar la base. */
+    if (!function_exists('clientes_actual')) return '';
+
+    try {
+        $c = clientes_actual();
+    } catch (Throwable $e) {
+        /* Si no se puede saber, se deja pasar el cupón. Es a propósito: un
+           error de base no tiene por qué negarle un descuento a alguien que
+           lo tiene bien ganado. El riesgo del otro lado --un mayorista que
+           aprovecha justo ese momento-- es chico y queda registrado en el
+           pedido, donde se ve que tenía lista y cupón a la vez. */
+        return '';
+    }
+
+    if (!$c) return '';
+    if ((string)($c['mayorista'] ?? 'no') !== 'aprobado') return '';
+    if (trim((string)($c['lista_odoo'] ?? '')) === '') return '';
+
+    /* No se nombra la lista. Quien está comprando ya ve sus precios; repetir
+       "Retail 3" acá no agrega nada y lo pone por escrito en una pantalla
+       que alguien puede estar mirando al lado. */
+    return 'Ya tenés precios acordados con Vitalica, así que este cupón no se '
+         . 'suma: el descuento ya está en los precios que ves.';
+}
+
 function cupones_evaluar(string $codigo, int $subtotal,
                          string $documento = '', string $email = ''): array
 {
