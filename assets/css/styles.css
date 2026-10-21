@@ -3042,6 +3042,26 @@ p { color: var(--color-tinta); }
 .cupon__aviso--ok  { color: var(--color-exito); }
 .cupon__aviso--mal { color: var(--color-alerta); }
 
+/* El enlace de consulta, arriba del numero de pedido. Chico y verde: es una
+   salida por si algo no cierra, no un paso que falte. No usa .btn a proposito
+   --un boton grande ahi compite con el numero, que es lo que hay que mirar. */
+.confirmacion__consulta { margin: var(--space-3) 0 0; }
+.confirmacion__consulta a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: 1px solid #25D366;
+  border-radius: 999px;
+  background: rgba(37, 211, 102, 0.1);
+  color: #12753A;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-decoration: none;
+}
+.confirmacion__consulta a:hover { background: #25D366; color: #0B2E17; }
+.confirmacion__consulta svg { width: 16px; height: 16px; flex: none; }
+
 /* Número de pedido en la pantalla de confirmación. */
 .confirmacion__numero {
   display: inline-block;
@@ -3600,6 +3620,7 @@ p { color: var(--color-tinta); }
   .popup,
   .drawer,
   .confirmacion__acciones,
+  .confirmacion__consulta,
   .confirmacion__icono,
   .confirmacion__ayuda,
   .breadcrumb,

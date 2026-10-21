@@ -197,7 +197,13 @@
      sentido cuando hay que cerrarlo, no cuando ya quedo tomado. Lleva el
      numero, que es lo unico que el asesor necesita para encontrarlo. */
   function urlConsulta(datos) {
-    var numero = String((VITALICA_CONFIG.whatsapp || '')).replace(/\D/g, '');
+    /* OJO: whatsapp es un OBJETO, no el numero  ·  21/10/2026
+       Esto decia String(VITALICA_CONFIG.whatsapp || ''), que da
+       "[object Object]"; al sacarle lo que no son digitos quedaba vacio y el
+       enlace salia como https://wa.me/?text=... --sin numero--, asi que abria
+       WhatsApp en la pantalla de elegir contacto. Se lee .numero, igual que en
+       el resto del sitio. */
+    var numero = (VITALICA_CONFIG.whatsapp && VITALICA_CONFIG.whatsapp.numero) || '';
     var texto = 'Hola Vitalica! Tengo una consulta sobre mi pedido '
               + (datos && datos.numero ? datos.numero : numeroPedido) + '.';
     return 'https://wa.me/' + numero + '?text=' + encodeURIComponent(texto);
@@ -299,6 +305,9 @@
   /* La referencia a sacar(), que vive adentro del closure del cupon. La usa el
      gancho del autollenado de RUC. Ver alReconocer, mas abajo. */
   var sacarCupon = null;
+  /* Igual que sacarCupon: aplicar() vive adentro del closure del cupon y la
+     restauracion del formulario necesita poder llamarlo. */
+  var aplicarCupon = null;
 
   function descuentoCupon(sub) {
     if (!cuponPuesto || sub == null) return 0;
@@ -809,12 +818,16 @@
       boton.textContent = 'Aplicar';
       decir(motivo || '', false);
       repintar();
+      /* Lo mismo al quitarlo: si no, queda guardado un cupon que ya no esta y
+         al volver se reaplica solo. */
+      guardarFormulario();
     }
 
     /* Se expone para que el gancho del autollenado pueda sacarlo. sacar() vive
        adentro de este closure junto con el input y el boton; sin esta linea, el
        unico que puede quitarlo es quien aprieta "Quitar". */
     sacarCupon = sacar;
+    aplicarCupon = function (codigo) { input.value = codigo; aplicar(); };
 
     /* Quién es, para el "uno por persona". Salen de los campos de arriba, que
        son obligatorios: cuando alguien llega al cupón normalmente ya los
@@ -879,6 +892,12 @@
             ? 'Cupón de ' + cuponGym.gimnasio + ': ' + d.etiqueta + ' en productos. Elegí dónde lo recibís.'
             : 'Cupón aplicado: ' + d.etiqueta + ' menos.', true);
           repintar();
+          /* Y SE GUARDA  ·  21/10/2026
+             guardarFormulario() se dispara con 'input' y 'change', y aplicar un
+             cupon es un CLIC: no pasaba por ninguno de los dos, asi que el
+             codigo nunca quedaba guardado y al volver de la cuenta el cupon no
+             reaparecia. Lo encontro la prueba de ida y vuelta. */
+          guardarFormulario();
         })
         .catch(function () {
           boton.disabled = false;
@@ -945,6 +964,82 @@
      medio de pago la declaraba. Con la lista de gimnasios vacia nunca se vio,
      pero el dia que se cargara, quien eligiera esa entrega se quedaba sin
      poder pagar de ninguna forma. */
+  /* LO QUE SE ESCRIBIO NO SE PIERDE AL IR A LA CUENTA  ·  21/10/2026
+     --------------------------------------------------------------------
+     Lo encontro Facundo: "entro como invitado y hago un pedido y si al final
+     quiero iniciar sesion o crearme mi cuenta se pierde el pedido donde
+     quede".
+
+     El carrito nunca se perdia --vive en localStorage-- pero el formulario si:
+     nombre, telefono, correo, documento, ciudad, direccion, la referencia, que
+     envio eligio, como paga y el cupon aplicado. Todo eso vivia solo en la
+     pantalla, y el icono de cuenta lleva a cuenta.html, que es OTRA pagina: al
+     salir del checkout el formulario se destruye y al volver se dibuja vacio.
+
+     Se guarda en sessionStorage y no en localStorage a proposito. Es un
+     formulario a medio llenar, no algo que haya que recordar por dias: muere
+     cuando se cierra la pestaña, que es exactamente lo que uno espera. Y son
+     datos personales --telefono, documento, direccion-- asi que cuanto menos
+     duren, mejor.
+
+     Se borra al enviar el pedido, junto con el carrito. */
+  var CLAVE_FORM = 'vitalica_checkout';
+
+  function guardarFormulario() {
+    if (!form) return;
+    try {
+      var d = {};
+      form.querySelectorAll('input[name], select[name], textarea[name]').forEach(function (e) {
+        if (e.type === 'radio') { if (e.checked) d[e.name] = e.value; }
+        else if (e.type === 'checkbox') { d[e.name] = e.checked ? 1 : 0; }
+        else if (e.type !== 'hidden' || e.name === 'local') { d[e.name] = e.value; }
+      });
+      /* El cupon se guarda por su CODIGO, no el descuento: al volver se vuelve
+         a preguntar al servidor. Si entre medio vencio o alguien lo apago, no
+         queremos revivir un descuento que ya no corresponde. */
+      d.__cupon = cuponPuesto ? cuponPuesto.codigo : '';
+      sessionStorage.setItem(CLAVE_FORM, JSON.stringify(d));
+    } catch (e) { /* sin sessionStorage el checkout sigue andando igual */ }
+  }
+
+  function olvidarFormulario() {
+    try { sessionStorage.removeItem(CLAVE_FORM); } catch (e) {}
+  }
+
+  function restaurarFormulario() {
+    if (!form) return;
+    var d = null;
+    try { d = JSON.parse(sessionStorage.getItem(CLAVE_FORM) || 'null'); }
+    catch (e) { d = null; }
+    if (!d) return;
+
+    Object.keys(d).forEach(function (k) {
+      if (k.slice(0, 2) === '__') return;
+      var campos = form.querySelectorAll('[name="' + k + '"]');
+      if (!campos.length) return;
+
+      if (campos[0].type === 'radio') {
+        for (var i = 0; i < campos.length; i++) {
+          /* Una opcion que quedo apagada no se vuelve a elegir: puede haber
+             cambiado la entrega y ese medio de pago ya no aplicar. */
+          if (campos[i].value === d[k] && !campos[i].disabled) campos[i].checked = true;
+        }
+      } else if (campos[0].type === 'checkbox') {
+        campos[0].checked = !!d[k];
+      } else {
+        campos[0].value = d[k];
+      }
+    });
+
+    /* Que el resto de la pantalla se entere: los campos de direccion, los
+       medios de pago y el resumen dependen de la entrega elegida. */
+    alCambiarEntrega();
+
+    /* Y el cupon, que necesita una vuelta al servidor. Va al final para que ya
+       esten el documento y el correo, que el servidor usa para decidir. */
+    if (d.__cupon && aplicarCupon) aplicarCupon(d.__cupon);
+  }
+
   function entregaEquivalente(entrega) {
     if (entrega === 'salon')     return 'retiro';
     if (entrega === 'domicilio') return 'gran-asuncion';
@@ -1097,6 +1192,17 @@
   }
   alCambiarEntrega();
   repintarConfirmar();
+
+  /* Se restaura DESPUES de armar la pantalla y ANTES de que el prefill de la
+     cuenta corra: poner() solo completa campos vacios, asi que lo que la
+     persona escribio gana sobre lo que dice su ficha, que es lo correcto. */
+  restaurarFormulario();
+
+  /* Y se guarda en cada cambio. 'input' alcanza para lo que se escribe y
+     'change' para los radios y los desplegables. No hace falta esperar: son
+     unos pocos campos y escribir en sessionStorage no se nota. */
+  form.addEventListener('input', guardarFormulario);
+  form.addEventListener('change', guardarFormulario);
 
   // ---- Enviar pedido ----
   function enviarPedido() {
@@ -1252,6 +1358,10 @@
     }).join('');
 
     Carrito.vaciar();
+    /* El formulario guardado se va con el carrito: el pedido ya salio, y
+       dejarlo haria que la proxima compra arranque con los datos del anterior
+       --incluido el cupon--. */
+    olvidarFormulario();
 
     var emp = VITALICA_CONFIG.empresa || {};
     var fechaHoy = new Date().toLocaleDateString('es-PY', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -1285,6 +1395,24 @@
           (conWhatsapp
             ? 'Te abrimos WhatsApp con tu pedido listo para mandar.'
             : 'Ya lo tenemos. En caso de ser necesario te escribimos para coordinar.') + '</p>' +
+        /* LA CONSULTA VA ARRIBA DEL NUMERO, CHICA Y VERDE  ·  21/10/2026
+           --------------------------------------------------------------
+           Lo pidio Facundo. Estaba abajo del todo, del mismo tamaño que
+           "Descargar mi pedido" y "Seguir comprando", y con el contorno gris:
+           parecia un cuarto paso pendiente en una pantalla que justamente dice
+           que no falta nada. Arriba y chico es lo que es --una puerta por si
+           algo no cierra-- y el verde lo lee como WhatsApp sin tener que
+           agrandarlo.
+
+           Va PEGADO al numero a proposito: el mensaje que abre ya lleva ese
+           mismo numero escrito, asi que lo que se ve en pantalla y lo que le
+           llega al asesor dicen lo mismo. Ver urlConsulta(). */
+        (conWhatsapp ? '' :
+          '<p class="confirmacion__consulta">' +
+            '<a href="' + urlConsulta(datos) + '" target="_blank" rel="noopener">' +
+              waIcon + ' ¿Tenés una consulta sobre este pedido?' +
+            '</a>' +
+          '</p>') +
         '<p class="confirmacion__numero">' + numeroPedido + '</p>' +
         '<p class="confirmacion__fecha">' + fechaHoy + '</p>' +
         '<p class="texto-apagado confirmacion__ayuda">Guardá este número: es la referencia de tu pedido.' +
@@ -1340,13 +1468,12 @@
           /* Con transferencia el boton es EL camino: hay que mandar el pedido y
              recibir los datos de la cuenta, asi que va primero y en verde.
 
-             Pagando en el mostrador WhatsApp pasa a ser lo que pidio Facundo:
-             "whatsapp queda netamente con consulta". Sigue a mano --por si
-             quiere preguntar algo-- pero como opcion secundaria y diciendo para
-             que sirve, no como si faltara un paso. */
+             Pagando en el mostrador aca no va nada de WhatsApp: el pedido ya
+             quedo tomado y el enlace de consulta vive arriba, junto al numero.
+             Quedan las dos acciones que si tienen sentido despues de comprar. */
           (conWhatsapp
             ? '<a class="btn btn--whatsapp btn--grande" href="' + url + '" target="_blank" rel="noopener">' + waIcon + ' Abrir WhatsApp</a>'
-            : '<a class="btn btn--contorno btn--grande" href="' + urlConsulta(datos) + '" target="_blank" rel="noopener">' + waIcon + ' ¿Tenés una consulta?</a>') +
+            : '') +
           '<button type="button" class="btn btn--contorno btn--grande" data-descargar>' + pdfIcon + ' Descargar mi pedido</button>' +
           '<a class="btn btn--contorno btn--grande" href="productos.html">Seguir comprando</a>' +
         '</div>' +
