@@ -646,10 +646,23 @@
      Pintar
      ------------------------------------------------------------------ */
   function pintar() {
-    /* Las dos pantallas del restablecimiento van ANTES del resto, y solo
-       cuando no hay sesion: a alguien que ya esta adentro no se le muestra
-       "olvide mi contrasena" --la cambia desde su cuenta, con la vieja--. */
-    if (!yo && vista === 'nueva-clave') caja.innerHTML = pantallaNuevaClave();
+    /* LA DEL TOKEN VA PRIMERO, HAYA SESION O NO  ·  corregido el 21/10/2026
+       --------------------------------------------------------------------
+       La primera version pedia que no hubiera sesion, razonando que quien ya
+       esta adentro cambia la clave desde su cuenta. Facundo probo el enlace
+       con la sesion abierta y fue a parar a "Hola, Facundo": el enlace era
+       valido, no paso nada, y se quedo sin saber que hacer.
+
+       El razonamiento estaba mal. Quien olvido su contrasena puede tener una
+       sesion abierta en otro navegador o en el celular --es justamente lo
+       normal: la olvidaste porque hace meses que no la escribis--. Y el token
+       que vino por correo ya prueba que esa casilla es suya, que es mas de lo
+       que prueba una sesion vieja.
+
+       La de "olvide mi contrasena" SI sigue siendo solo sin sesion: ahi no hay
+       token, y a quien esta adentro le corresponde el formulario de su cuenta,
+       que pide la contrasena actual. */
+    if (vista === 'nueva-clave')        caja.innerHTML = pantallaNuevaClave();
     else if (!yo && vista === 'olvide') caja.innerHTML = pantallaOlvide();
     else if (!yo)           caja.innerHTML = pantallaSinSesion();
     else if (!yo.completo)  caja.innerHTML = pantallaCompletar();
@@ -900,7 +913,13 @@
 
         /* Clave cambiada. El servidor cerro todas las sesiones a proposito, asi
            que no queda adentro: entra con la nueva, y asi comprueba que anda.
-           Se limpia la direccion para que el enlace usado no quede en la barra. */
+           Se limpia la direccion para que el enlace usado no quede en la barra.
+
+           'yo = null' no es de mas: si cambio la clave CON la sesion abierta,
+           la cookie ya no sirve pero la variable todavia tiene sus datos, y
+           pintar() le mostraria su cuenta como si nada. La primera accion que
+           intentara ahi le contestaria "no autorizado". */
+        yo = null;
         tokenClave = '';
         try { history.replaceState(null, '', location.pathname); } catch (err) {}
         vista = 'ingreso';
