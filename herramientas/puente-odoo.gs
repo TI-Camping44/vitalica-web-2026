@@ -824,10 +824,58 @@ function puenteCrearPedidoEnOdoo_(ped) {
     price_unit: 0
   }]);
 
+  /* EL CUPON TIENE QUE BAJAR EL TOTAL, NO SOLO FIGURAR  ·  20/10/2026
+     --------------------------------------------------------------------
+     Lo pidio Diego: "poner la opcion del cupon tambien en la pagina web,
+     entonces ya sale eso directamente al sistema". El casillero del cupon ya
+     estaba en el checkout; lo que faltaba era la segunda mitad.
+
+     Hasta hoy el cupon viajaba SOLO como texto en el renglon de nota. Las
+     lineas iban al precio completo, asi que el total de Odoo no tenia el
+     descuento: el cliente veia un precio en la web y Odoo mostraba otro. Si
+     alguien facturaba por lo que veia, facturaba de mas.
+
+     Se hace igual que lo hacen ellos a mano, y eso se miro antes de
+     escribirlo: en Odoo los descuentos de Vitalica son UNA LINEA NEGATIVA con
+     el producto de servicio "DESCUENTO". En el pedido S00727 hay 330.000 de
+     producto, una linea de -30.000, y el total da 300.000. El IVA sale solo
+     porque el producto de descuento lleva el mismo 5% que el resto.
+
+     Va en guaranies y no en porcentaje aunque el cupon sea de porcentaje: la
+     web ya hizo esa cuenta y redondeo. Mandar el porcentaje seria hacerla dos
+     veces, y la segunda podria dar un guarani distinto. Lo que entra a Odoo
+     es exactamente lo que vio el cliente.
+
+     Si el producto DESCUENTO no aparece, el pedido entra igual, sin la linea,
+     y queda el cupon escrito en el renglon. Perder una venta por no poder
+     cargar un descuento seria peor que cargarlo a mano. */
+  var descuento = Math.round(Number(ped.descuento) || 0);
+  var prodDescuento = 0;
+
+  if (descuento > 0) {
+    var pd = odooCall_('product.product', 'search_read',
+      [[['default_code', '=', 'DESCUENTO']]],
+      puenteContextoVitalica_({ fields: ['id'], limit: 1 }));
+
+    if (pd && pd.length) {
+      prodDescuento = pd[0].id;
+      lineas.push([0, 0, {
+        product_id:      prodDescuento,
+        name:            'Descuento cupón ' + (ped.cupon || ''),
+        product_uom_qty: 1,
+        price_unit:      -descuento
+      }]);
+    } else {
+      puenteAnotar_('AVISO', 'sale.order',
+        'No existe el producto DESCUENTO: el cupon ' + ped.cupon +
+        ' de ' + descuento + ' quedo sin aplicar en ' + ped.numero, 0);
+    }
+  }
+
   var nota = 'Pedido web ' + ped.numero
            + (comoSeEntrega ? ' · ' + comoSeEntrega : '')
            + (ped.pago ? ' · ' + ped.pago : '')
-           + (ped.cupon ? ' · Cupón ' + ped.cupon + ' (-' + ped.descuento + ')' : '');
+           + (ped.cupon ? ' · Cupón ' + ped.cupon + ' (-' + descuento + ')' : '');
 
   var venta = {
     partner_id: partnerId,
@@ -857,6 +905,18 @@ function puenteCrearPedidoEnOdoo_(ped) {
      try aparte: que no se pueda completar una clasificacion no es razon
      para perder una venta. */
   venta.x_studio_modalidad_de_entrega = PUENTE_MODALIDAD;
+
+  /* Los campos de la cabecera que usa Vitalica para registrar un descuento
+     global. La linea negativa de arriba es la que mueve el total; esto es
+     para que el pedido quede igual que uno cargado a mano y se pueda filtrar
+     por descuento como cualquier otro. 'descuento_b' es "Descuento Global
+     Monto", que es el que corresponde: monto fijo en guaranies. */
+  if (prodDescuento) {
+    venta.aplicar_descuento   = true;
+    venta.tipo_descuento      = 'descuento_b';
+    venta.monto_descuento     = descuento;
+    venta.producto_descuento  = prodDescuento;
+  }
 
   return odooCall_('sale.order', 'create', [venta], ctx);
 }
