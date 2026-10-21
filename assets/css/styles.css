@@ -3124,6 +3124,18 @@ p { color: var(--color-tinta); }
   outline-offset: 2px;
 }
 
+/* El motivo por el que un medio de pago esta apagado. Va adentro de la opcion,
+   debajo de la descripcion, y NO va tachado: lo tachado es la opcion, no la
+   explicacion de por que. Ver actualizarPagos() en checkout.js. */
+.opcion__motivo {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--color-primario-oscuro);
+  text-decoration: none;
+}
+
 /* El motivo de las presentaciones tachadas, escrito abajo. En el celular no
    hay hover, asi que el title del boton no alcanza: ahi este renglon es la
    unica explicacion que la persona ve. Ver producto.js. */
@@ -3505,6 +3517,10 @@ p { color: var(--color-tinta); }
 /* Medio de pago que no aplica a la entrega elegida. */
 .opcion--apagada { opacity: 0.45; }
 .opcion--apagada .opcion__texto strong { text-decoration: line-through; }
+/* El motivo se lee entero. La opacidad del 45% esta para que la opcion se vea
+   apagada, pero aplicada al motivo lo vuelve ilegible justo cuando es lo unico
+   que hay que leer. Se compensa con opacity: 1 sobre el hijo. */
+.opcion--apagada .opcion__motivo { opacity: 1; }
 
 
 /* ==========================================================================

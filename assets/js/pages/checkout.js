@@ -1005,6 +1005,37 @@
       radio.disabled = !aplica;
       opcion.classList.toggle('opcion--apagada', !aplica);
       opcion.title = aplica ? '' : 'No disponible con esta forma de entrega';
+
+      /* Y EL MOTIVO EN PANTALLA, NO EN EL TOOLTIP  ·  21/10/2026
+         --------------------------------------------------------------
+         El motivo vivia solo en opcion.title. Facundo vio los dos medios
+         tachados y pregunto "porque me bloquea todo esto?". Si a quien lo
+         construyo le pasa, a un cliente le pasa igual: tachado y gris, con el
+         mismo subrayado que usamos para los precios viejos, parece un error.
+
+         Y en el celular no hay hover: el tooltip no existe. Es el mismo
+         arreglo que se hizo con las presentaciones tachadas de la ficha.
+
+         El texto sale de los datos y no esta escrito aca: si el medio solo
+         sirve para el retiro, se dice eso; si sirve para varias entregas y
+         ninguna es la elegida, se dice lo generico. El dia que alguien agregue
+         una billetera con otras entregas, el aviso se acomoda solo. */
+      var motivo = opcion.querySelector('.opcion__motivo');
+      if (!aplica) {
+        var texto = (m.entregas && m.entregas.length === 1 && m.entregas[0] === 'retiro')
+          ? 'Solo si pasás a buscarlo'
+          : 'No va con el envío que elegiste';
+        if (!motivo) {
+          motivo = document.createElement('span');
+          motivo.className = 'opcion__motivo';
+          var cont = opcion.querySelector('.opcion__texto');
+          if (cont) cont.appendChild(motivo);
+        }
+        motivo.textContent = texto;
+      } else if (motivo) {
+        motivo.remove();
+      }
+
       if (!aplica && radio.checked) radio.checked = false;
     });
 
