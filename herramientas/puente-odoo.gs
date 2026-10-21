@@ -789,11 +789,29 @@ function puenteAplicarCuponGym_(pedidoId, codigo, programaId) {
   }
 
   function descuentoActual() {
+    /* SE FILTRA ACA Y NO EN LA CONSULTA  ·  corregido el 21/10/2026
+       --------------------------------------------------------------
+       La primera version ponia ['is_reward_line','=',true] en el dominio. No
+       sirve: ese campo NO esta almacenado en Odoo (store = false), y un filtro
+       sobre un campo asi no da error --seria lo mejor-- sino que se IGNORA en
+       silencio. La consulta devolvia las cuatro lineas del pedido y la suma
+       daba 363.000: los 330.000 del producto mas los 33.000 del descuento.
+
+       Y eso no era solo un numero feo en el registro. De este valor depende el
+       reintento de abajo: con 363.000 nunca es cero, asi que el caso S01148
+       --el descuento que queda en Gs. 0-- no se habria detectado jamas. El
+       arreglo se habria quedado sin disparar justo el dia que hiciera falta.
+
+       Leer el campo si funciona; lo que no funciona es buscarlo. Asi que se
+       traen todas las lineas y se filtra en el puente. */
     var ls = odooCall_('sale.order.line', 'search_read',
-      [[['order_id', '=', pedidoId], ['is_reward_line', '=', true]]],
-      puenteContextoVitalica_({ fields: ['price_unit', 'price_subtotal', 'reward_id'] }));
+      [[['order_id', '=', pedidoId]]],
+      puenteContextoVitalica_({ fields: ['price_unit', 'is_reward_line'] }));
+
     var total = 0;
-    for (var i = 0; i < ls.length; i++) total += Math.abs(Number(ls[i].price_unit) || 0);
+    for (var i = 0; i < ls.length; i++) {
+      if (ls[i].is_reward_line === true) total += Math.abs(Number(ls[i].price_unit) || 0);
+    }
     return Math.round(total);
   }
 
