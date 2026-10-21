@@ -1657,6 +1657,95 @@ function puenteCrearDisparadorDiario() {
  * PRUEBA-BORRAR para encontrarlo facil. Hay que borrarlo despues. El numero
  * queda en el registro de ejecucion.
  */
+/**
+ * Lo mismo, pero CON UN CUPON DE GIMNASIO.
+ *
+ * Corre las tres entregas una atras de otra --gimnasio, salon y domicilio--,
+ * deja los tres presupuestos en borrador y escribe en el registro como quedo
+ * cada uno. Hay que borrarlos despues; los numeros quedan abajo.
+ *
+ * POR QUE EXISTE: probar esto con un pedido de verdad cuesta un pedido de
+ * verdad, y ya pasamos por eso. Esta funcion usa EXACTAMENTE el mismo camino
+ * --puenteCrearPedidoEnOdoo_ y puenteAplicarCuponGym_-- asi que si esto sale
+ * bien, un pedido real sale bien.
+ *
+ * No manda correos, no toca la web y no crea contactos: usa el RUC de Facundo,
+ * que ya existe en Odoo.
+ */
+function puentePruebaCupon() {
+  var CODIGO = 'GTCMAR';
+  var creados = [];
+
+  ['gimnasio', 'salon', 'domicilio'].forEach(function (donde) {
+    var ped = {
+      numero: 'PRUEBA-CUPON-' + donde,
+      cliente: {
+        nombre:    'Facundo Gabriel Colman Vera',
+        email:     '',
+        telefono:  '',
+        docTipo:   'ruc',
+        documento: '4696950-0',
+        ciudad:    'Asunción',
+        direccion: 'Avenida General Santos',
+        local:     ''
+      },
+      items: [{
+        codigo:      '5901330063985',
+        nombre:      'Whey Protein Complex 100%',
+        cantidad:    1,
+        precio_unit: 330000
+      }],
+      entrega:      'Prueba del cupón',
+      entregaTipo:  (donde === 'domicilio') ? 'gran-asuncion' : 'retiro',
+      pago:         'Transferencia bancaria',
+      pagoId:       'transferencia',
+      cupon:        CODIGO,
+      /* El descuento NO se manda: con cupon de gimnasio lo pone Odoo. Se deja
+         en 0 a proposito para comprobar que el puente no lo usa. */
+      descuento:    0,
+      entregaCupon: donde,
+      gimnasioCupon: ''
+    };
+
+    Logger.log('');
+    Logger.log('=== ENTREGAR EN: ' + donde + ' ===');
+
+    try {
+      var id = puenteCrearPedidoEnOdoo_(ped);
+      creados.push(id);
+
+      var o = odooCall_('sale.order', 'read',
+        [[id], ['name', 'state', 'x_studio_modalidad_de_entrega',
+                'x_studio_entrega_cupon', 'warehouse_id', 'partner_shipping_id',
+                'amount_total']],
+        puenteContextoVitalica_({}))[0];
+
+      Logger.log('  Presupuesto: ' + o.name + ' (' + o.state + ')  id ' + id);
+      Logger.log('  Modalidad:   ' + (o.x_studio_modalidad_de_entrega || 'VACIO'));
+      Logger.log('  Entregar en: ' + (o.x_studio_entrega_cupon || 'VACIO'));
+      Logger.log('  Almacen:     ' + (o.warehouse_id ? o.warehouse_id[1] : '-'));
+      Logger.log('  Entregar a:  ' + (o.partner_shipping_id ? o.partner_shipping_id[1] : '-'));
+      Logger.log('  TOTAL:       ' + o.amount_total);
+
+      var ls = odooCall_('sale.order.line', 'search_read',
+        [[['order_id', '=', id]]],
+        puenteContextoVitalica_({ fields: ['name', 'price_unit', 'is_reward_line', 'reward_id'],
+                                  order: 'sequence,id' }));
+      for (var i = 0; i < ls.length; i++) {
+        Logger.log('    ' + (ls[i].is_reward_line ? '[RECOMPENSA] ' : '[linea]      ')
+          + 'unit=' + ls[i].price_unit + '  '
+          + String(ls[i].name || '').split('\n')[0].substring(0, 55));
+      }
+    } catch (err) {
+      Logger.log('  FALLO: ' + String(err.message || err));
+    }
+  });
+
+  Logger.log('');
+  Logger.log('=== HAY QUE BORRAR ESTOS PRESUPUESTOS: ' + creados.join(', ') + ' ===');
+}
+
+
 function puentePruebaPedido() {
   var ped = {
     numero: 'PRUEBA-BORRAR',
