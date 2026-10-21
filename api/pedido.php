@@ -312,64 +312,9 @@ function cuerpoTexto(array $pe): string {
     return implode("\n", $L);
 }
 
-function enviarMail(array $cfg, string $para, string $asunto, string $cuerpo, string $responderA = '', string $html = ''): bool {
-    $desde = $cfg['email_desde'] ?? '';
-    if ($desde === '' || $para === '') return false;
-    $nombre = $cfg['nombre_desde'] ?? 'Vitalica';
-
-    /* Modo prueba: en vez de enviar, se guarda el correo como archivo.
-       Se usa para probar en una compu sin servidor de correo (Windows), y
-       para revisar el diseño sin mandarle nada a nadie. */
-    if (!empty($cfg['correos_a_archivo'])) {
-        $dir = ($cfg['carpeta_pedidos'] ?? '') ?: (__DIR__ . '/almacen');
-        if (!is_dir($dir)) @mkdir($dir, 0750, true);
-        $nombreArch = $dir . '/correo-' . date('Ymd-His') . '-' .
-                      preg_replace('/[^a-z0-9]/i', '_', $para) . '.html';
-        $contenido =
-            '<!-- Para: ' . $para . ' | Asunto: ' . $asunto . ' -->' . "\n" .
-            ($html !== '' ? $html : '<pre>' . htmlspecialchars($cuerpo) . '</pre>');
-        return @file_put_contents($nombreArch, $contenido) !== false;
-    }
-
-    $cabeceras = [
-        'From: ' . mb_encode_mimeheader($nombre) . ' <' . $desde . '>',
-        'MIME-Version: 1.0',
-        'X-Mailer: Vitalica-Web',
-    ];
-    if ($responderA !== '') $cabeceras[] = 'Reply-To: ' . $responderA;
-
-    if ($html === '') {
-        // Aviso interno al equipo: texto plano, que se lee de un vistazo.
-        $cabeceras[] = 'Content-Type: text/plain; charset=UTF-8';
-        $mensaje = $cuerpo;
-    } else {
-        /* Correo al cliente: se manda en los DOS formatos a la vez
-           (multipart/alternative). El cliente de correo elige: si soporta
-           HTML muestra la versión con marca; si no —o si el cliente bloquea
-           HTML— muestra el texto plano, que dice exactamente lo mismo.
-           Nunca queda un correo vacío o ilegible. */
-        $limite = 'vit_' . bin2hex(random_bytes(12));
-        $cabeceras[] = 'Content-Type: multipart/alternative; boundary="' . $limite . '"';
-        $mensaje =
-            "--$limite\r\n" .
-            "Content-Type: text/plain; charset=UTF-8\r\n" .
-            "Content-Transfer-Encoding: 8bit\r\n\r\n" .
-            $cuerpo . "\r\n\r\n" .
-            "--$limite\r\n" .
-            "Content-Type: text/html; charset=UTF-8\r\n" .
-            "Content-Transfer-Encoding: 8bit\r\n\r\n" .
-            $html . "\r\n\r\n" .
-            "--$limite--";
-    }
-
-    return @mail(
-        $para,
-        mb_encode_mimeheader($asunto),
-        $mensaje,
-        implode("\r\n", $cabeceras),
-        '-f' . $desde
-    );
-}
+/* enviarMail() vive en api/correo.php desde el 21/10/2026: la necesita
+   tambien el restablecimiento de contrasena. Ver ese archivo. */
+require_once __DIR__ . '/correo.php';
 
 /* ---------------------------------------------------------------------------
    CORREO DE CONFIRMACIÓN PARA EL CLIENTE (HTML)

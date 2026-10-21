@@ -39,7 +39,20 @@
   /* Arranca en "Ingresar", salvo que venga desde "Pedí tu cuenta mayorista":
      un comercio que recién descubre que esto existe no tiene cuenta todavía,
      y mostrarle primero un login es mandarlo a la pestaña equivocada. */
-  var vista = (location.hash === '#mayorista') ? 'registro' : 'ingreso';
+  /* EL TOKEN DEL CORREO  ·  21/10/2026
+     Quien llega desde el enlace de "olvidé mi contraseña" aterriza acá con
+     ?clave=... en la dirección. No va a una pantalla aparte: es la misma
+     pantalla de siempre mostrando otra cosa, igual que ingresar y registrarse.
+     Una pantalla menos que mantener, y el enlace lleva a una dirección del
+     sitio que la persona reconoce. */
+  var tokenClave = (function () {
+    var m = /[?&]clave=([a-f0-9]{64})\b/i.exec(location.search || '');
+    return m ? m[1].toLowerCase() : '';
+  })();
+
+  var vista = tokenClave ? 'nueva-clave'
+            : (location.hash === '#mayorista') ? 'registro'
+            : 'ingreso';
 
   function esc(t) {
     return String(t == null ? '' : t)
@@ -199,6 +212,28 @@
     });
   }
 
+  /* pedir() siempre va a api/cuenta.php. El restablecimiento vive en otro
+     archivo —api/recuperar.php— porque contesta sin sesión y tiene sus
+     propios topes, así que necesita su propio camino. Es la misma función con
+     otra dirección; no se generaliza pedir() para no tocar algo que usan seis
+     formularios que ya andan. */
+  function pedirRecuperar(datos) {
+    return fetch('api/recuperar.php', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(datos)
+    })
+    .then(function (r) {
+      return r.json().catch(function () {
+        return { ok: false, mensaje: 'El servidor contestó algo raro. Probá de nuevo.' };
+      });
+    })
+    .catch(function () {
+      return { ok: false, mensaje: 'No hay conexión con el servidor. Revisá tu internet.' };
+    });
+  }
+
   function mostrarError(texto) {
     var d = caja.querySelector('[data-error]');
     if (!d) return;
@@ -218,6 +253,65 @@
   /* ------------------------------------------------------------------
      Las pantallas
      ------------------------------------------------------------------ */
+  /* PEDIR EL ENLACE. Sin pestañas arriba: quien está acá tiene un problema
+     concreto y mostrarle "Ingresar / Crear cuenta" al lado lo invita a dar
+     vueltas. Para volver hay un enlace abajo, que alcanza. */
+  function pantallaOlvide() {
+    return '' +
+      '<div class="contenedor cuenta">' +
+        '<div class="cuenta__caja">' +
+          '<h1 class="cuenta__titulo">¿Olvidaste tu contraseña?</h1>' +
+          '<p class="cuenta__intro">' +
+            'Escribí tu correo y te mandamos un enlace para poner una nueva. ' +
+            'Si entrás con Google, no hace falta: usá ese botón y ya está.' +
+          '</p>' +
+          '<p class="cuenta__error" data-error hidden></p>' +
+          '<form data-form="reset-pedir" novalidate>' +
+            '<div class="campo">' +
+              '<label for="c-mail-reset">Correo</label>' +
+              '<input id="c-mail-reset" name="email" type="email" ' +
+                     'autocomplete="email" required>' +
+            '</div>' +
+            '<button class="btn btn--primario btn--bloque" type="submit">' +
+              'Mandame el enlace</button>' +
+          '</form>' +
+          '<p class="cuenta__pie">' +
+            '<a href="#" data-ver="ingreso">Volver a ingresar</a>' +
+          '</p>' +
+        '</div>' +
+      '</div>';
+  }
+
+  /* ELEGIR LA CONTRASEÑA NUEVA, con el token que vino en el enlace.
+     El campo del correo no se pide: el token ya dice de qué cuenta se trata, y
+     pedirlo solo agregaría una forma de equivocarse. */
+  function pantallaNuevaClave() {
+    return '' +
+      '<div class="contenedor cuenta">' +
+        '<div class="cuenta__caja">' +
+          '<h1 class="cuenta__titulo">Poné tu contraseña nueva</h1>' +
+          '<p class="cuenta__intro">' +
+            'Este enlace sirve una sola vez. Después de guardarla vas a entrar ' +
+            'con la nueva.' +
+          '</p>' +
+          '<p class="cuenta__error" data-error hidden></p>' +
+          '<form data-form="reset-cambiar" novalidate>' +
+            '<div class="campo">' +
+              '<label for="c-clave-nueva">Contraseña nueva</label>' +
+              '<input id="c-clave-nueva" name="clave" type="password" ' +
+                     'autocomplete="new-password" required>' +
+              '<span class="campo__ayuda">Ocho caracteres o más.</span>' +
+            '</div>' +
+            '<button class="btn btn--primario btn--bloque" type="submit">' +
+              'Guardar y entrar</button>' +
+          '</form>' +
+          '<p class="cuenta__pie">' +
+            '<a href="#" data-ver="ingreso">Mejor ingreso con la que ya tengo</a>' +
+          '</p>' +
+        '</div>' +
+      '</div>';
+  }
+
   function pantallaSinSesion() {
     var esIngreso = vista === 'ingreso';
 
@@ -296,6 +390,14 @@
               (esIngreso ? 'Entrar' : 'Crear mi cuenta') +
             '</button>' +
           '</form>' +
+
+          /* Va DEBAJO del boton y no al lado del campo: arriba compite con
+             "Entrar", que es lo que el 99% viene a hacer. Solo en la pestana
+             de ingreso; en la de registro no tiene sentido. */
+          (esIngreso
+            ? '<p class="cuenta__pie"><a href="#" data-ver="olvide">' +
+              '¿Olvidaste tu contraseña?</a></p>'
+            : '') +
 
           (googleId ?
             '<div class="cuenta__o"><span>o</span></div>' +
@@ -544,7 +646,12 @@
      Pintar
      ------------------------------------------------------------------ */
   function pintar() {
-    if (!yo)                caja.innerHTML = pantallaSinSesion();
+    /* Las dos pantallas del restablecimiento van ANTES del resto, y solo
+       cuando no hay sesion: a alguien que ya esta adentro no se le muestra
+       "olvide mi contrasena" --la cambia desde su cuenta, con la vieja--. */
+    if (!yo && vista === 'nueva-clave') caja.innerHTML = pantallaNuevaClave();
+    else if (!yo && vista === 'olvide') caja.innerHTML = pantallaOlvide();
+    else if (!yo)           caja.innerHTML = pantallaSinSesion();
     else if (!yo.completo)  caja.innerHTML = pantallaCompletar();
     else {
       caja.innerHTML = pantallaConSesion();
@@ -717,7 +824,20 @@
      ------------------------------------------------------------------ */
   caja.addEventListener('click', function (e) {
     var tab = e.target.closest('[data-ver]');
-    if (tab) { vista = tab.dataset.ver; pintar(); return; }
+    if (tab) {
+      /* Los enlaces "¿Olvidaste tu contraseña?" y "Volver a ingresar" usan el
+         mismo data-ver que las pestañas, asi que caen acá. Como son <a href="#">,
+         hay que frenar el salto al ancla o la pagina pega un salto al tope. */
+      if (tab.tagName === 'A') e.preventDefault();
+      /* Al salir de la pantalla del token se limpia la direccion. Si no, queda
+         ?clave=... en la barra y un F5 vuelve a la pantalla de la clave nueva
+         con un enlace que quiza ya se uso. */
+      if (vista === 'nueva-clave' && tab.dataset.ver !== 'nueva-clave') {
+        tokenClave = '';
+        try { history.replaceState(null, '', location.pathname); } catch (err) {}
+      }
+      vista = tab.dataset.ver; pintar(); return;
+    }
 
     if (e.target.closest('[data-salir]')) {
       pedir({ accion: 'salir' }).then(function () { yo = null; vista = 'ingreso'; pintar(); });
@@ -752,6 +872,43 @@
       if (campos[k].required && !campos[k].value.trim()) { vacio = true; campos[k].focus(); break; }
     }
     if (vacio) { mostrarError('Completá los campos que faltan.'); return; }
+
+    /* LOS DOS DEL RESTABLECIMIENTO VAN A api/recuperar.php, no a cuenta.php.
+       Se atienden acá arriba y se sale: si siguieran de largo, pedir() los
+       mandaria al archivo equivocado y el servidor contestaria "accion
+       desconocida". */
+    if (datos.accion === 'reset-pedir' || datos.accion === 'reset-cambiar') {
+      var cuerpo = (datos.accion === 'reset-pedir')
+        ? { accion: 'pedir',   email: datos.email }
+        : { accion: 'cambiar', token: tokenClave, clave: datos.clave };
+
+      ocupado(true);
+      pedirRecuperar(cuerpo).then(function (r) {
+        ocupado(false);
+
+        if (!r.ok) { mostrarError(r.mensaje || 'No se pudo.'); return; }
+
+        if (datos.accion === 'reset-pedir') {
+          /* Se vuelve a la pantalla de ingreso con el aviso arriba. Dejarlo en
+             el formulario invita a mandarlo de nuevo, y el segundo pedido
+             anula el enlace del primero: justo el que acaba de salir. */
+          vista = 'ingreso';
+          pintar();
+          avisar(r.mensaje);
+          return;
+        }
+
+        /* Clave cambiada. El servidor cerro todas las sesiones a proposito, asi
+           que no queda adentro: entra con la nueva, y asi comprueba que anda.
+           Se limpia la direccion para que el enlace usado no quede en la barra. */
+        tokenClave = '';
+        try { history.replaceState(null, '', location.pathname); } catch (err) {}
+        vista = 'ingreso';
+        pintar();
+        avisar(r.mensaje);
+      });
+      return;
+    }
 
     ocupado(true);
     pedir(datos).then(function (r) {

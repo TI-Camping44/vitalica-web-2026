@@ -431,6 +431,49 @@ function esquema_tablas(): array
                 'INDEX ix_cupusos_mail (codigo, email)',
             ],
         ],
+
+        /* RESTABLECER LA CONTRASEÑA  ·  21/10/2026
+           ------------------------------------------------------------------
+           Faltaba del todo: quien se registraba con correo y clave y la
+           olvidaba, quedaba afuera para siempre. Los que entraron con Google
+           nunca tuvieron el problema, porque ahí no hay contraseña.
+
+           NO SE GUARDA EL ENLACE, SE GUARDA SU HUELLA.
+           El enlace que viaja por correo es un número al azar de 32 bytes.
+           Acá se guarda su SHA-256, igual que una contraseña. Si alguien lee
+           esta tabla —un respaldo que se filtra, un SELECT de más— no puede
+           armar ningún enlace: tendría las huellas, no las llaves.
+
+           'usado' es la otra mitad y hace falta aunque parezca de más: sin
+           él, el enlace sirve todas las veces que entre al correo hasta que
+           venza. Un correo reenviado, una casilla compartida, un historial de
+           navegador prestado, y la cuenta vuelve a estar abierta.
+
+           La fila NO se borra al usarse. Queda con 'usado' puesto, porque
+           saber que un enlace ya se usó es distinto de no saber nada de él:
+           si alguien reclama que no pudo entrar, la diferencia entre "nunca
+           lo pidió" y "lo usó hace dos días" es toda la respuesta.
+
+           'expira' se calcula al crearla, una hora después. Se guarda la
+           fecha y no la duración para que cambiar el plazo mañana no corra
+           el vencimiento de los enlaces que ya salieron. */
+        'claves_reset' => [
+            'id'         => 'ID',
+            'cliente_id' => 'ENTERO NOT NULL',
+            /* La huella del enlace. 64 caracteres: un SHA-256 en hexa. */
+            'huella'     => 'TEXTO(64) NOT NULL',
+            'creado'     => 'FECHA NOT NULL',
+            'expira'     => 'FECHA NOT NULL',
+            'usado'      => 'FECHA NULL',
+            /* Desde dónde se pidió. No identifica a nadie por sí solo, pero
+               si aparecen cien pedidos seguidos dice de dónde salieron. */
+            'ip'         => "TEXTO(45) NOT NULL DEFAULT ''",
+            '@indices' => [
+                /* Por acá se busca: llega una huella y hay que encontrarla. */
+                'UNIQUE uq_reset_huella (huella)',
+                'INDEX ix_reset_cliente (cliente_id)',
+            ],
+        ],
     ];
 }
 
@@ -553,7 +596,13 @@ function esquema_revisar(): array
                                                             crea el cupón: un cupón sin código
                                                             no se puede canjear. */
                                                          'cupones.codigo',
-                                                         'cupones_usos.codigo'], true);
+                                                         'cupones_usos.codigo',
+                                                         /* La huella del enlace la escribe
+                                                            siempre quien crea la fila: una fila
+                                                            de reset sin huella no sirve para
+                                                            nada y no se puede crear de otra
+                                                            forma. Ver api/recuperar.php. */
+                                                         'claves_reset.huella'], true);
             if ($sinDefecto && !$siempreSeEscribe) {
                 $problemas[] = "$tabla.$col: NOT NULL sin DEFAULT. Todo INSERT que no la "
                              . "nombre va a fallar. Agregale DEFAULT o sumala a la lista "
