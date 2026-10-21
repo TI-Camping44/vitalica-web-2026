@@ -224,6 +224,20 @@ function e($s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'
       <p>Aprobar o rechazar a los comercios que piden precios mayoristas.</p>
     </a>
 
+    <a class="opcion opcion--cuentas" href="cuentas.php">
+      <span class="opcion__ico">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+          <circle cx="9" cy="7" r="4"/>
+          <path d="M18 8h4"/><path d="M20 6v4"/>
+        </svg>
+      </span>
+      <h2>Clientes</h2>
+      <p>Las cuentas creadas en el sitio y por qu&eacute; cada una ve el precio que ve.
+         Asignar la lista a mano si Odoo no la trae.</p>
+    </a>
+
     <a class="opcion opcion--cupones" href="descuentos.php">
       <span class="opcion__ico">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
