@@ -182,8 +182,13 @@
        cobra, y el pedido se cierra cuando la persona pasa a buscarlo y paga.
        Prometerle una compra cerrada seria el mismo error que mandarle un correo
        con un total que Odoo no va a facturar. */
-    return '<p class="form-bloque__nota">Confirmás tu pedido y nos contactamos con vos ' +
-           'para avisarte cuando esté listo para retirar. Pagás al retirarlo.</p>' +
+    /* "EN CASO DE SER NECESARIO"  ·  21/10/2026
+       Decia "nos contactamos con vos para avisarte cuando este listo". Eso es
+       una promesa: compromete a Vitalica a escribir en todos los pedidos. Si
+       alguien pasa a buscarlo y nadie le escribio, el sitio quedo debiendo
+       algo. Asi se dice lo que de verdad va a pasar: se escribe si hace falta. */
+    return '<p class="form-bloque__nota">Confirmás tu pedido y, en caso de ser necesario, ' +
+           'te escribimos para coordinar. Pagás al retirarlo.</p>' +
            '<button type="submit" class="btn btn--primario btn--grande btn--bloque">' +
            'Confirmar mi pedido</button>';
   }
@@ -1240,7 +1245,7 @@
         '<p class="confirmacion__intro">Gracias, ' + datos.nombre + '. ' +
           (conWhatsapp
             ? 'Te abrimos WhatsApp con tu pedido listo para mandar.'
-            : 'Ya lo tenemos. Te escribimos cuando esté listo para retirar.') + '</p>' +
+            : 'Ya lo tenemos. En caso de ser necesario te escribimos para coordinar.') + '</p>' +
         '<p class="confirmacion__numero">' + numeroPedido + '</p>' +
         '<p class="confirmacion__fecha">' + fechaHoy + '</p>' +
         '<p class="texto-apagado confirmacion__ayuda">Guardá este número: es la referencia de tu pedido.' +
@@ -1288,8 +1293,8 @@
           (conWhatsapp
             ? 'Tu pedido queda confirmado cuando hablemos y acordemos el pago. ' +
               'Todavía no se cobró nada.'
-            : 'Tu pedido quedó tomado y te avisamos cuando esté listo para retirar. ' +
-              'Pagás al retirarlo: todavía no se cobró nada.') +
+            : 'Tu pedido quedó tomado y, en caso de ser necesario, te escribimos para ' +
+              'coordinar. Pagás al retirarlo: todavía no se cobró nada.') +
         '</p>' +
 
         '<div class="confirmacion__acciones">' +
