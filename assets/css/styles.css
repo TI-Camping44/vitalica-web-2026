@@ -3124,6 +3124,15 @@ p { color: var(--color-tinta); }
   outline-offset: 2px;
 }
 
+/* El motivo de las presentaciones tachadas, escrito abajo. En el celular no
+   hay hover, asi que el title del boton no alcanza: ahi este renglon es la
+   unica explicacion que la persona ve. Ver producto.js. */
+.variantes__aviso {
+  margin: calc(var(--esp-1) * -1) 0 var(--esp-2);
+  font-size: var(--fs-xs);
+  color: var(--color-texto-suave);
+}
+
 /* No disponible en esa combinación: se apaga y se tacha, pero se sigue
    viendo. Ocultarlo dejaría al cliente preguntándose si existe. */
 .variante-chip:disabled {

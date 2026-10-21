@@ -198,6 +198,9 @@
       (mostrarTamano ? filaOpciones('Presentación', 'tamano', tamanos.map(function (t) {
         return { valor: t, texto: t, icono: '' };
       })) : '') +
+      /* El hueco del aviso de presentaciones. Lo llena refrescar() cuando hay
+         alguna tachada; queda vacío el resto del tiempo. */
+      (mostrarTamano ? '<p class="variantes__aviso" data-aviso-tamanos hidden></p>' : '') +
     '</div>';
   } else if (ficha.sabores && ficha.sabores.length) {
     // Una sola variante: no hay nada que elegir, solo se informa.
@@ -662,11 +665,45 @@
 
     // --- Apagar las presentaciones que no existen para el sabor elegido ---
     var posibles = Datos.tamanosDe(p.id, saborSel);
+    var apagadas = 0;
     cont.querySelectorAll('[data-tipo="tamano"]').forEach(function (b) {
       var existe = posibles.indexOf(b.dataset.valor) !== -1;
       b.disabled = !existe;
       b.title = existe ? '' : 'No disponible en ' + saborSel;
+      if (!existe) apagadas++;
     });
+
+    /* Y SE DICE EN PANTALLA, NO SOLO EN EL TOOLTIP  ·  21/10/2026
+       --------------------------------------------------------------------
+       Las presentaciones que no existen en el sabor elegido se tachan y se
+       dejan a la vista, que está bien: esconderlas dejaría a la persona
+       preguntándose si existen. El problema era que el MOTIVO vivía solo en
+       el title, o sea en el tooltip.
+
+       Facundo abrió la ficha del Chocolate Dubai y preguntó "¿qué pasó
+       visualmente acá?". Si a quien lo construyó le resulta raro, a un
+       cliente le resulta roto: tachado y gris, con el mismo subrayado que
+       usamos para los precios viejos, parece un error de carga.
+
+       Y en el celular es peor: no hay hover, así que el tooltip no existe.
+       La mitad del tráfico no tenía forma de enterarse.
+
+       Ahora el motivo va escrito abajo, y nombra el sabor y las
+       presentaciones que sí hay, que es lo que la persona necesita para
+       decidir: o cambia de sabor, o cambia de tamaño. */
+    var aviso = cont.querySelector('[data-aviso-tamanos]');
+    if (aviso) {
+      if (apagadas && posibles.length) {
+        var lista = posibles.length === 1
+          ? posibles[0]
+          : posibles.slice(0, -1).join(', ') + ' y ' + posibles[posibles.length - 1];
+        aviso.textContent = saborSel + ' viene solo en ' + lista + '.';
+        aviso.hidden = false;
+      } else {
+        aviso.textContent = '';
+        aviso.hidden = true;
+      }
+    }
 
     // --- Marcar los elegidos ---
     cont.querySelectorAll('.variante-chip').forEach(function (b) {
