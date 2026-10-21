@@ -158,6 +158,19 @@ switch ($accion) {
                    con un valor fijo, no con un texto que marketing puede
                    reescribir desde el panel. */
                 'entregaTipo' => (string)($p['entrega'] ?? ''),
+                /* CUPON DE CONVENIO CON GIMNASIO  ·  21/10/2026
+                   'entregaCupon' es 'gimnasio' | 'salon' | 'domicilio' y el
+                   puente lo escribe tal cual en x_studio_entrega_cupon. De ese
+                   campo dependen en Odoo la direccion de entrega, la modalidad,
+                   el almacen y la linea de delivery: la regla 57 los pone a
+                   partir de el.
+
+                   'gimnasioCupon' viaja solo para que quede escrito en el
+                   renglon de la cotizacion. El puente no lo necesita para
+                   trabajar: el gimnasio y su programa los vuelve a buscar en
+                   Odoo por el codigo, que es la fuente de verdad. */
+                'entregaCupon'  => (string)($p['entregaCupon'] ?? ''),
+                'gimnasioCupon' => (string)($p['gimnasioCupon'] ?? ($p['cuponGimnasio'] ?? '')),
                 'pago'     => (string)($p['pagoLabel'] ?? ''),
                 /* Igual que arriba: el id del medio de pago, no la etiqueta.
                    Con esto el puente elige el termino de pago de Odoo. */

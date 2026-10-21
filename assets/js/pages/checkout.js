@@ -76,6 +76,14 @@
      Devuelve un número (0 = gratis) o null si la tarifa no está cargada,
      en cuyo caso el sitio dice "a confirmar" en vez de inventar un monto. */
   function costoEnvio(entrega) {
+    /* Con cupon de gimnasio el costo sale de lo que mando el servidor, no de
+       la tabla del sitio. Si los dos numeros no coinciden --la web cobrando
+       25.000 y Odoo cargando el PaP de 30.000-- el cliente ve un total y la
+       cotizacion dice otro. */
+    if (cuponGym) {
+      var op = cuponGym.entregas.filter(function (e) { return e.valor === entrega; })[0];
+      return op ? op.costo : null;
+    }
     if (entrega === 'retiro') return 0;
     /* ENTREGA EN EL GIMNASIO: sin costo.
        Vitalica tiene convenio con algunos y lleva todo junto a un solo lugar
@@ -119,7 +127,15 @@
   function etiquetaCosto(entrega) {
     var c = costoEnvio(entrega);
     if (c === null) return 'Costo a confirmar';
-    if (c === 0)    return (entrega === 'retiro' || entrega === 'gimnasio') ? 'Sin costo' : 'Envío gratis';
+    /* 'Sin costo' cuando NO HAY envio --retiro o entrega en el gimnasio--, y
+       'Envio gratis' cuando si lo hay y Vitalica lo regala. La diferencia no es
+       cosmetica: decirle "envio gratis" a alguien que va a pasar a buscarlo es
+       prometerle un envio que no existe. 'salon' es el retiro en Casa Central
+       del flujo de cupones, asi que entra con los otros dos. */
+    if (c === 0) {
+      return (entrega === 'retiro' || entrega === 'gimnasio' || entrega === 'salon')
+        ? 'Sin costo' : 'Envío gratis';
+    }
     return Vitalica.formatearGs(c);
   }
 
@@ -192,6 +208,26 @@
      preguntar, porque el descuento depende del subtotal.
      -------------------------------------------------------------------------- */
   var cuponPuesto = null;
+
+  /* EL CUPON DE GIMNASIO CAMBIA LAS OPCIONES DE ENTREGA  ·  21/10/2026
+     --------------------------------------------------------------------
+     Un cupon de convenio (GTCMAR, BIGGCEN...) no es un descuento mas: en Odoo
+     viene con su propio juego de entregas --x_studio_entrega_cupon-- y cada
+     una define el delivery. Mientras hay uno puesto, el sitio ofrece ESAS tres
+     y no las de siempre:
+
+       gimnasio  -> lo dejamos en el gimnasio, sin costo
+       salon     -> retiro en Casa Central, sin costo
+       domicilio -> a la direccion, con el PaP (Gs. 30.000)
+
+     "Interior del pais" desaparece a proposito: los catorce gimnasios estan en
+     Gran Asuncion, y un cupon de gimnasio con envio a Encarnacion es una
+     combinacion que Odoo no sabe armar.
+
+     Las tres y sus costos los manda api/cupon.php; aca no hay numeros
+     escritos. */
+  var cuponGym = null;        // { gimnasio, entregas: [...] }
+  var entregaAntesDelGym = ''; // para devolver la eleccion al quitar el cupon
   /* La referencia a sacar(), que vive adentro del closure del cupon. La usa el
      gancho del autollenado de RUC. Ver alReconocer, mas abajo. */
   var sacarCupon = null;
@@ -634,12 +670,65 @@
       contResumen.innerHTML = resumen(entregaElegida());
     }
 
+    /* LAS TRES ENTREGAS DEL CUPON, EN LUGAR DE LAS DE SIEMPRE
+       --------------------------------------------------------------------
+       Se reemplaza el bloque entero y no se agregan opciones al costado: con
+       un cupon de gimnasio puesto, "Gran Asuncion" e "Interior" no son
+       elecciones validas --Odoo no sabe armar esa combinacion-- y dejarlas a
+       la vista es invitar a elegir la que va a fallar.
+
+       Se guarda lo que estaba elegido para devolverlo si el cupon se quita. */
+    function pintarEntregasGym() {
+      var cont = form.querySelector('.opciones');
+      if (!cont || !cuponGym) return;
+
+      var sel = form.querySelector('[name="entrega"]:checked');
+      if (sel && !entregaAntesDelGym) entregaAntesDelGym = sel.value;
+
+      cont.innerHTML = cuponGym.entregas.map(function (e, i) {
+        return opcionEntrega(e.valor, e.texto, e.detalle, i === 0);
+      }).join('');
+
+      /* Las dos primeras no necesitan direccion; la tercera si. El sitio ya
+         sabe mostrar u ocultar esos campos segun la entrega elegida, asi que
+         alcanza con avisarle que cambio. */
+      cont.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    function despintarEntregasGym() {
+      var cont = form.querySelector('.opciones');
+      if (!cont) return;
+
+      var hayRetiroPropio = !!(VITALICA_CONFIG.retiro
+        && VITALICA_CONFIG.retiro.puntos && VITALICA_CONFIG.retiro.puntos.length);
+
+      cont.innerHTML =
+        opcionEntrega('gran-asuncion', 'Gran Asunción',
+                      'Asunción y alrededores · 24–48 h hábiles',
+                      entregaAntesDelGym !== 'interior' && entregaAntesDelGym !== 'retiro') +
+        opcionEntrega('interior', 'Interior del país',
+                      'Envío al interior · 2–5 días hábiles',
+                      entregaAntesDelGym === 'interior') +
+        (hayRetiroPropio
+          ? opcionEntrega('retiro', 'Retiro en nuestro local',
+                          'Pasás a buscarlo cuando te avisamos',
+                          entregaAntesDelGym === 'retiro')
+          : '');
+
+      entregaAntesDelGym = '';
+      cont.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
     /* 'motivo' es opcional y se agrego el 21/10/2026: cuando el cupon lo saca
        el sistema --porque el RUC que acaba de escribir ya tiene precio
        acordado-- hay que decir por que. Sin motivo se comporta igual que
        siempre, que es el caso del boton "Quitar". */
     function sacar(motivo) {
       cuponPuesto = null;
+      /* Si el que se saca era de gimnasio, vuelven las entregas de siempre.
+         Dejarlas seria ofrecer "En mi gimnasio, sin costo" sin el cupon que lo
+         justifica: envio regalado. */
+      if (cuponGym) { cuponGym = null; despintarEntregasGym(); }
       input.disabled = false;
       input.value = '';
       boton.textContent = 'Aplicar';
@@ -697,10 +786,23 @@
             return;
           }
           cuponPuesto = { codigo: d.codigo, etiqueta: d.etiqueta, descuento: d.descuento };
+
+          /* Si es de convenio, cambian las opciones de entrega. Va antes de
+             repintar() para que el resumen ya calcule con el costo nuevo. */
+          if (d.gym && Array.isArray(d.entregas) && d.entregas.length) {
+            cuponGym = { gimnasio: d.gimnasio || '', entregas: d.entregas };
+            pintarEntregasGym();
+          } else if (cuponGym) {
+            cuponGym = null;
+            despintarEntregasGym();
+          }
+
           input.value = d.codigo;
           input.disabled = true;
           boton.textContent = 'Quitar';
-          decir('Cupón aplicado: ' + d.etiqueta + ' menos.', true);
+          decir(cuponGym
+            ? 'Cupón de ' + cuponGym.gimnasio + ': ' + d.etiqueta + ' en productos. Elegí dónde lo recibís.'
+            : 'Cupón aplicado: ' + d.etiqueta + ' menos.', true);
           repintar();
         })
         .catch(function () {
@@ -845,7 +947,12 @@
       'gran-asuncion': 'Envío a Gran Asunción',
       'interior': 'Envío al interior del país',
       'retiro': 'Retiro en nuestro local',
-      'gimnasio': 'Entrega en el gimnasio'
+      /* Las tres del cupon de convenio. 'gimnasio' nombra CUAL gimnasio: es el
+         dato que Mario necesita para saber a donde lleva el pedido, y sin el
+         la nota dice "Entrega en el gimnasio" sin decir en cual. */
+      'gimnasio':  'Entrega en el gimnasio' + (cuponGym && cuponGym.gimnasio ? ' ' + cuponGym.gimnasio : ''),
+      'salon':     'Retiro en Casa Central',
+      'domicilio': 'Envío a domicilio (Punto a Punto)'
     };
     var idPago = pagoElegido();
     var mPago = metodos.filter(function (x) { return x.id === idPago; })[0];
@@ -916,6 +1023,13 @@
           referencia: datos.referencia, local: datos.local,
           gimnasio: datos.gimnasio,
           entrega: datos.entrega, entregaLabel: datos.entregaLabel,
+          /* Con cupon de gimnasio, 'entrega' ya es uno de los tres valores que
+             Odoo entiende (gimnasio / salon / domicilio). Se manda aparte y
+             explicito para que el puente no tenga que adivinar cual de los dos
+             juegos de entregas vino, y para que un pedido viejo --sin este
+             campo-- siga valiendo. */
+          entregaCupon: cuponGym ? datos.entrega : '',
+          gimnasioCupon: cuponGym ? cuponGym.gimnasio : '',
           pago: idPago || '', pagoLabel: datos.pagoLabel,
           subtotal: sub0, envio: env0,
           /* Se manda el CÓDIGO, no el descuento. api/pedido.php lo vuelve a

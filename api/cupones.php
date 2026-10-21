@@ -118,6 +118,55 @@ function cupones_ya_uso(string $codigo, string $documento, string $email): bool
  *
  * Devuelve el motivo para mostrar, o '' si puede usar el cupón.
  */
+/**
+ * ¿Es un cupón de convenio con un gimnasio? Devuelve el gimnasio, o '' si no.
+ *
+ * POR QUÉ NO VIVEN EN LA TABLA cupones  ·  21/10/2026
+ * ---------------------------------------------------
+ * Los otros cupones los carga Vitalica en el panel y existen solo acá. Estos
+ * no: existen en Odoo como loyalty.program con "Sucursal de entrega", y ahí es
+ * donde el tablero de comisiones los reconoce para pagarle al gimnasio.
+ *
+ * Si se copiaran a la tabla cupones, la web aplicaría el 10% y el descuento
+ * llegaría a Odoo como una línea genérica [DESCUENTO], sin programa. El socio
+ * se lleva su descuento y el gimnasio no cobra su comisión, porque la venta no
+ * queda atribuida a nadie. Eso fue exactamente lo que pasó el 21/10 cuando se
+ * cargaron los 14 códigos a mano: funcionaban, y estaban mal.
+ *
+ * Entonces se validan contra la copia que baja del sync (api/datos.php, tipo
+ * 'cupones') y el pedido se arma en Odoo como lo armaría un vendedor. Ver
+ * TI-0067.
+ *
+ * El id del programa NO sale de esta función: lo necesita el puente, no el
+ * navegador. Quien lo precise lo busca con cupones_gym_programa().
+ */
+function cupones_gym(string $codigo): string
+{
+    $c = cupones_gym_ficha($codigo);
+    return $c ? (string)($c['gimnasio'] ?? '') : '';
+}
+
+/** El id del programa en Odoo, para el puente. 0 si no es un cupón de gym. */
+function cupones_gym_programa(string $codigo): int
+{
+    $c = cupones_gym_ficha($codigo);
+    return $c ? (int)($c['programa'] ?? 0) : 0;
+}
+
+function cupones_gym_ficha(string $codigo): ?array
+{
+    /* Odoo distingue mayúsculas: GTCLUQ vale, gtcluq no. La copia se guarda en
+       mayúsculas y acá se compara igual, así que lo que escriba el cliente en
+       minúsculas igual encuentra su cupón. */
+    $cod = strtoupper(preg_replace('/[^A-Za-z0-9\-]/', '', $codigo));
+    if ($cod === '') return null;
+
+    require_once __DIR__ . '/datos-fuente.php';
+    $lista = fuente_cupones_gym();
+    $f = $lista[$cod] ?? null;
+    return is_array($f) ? $f : null;
+}
+
 function cupones_bloqueado_por_lista(string $documento = ''): string
 {
     /* EL DOCUMENTO TAMBIEN CUENTA, NO SOLO LA SESION  ·  21/10/2026

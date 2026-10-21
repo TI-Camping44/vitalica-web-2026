@@ -201,6 +201,14 @@ $pedido = [
     'cliente'   => $cliente,
     'items'     => $items,
     'entrega'   => limpiar($p['entrega'] ?? '', 40),
+    /* CUAL DE LAS TRES ENTREGAS DEL CUPON  ·  21/10/2026
+       'gimnasio' | 'salon' | 'domicilio', o vacio si el pedido no lleva cupon
+       de convenio. Es el valor que el puente escribe en x_studio_entrega_cupon,
+       y de el dependen en Odoo la direccion de entrega, la modalidad, el
+       almacen y la linea de delivery. Se guarda tal cual y no se deduce de
+       'entrega': un pedido viejo no lo trae, y deducirlo seria inventarlo. */
+    'entregaCupon'   => limpiar($p['entregaCupon'] ?? '', 16),
+    'gimnasioCupon'  => limpiar($p['gimnasioCupon'] ?? '', 80),
     'entregaLabel' => limpiar($p['entregaLabel'] ?? '', 80),
     'pago'      => limpiar($p['pago'] ?? '', 40),
     'pagoLabel' => limpiar($p['pagoLabel'] ?? '', 80),
@@ -237,21 +245,54 @@ if ($codigoCupon !== '' && $pedido['subtotal'] !== null) {
        para que la persona lo vea mientras compra, pero el navegador se edita.
        Si alguien con lista acordada manda el cupón igual, el pedido se guarda
        sin descuento. */
+    /* EL CUPON DE GIMNASIO NO ESTA EN LA TABLA DE CUPONES  ·  21/10/2026
+       --------------------------------------------------------------------
+       Vive en Odoo y baja por el sync; cupones_evaluar() no lo va a encontrar
+       nunca. Pero el descuento hay que contarlo IGUAL acá, aunque sea Odoo
+       quien lo aplique: de este total sale el correo de confirmacion y el
+       mensaje de WhatsApp. Si la web guardara el pedido sin descuento, el
+       cliente recibiria un correo con el precio entero y Odoo le cobraria el
+       10% menos. El numero equivocado llega igual, solo cambia para que lado.
+
+       El 10% va sobre el subtotal, que en la web son solo productos --el envio
+       va aparte--, que es exactamente la regla de Odoo: "el 10% es sobre los
+       productos, el delivery no se descuenta".
+
+       La linea de descuento NO se manda a Odoo: la pone la regla 57, atada al
+       programa del gimnasio, que es lo que el tablero de comisiones lee para
+       pagarle al gym. Ver api/cola.php y el puente. */
+    $gimCupon = cupones_gym($codigoCupon);
+
     /* El motivo viaja con el rechazo. Si no, en el pedido queda "no aplica" y
        quien atiende no sabe si el cupon estaba vencido, ya usado, o si no se
        sumo porque el cliente ya tiene precios acordados --que es lo unico de
        los tres que hay que explicarle al cliente--. */
     $bloqueoLista = cupones_bloqueado_por_lista($docCupon);
-    $ev = $bloqueoLista !== ''
-        ? ['ok' => false, 'mensaje' => 'ya tiene precios acordados, no se suma']
-        : cupones_evaluar($codigoCupon, (int)round($pedido['subtotal']), $docCupon, $mailCupon);
+
+    if ($gimCupon !== '' && $bloqueoLista === '') {
+        $pedido['cupon']     = strtoupper($codigoCupon);
+        $pedido['descuento'] = (int)floor($pedido['subtotal'] * 0.10);
+        $pedido['total']     = $pedido['subtotal'] - $pedido['descuento']
+                             + (float)($pedido['envio'] ?? 0);
+        $pedido['cuponGimnasio'] = $gimCupon;
+        /* No se marca el uso: cupones_marcar_uso() escribe contra la tabla
+           local, y estos codigos no estan ahi. Ademas son de uso ilimitado por
+           definicion --los comparten todos los socios del gimnasio--. */
+        $ev = ['ok' => false, 'yaResuelto' => true];
+    } else {
+        $ev = $bloqueoLista !== ''
+            ? ['ok' => false, 'mensaje' => 'ya tiene precios acordados, no se suma']
+            : cupones_evaluar($codigoCupon, (int)round($pedido['subtotal']),
+                              $docCupon, $mailCupon);
+    }
+
     if (!empty($ev['ok'])) {
         $pedido['cupon']     = (string)$ev['codigo'];
         $pedido['descuento'] = (int)$ev['descuento'];
         $pedido['total']     = $pedido['subtotal'] - $pedido['descuento']
                              + (float)($pedido['envio'] ?? 0);
         cupones_marcar_uso($pedido['cupon'], $docCupon, $mailCupon, (string)$pedido['numero']);
-    } else {
+    } elseif (empty($ev['yaResuelto'])) {
         /* Queda escrito para quien atienda: el cliente lo escribió y va a
            preguntar por qué no se lo tomaron. */
         $pedido['cuponRechazado'] = $codigoCupon . ' — ' . (string)($ev['mensaje'] ?? 'no aplica');

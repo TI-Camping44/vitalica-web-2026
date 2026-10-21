@@ -149,6 +149,21 @@ return [
 
      Vacío, todo va directo a Odoo como siempre. El día que la salida se
      destrabe, se borran estas dos líneas y nada más cambia. */
+  /* EL DELIVERY PUNTO A PUNTO  ·  21/10/2026
+     --------------------------------------------------------------------
+     Lo que se cobra de envio cuando un pedido CON CUPON DE GIMNASIO va a la
+     direccion del cliente. Es el servicio PaP de Odoo --[1000] Delivery PaP--
+     y en Odoo tiene precio de lista Gs. 30.000.
+
+     NO es el envio comun del sitio: ese sigue siendo el de
+     VITALICA_CONFIG.envio en data.js (Gran Asuncion / interior). Este numero
+     solo aplica a los pedidos con cupon de convenio, porque es el que la
+     regla 57 de Odoo le carga a esa cotizacion. Si los dos numeros no
+     coinciden, el cliente ve uno en la web y Odoo factura otro.
+
+     Si manana el PaP cambia de precio en Odoo, se cambia aca y listo. */
+  'envio_pap' => 30000,
+
   'odoo' => [
     'activo'     => false,
     'url'        => 'https://camping44.odoo.com',

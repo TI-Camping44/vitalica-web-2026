@@ -103,6 +103,46 @@ if (count($marcas) >= CUPON_POR_HORA) {
 $marcas[] = (string)$ahora;
 @file_put_contents($ritmo, implode(',', $marcas), LOCK_EX);
 
+/* --- ¿ES UN CUPÓN DE GIMNASIO?  ·  21/10/2026 ------------------------------
+   Se mira ANTES que la tabla de cupones, porque estos no están ahí: viven en
+   Odoo y bajan por el sync. El 10% se calcula igual, sobre el subtotal, que en
+   la web son solo productos —el envío va aparte—, que es justo lo que pide el
+   flujo de Odoo: "el 10% es sobre los productos, el delivery no se descuenta".
+
+   Además devuelve el gimnasio y las tres formas de entrega con su costo. Esas
+   tres son las de Odoo (x_studio_entrega_cupon) y no las del sitio: un cupón
+   de gimnasio no puede combinarse con "envío al interior", porque los catorce
+   gimnasios están en Gran Asunción.
+
+   Los Gs. 30.000 del envío a domicilio son el servicio PaP —Punto a Punto— que
+   es el que Odoo carga en ese caso. Sale de la configuración y no escrito acá,
+   para que se pueda cambiar sin tocar código.
+   --------------------------------------------------------------------------- */
+$gimnasio = cupones_gym($codigo);
+if ($gimnasio !== '') {
+    $pap = (int)($cfg['envio_pap'] ?? 30000);
+    $desc = (int)floor($subtotal * 0.10);
+
+    cupon_responder([
+        'ok'        => true,
+        'codigo'    => strtoupper($codigo),
+        'descuento' => $desc,
+        'etiqueta'  => '10%',
+        /* 'gym' es la bandera que el checkout mira para cambiar las opciones
+           de entrega. Sin ella trataría este cupón como cualquier otro. */
+        'gym'       => true,
+        'gimnasio'  => $gimnasio,
+        'entregas'  => [
+            ['valor' => 'gimnasio', 'texto' => 'En mi gimnasio (' . $gimnasio . ')',
+             'detalle' => 'Lo dejamos en el gimnasio · sin costo de envío', 'costo' => 0],
+            ['valor' => 'salon',    'texto' => 'Retiro en Casa Central',
+             'detalle' => 'Pasás a buscarlo cuando te avisamos', 'costo' => 0],
+            ['valor' => 'domicilio','texto' => 'A mi dirección',
+             'detalle' => 'Delivery Punto a Punto', 'costo' => $pap],
+        ],
+    ]);
+}
+
 /* --- La respuesta ---------------------------------------------------------- */
 $r = cupones_evaluar($codigo, $subtotal, $documento, $email);
 
