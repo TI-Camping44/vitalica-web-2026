@@ -175,6 +175,13 @@ $copiaFecha = is_array($copia) ? fuente_fecha($copia) : '';
 
 function cuentas_diagnostico(array $c, $copia): array
 {
+    /* ¿Ya la tiene puesta? Cambia cómo se redacta todo lo de abajo: no es lo
+       mismo "le corresponde Retail 3" que "le corresponde y además ya la
+       tiene". Sin esta distinción la pantalla decía "se la va a aplicar sola
+       la próxima vez que entre" a alguien que la tenía aplicada hace días, y
+       quien lo lee sale a buscar un problema que no existe. */
+    $yaLaTiene = ((string)($c['mayorista'] ?? 'no') === 'aprobado')
+                 && trim((string)($c['lista_odoo'] ?? '')) !== '';
     $doc  = preg_replace('/[^0-9\-]/', '', (string)($c['documento'] ?? ''));
     $mail = mb_strtolower(trim((string)($c['email'] ?? '')));
 
@@ -184,13 +191,15 @@ function cuentas_diagnostico(array $c, $copia): array
     }
     if ($doc === '') {
         return ['estado' => 'sindoc', 'lista' => '',
-                'texto' => 'No cargó cédula ni RUC, así que no hay con qué atarlo a una ficha de Odoo.'];
+                'texto' => 'No cargó cédula ni RUC, así que no hay con qué atarlo a una ficha de Odoo.'
+                         . ($yaLaTiene ? ' La lista que tiene es manual.' : '')];
     }
 
     $f = $copia['rucs'][$doc] ?? ($copia['ci'][explode('-', $doc)[0]] ?? null);
     if (!is_array($f)) {
         return ['estado' => 'noesta', 'lista' => '',
-                'texto' => 'Ese documento no figura en Odoo. Todavía no es cliente del sistema.'];
+                'texto' => 'Ese documento no figura en Odoo. Todavía no es cliente del sistema.'
+                         . ($yaLaTiene ? ' La lista que tiene es manual.' : '')];
     }
 
     $lista = trim((string)($f['l'] ?? ''));
@@ -198,7 +207,8 @@ function cuentas_diagnostico(array $c, $copia): array
 
     if ($lista === '') {
         return ['estado' => 'sinlista', 'lista' => '',
-                'texto' => 'Está en Odoo, pero sin lista de precios asignada en su ficha.'];
+                'texto' => 'Está en Odoo, pero sin lista de precios asignada en su ficha.'
+                         . ($yaLaTiene ? ' La que tiene acá es manual.' : '')];
     }
     if ($hash === '') {
         return ['estado' => 'sinmail', 'lista' => $lista,
@@ -208,7 +218,10 @@ function cuentas_diagnostico(array $c, $copia): array
     if (!hash_equals($hash, hash('sha256', $mail))) {
         return ['estado' => 'maildistinto', 'lista' => $lista,
                 'texto' => 'Tiene ' . $lista . ' en Odoo, pero se registró en la web con un correo '
-                         . 'distinto al que figura en su ficha de Odoo. Por eso no se le aplica sola.'];
+                         . 'distinto al que figura en su ficha de Odoo, así que sola no se le aplica.'
+                         . ($yaLaTiene
+                            ? ' La que tiene puesta hoy es manual, de esta misma pantalla o del panel de mayoristas.'
+                            : '')];
     }
 
     /* OJO CON ESTE CASO, que a simple vista parece un error de la pantalla:
@@ -224,8 +237,12 @@ function cuentas_diagnostico(array $c, $copia): array
        entre. Sin esa segunda frase, cualquiera la lee como un error y le
        asigna la lista a mano, que es justo lo que no hace falta. */
     return ['estado' => 'coincide', 'lista' => $lista,
-            'texto' => 'Coincide documento y correo con su ficha de Odoo: le corresponde '
-                     . $lista . '. Se la va a aplicar sola la próxima vez que entre a su cuenta.'];
+            'texto' => $yaLaTiene
+                ? 'Coincide documento y correo con su ficha de Odoo, y ya tiene ' . $lista
+                  . ' aplicada. Si igual ve precio de góndola es porque está comprando sin '
+                  . 'entrar a su cuenta: el precio acordado solo se muestra con la sesión abierta.'
+                : 'Coincide documento y correo con su ficha de Odoo: le corresponde ' . $lista
+                  . '. Se la va a aplicar sola la próxima vez que entre a su cuenta.'];
 }
 
 function cuentas_esc(?string $s): string
