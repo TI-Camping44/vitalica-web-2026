@@ -201,10 +201,38 @@ if ($accion === 'pedir') {
         "siendo la de siempre y este enlace vence solo.\n\n" .
         "Vitalica — Representante exclusivo de Olimp Sport Nutrition en Paraguay\n";
 
-    /* Sin HTML a propósito. Un correo con un enlace y cuatro renglones no
-       gana nada con diseño, y el texto plano entra en cualquier cliente de
-       correo sin que el enlace quede escondido atrás de un botón. */
-    enviarMail($cfg, (string)$c['email'], 'Poné una contraseña nueva — Vitalica', $texto);
+    /* CON DISEÑO, Y NO POR ESTÉTICA  ·  corregido el 21/10/2026
+       --------------------------------------------------------------------
+       Esto salía solo en texto plano, con el argumento de que un enlace y
+       cuatro renglones no ganan nada con diseño. Era un error. Un correo
+       pelado con un enlace larguísimo es exactamente lo que parece un
+       phishing, y este es justo el correo donde le pedimos a alguien que
+       cambie su contraseña: si se ve poco confiable, o lo ignora, o lo marca
+       como spam y de paso ensucia la reputación del dominio.
+
+       Va con la misma cara que el correo del pedido, así quien ya recibió uno
+       reconoce el segundo.
+
+       El texto plano NO se tira: enviarMail manda los dos formatos juntos
+       (multipart/alternative) y el programa de correo elige. Quien bloquea
+       HTML sigue viendo el enlace. */
+    $htmlClave = '';
+    $plantilla = __DIR__ . '/plantilla-clave.html';
+    if (is_readable($plantilla)) {
+        $e = fn($t) => htmlspecialchars((string)$t, ENT_QUOTES, 'UTF-8');
+        $horas = RECUPERAR_HORAS === 1 ? 'una hora' : (RECUPERAR_HORAS . ' horas');
+        $htmlClave = strtr((string)file_get_contents($plantilla), [
+            '{{NOMBRE}}' => $e($nombre),
+            /* El enlace va en un href y también como texto visible. En los dos
+               casos escapado: el token es hexadecimal y no trae nada raro, pero
+               escapar lo que entra a un HTML no se decide caso por caso. */
+            '{{ENLACE}}' => $e($enlace),
+            '{{HORAS}}'  => $e($horas),
+        ]);
+    }
+
+    enviarMail($cfg, (string)$c['email'], 'Poné una contraseña nueva — Vitalica',
+               $texto, '', $htmlClave);
 
     recuperar_responder($mismaRespuesta);
 }

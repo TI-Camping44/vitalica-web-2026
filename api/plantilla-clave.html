@@ -1,0 +1,107 @@
+<!doctype html>
+<!--
+  ============================================================================
+  VITALICA — Plantilla del correo de "poné una contraseña nueva"
+  ============================================================================
+  La usa api/recuperar.php. Es HTML común: se puede editar sin saber PHP.
+
+  LO QUE HAY ENTRE LLAVES SE REEMPLAZA SOLO:
+    {{NOMBRE}}   nombre del cliente
+    {{ENLACE}}   el enlace de un solo uso
+    {{HORAS}}    cuánto vive el enlace (hoy, 1)
+
+  POR QUÉ ESTE CORREO TIENE DISEÑO  ·  21/10/2026
+  ----------------------------------------------
+  La primera versión salía en texto plano, razonando que un enlace y cuatro
+  renglones no ganan nada con diseño. Era un error, y no por estético: un
+  correo pelado con un enlace larguísimo es exactamente lo que parece un
+  phishing. Justo en el correo donde le pedimos a alguien que cambie su
+  contraseña, verse poco confiable es lo peor que puede pasar: o lo ignora, o
+  lo marca como spam y de paso ensucia la reputación del dominio.
+
+  Así que va con la misma cara que el correo del pedido. Quien ya recibió uno
+  reconoce el segundo.
+
+  EL ENLACE VA DOS VECES, Y ES A PROPÓSITO
+  Una en el botón y otra escrito abajo en texto. Si el cliente de correo no
+  pinta el botón —o la persona desconfía de los botones, que es sano— puede
+  leer la dirección y ver que empieza con vitalica.com.py. Un botón que no se
+  sabe a dónde lleva es justamente lo que hace dudar.
+
+  HECHA CON TABLAS Y ESTILOS EN LÍNEA
+  No es código anticuado por descuido: Outlook descarta las hojas de estilo y
+  no entiende flexbox ni grid. Ver la nota de plantilla-correo.html.
+
+  TAMPOCO LLEVA IMÁGENES
+  La mayoría de los programas de correo las bloquea: un logo en imagen
+  quedaría como un recuadro vacío. El nombre va en texto sobre el naranja.
+  ============================================================================
+-->
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#F5F6F8;font-family:Arial,Helvetica,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F5F6F8;padding:24px 12px">
+<tr><td align="center">
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden">
+
+    <!-- Encabezado -->
+    <tr><td style="background:#EF7D2A;padding:28px 32px;text-align:center">
+      <div style="color:#16191D;font-size:22px;font-weight:bold;letter-spacing:2px">VITALICA</div>
+      <div style="color:#16191D;font-size:12px;opacity:.75;margin-top:4px">OLIMP SPORT NUTRITION &middot; PARAGUAY</div>
+    </td></tr>
+
+    <!-- Saludo -->
+    <tr><td style="padding:32px 32px 0">
+      <h1 style="margin:0 0 8px;font-size:22px;color:#16191D">Pon&eacute; una contrase&ntilde;a nueva</h1>
+      <p style="margin:0;color:#565C66;font-size:15px;line-height:1.6">
+        Hola {{NOMBRE}}, pediste cambiar la contrase&ntilde;a de tu cuenta.
+      </p>
+    </td></tr>
+
+    <!-- El botón -->
+    <tr><td style="padding:28px 32px 0" align="center">
+      <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+        <td style="background:#EF7D2A;border-radius:8px">
+          <a href="{{ENLACE}}" style="display:inline-block;padding:15px 34px;color:#16191D;text-decoration:none;font-weight:bold;font-size:16px">Elegir mi contrase&ntilde;a nueva</a>
+        </td>
+      </tr></table>
+    </td></tr>
+
+    <!-- El aviso de que vence, que es parte del mensaje y no letra chica -->
+    <tr><td style="padding:24px 32px 0">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F5F6F8;border-radius:8px">
+        <tr><td style="padding:14px 16px;text-align:center;color:#565C66;font-size:13.5px;line-height:1.6">
+          El enlace sirve <strong style="color:#16191D">una sola vez</strong>
+          y vence en <strong style="color:#16191D">{{HORAS}}</strong>.
+        </td></tr>
+      </table>
+    </td></tr>
+
+    <!-- El enlace en texto, para quien no quiere tocar un botón a ciegas -->
+    <tr><td style="padding:20px 32px 0">
+      <p style="margin:0 0 6px;color:#9AA1AC;font-size:12px">
+        Si el bot&oacute;n no funciona, copi&aacute; esta direcci&oacute;n:
+      </p>
+      <p style="margin:0;color:#565C66;font-size:12px;line-height:1.5;word-break:break-all">
+        {{ENLACE}}
+      </p>
+    </td></tr>
+
+    <!-- Pie -->
+    <tr><td style="padding:28px 32px 32px;text-align:center">
+      <p style="margin:0 0 8px;color:#565C66;font-size:13px;line-height:1.6">
+        <strong style="color:#16191D">&iquest;No fuiste vos?</strong>
+        No hace falta que hagas nada: tu contrase&ntilde;a sigue siendo la de siempre
+        y este enlace vence solo.
+      </p>
+      <p style="margin:0;color:#9AA1AC;font-size:12px;line-height:1.6">
+        VITALICA EAS &middot; RUC 80142159-4 &middot; Representante exclusivo de Olimp Sport Nutrition en Paraguay
+      </p>
+    </td></tr>
+
+  </table>
+
+</td></tr>
+</table>
+</body></html>
