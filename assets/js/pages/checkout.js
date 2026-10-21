@@ -756,10 +756,18 @@
         return opcionEntrega(e.valor, e.texto, e.detalle, i === 0);
       }).join('');
 
-      /* Las dos primeras no necesitan direccion; la tercera si. El sitio ya
-         sabe mostrar u ocultar esos campos segun la entrega elegida, asi que
-         alcanza con avisarle que cambio. */
-      cont.dispatchEvent(new Event('change', { bubbles: true }));
+      /* SE LLAMA DIRECTO, NO SE DISPARA UN EVENTO  ·  corregido el 21/10/2026
+         La primera version hacia cont.dispatchEvent(new Event('change')). No
+         servia: el listener del formulario filtra por e.target.name ===
+         'entrega', y el contenedor es un <div>, que no tiene name. Asi que
+         alCambiarEntrega() no corria y quedaban sin actualizar los medios de
+         pago y los campos de direccion.
+
+         Se veia feo de verdad: con la entrega en el gimnasio quedaba
+         habilitado "Efectivo al retirar", y en el gimnasio no hay mostrador
+         --el reparto no cobra, ver data.js--. Recien se arreglaba solo si la
+         persona tocaba una de las opciones a mano. */
+      alCambiarEntrega();
     }
 
     function despintarEntregasGym() {
@@ -783,7 +791,7 @@
           : '');
 
       entregaAntesDelGym = '';
-      cont.dispatchEvent(new Event('change', { bubbles: true }));
+      alCambiarEntrega();
     }
 
     /* 'motivo' es opcional y se agrego el 21/10/2026: cuando el cupon lo saca
