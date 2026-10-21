@@ -246,6 +246,24 @@ const VITALICA_CONFIG = {
      Para agregar un medio nuevo (por ejemplo una billetera), copiá un
      bloque y cambiá id, nombre y descripción. Para sacar uno, borralo.
 
+     EL CAMPO 'confirmarPorWhatsapp'  ·  21/10/2026
+     Dice si al confirmar el pedido hay que abrir WhatsApp o alcanza con la
+     pantalla de "listo, te contactamos". La pregunta que lo decide es una
+     sola: ¿hay que arreglar el pago ANTES de entregar?
+
+       Transferencia      -> sí: hay que pasarle la cuenta y recibir el
+                             comprobante. Sin esa charla el pedido no avanza.
+       Efectivo al retirar -> no: paga en el mostrador.
+       Tarjeta al retirar  -> no: igual.
+
+     No lo decide la ENTREGA. Alguien puede elegir retiro y pagar por
+     transferencia, y esa transferencia hay que confirmarla igual.
+
+     Si falta el campo, se asume true. Es a propósito: un medio nuevo que
+     nadie penso todavia manda a WhatsApp, que es lo que hacia el sitio
+     entero hasta hoy. Equivocarse para el lado de hablar de mas es barato;
+     para el otro lado es un pedido que nadie atiende.
+
      EL CAMPO 'entregas'
      Dice en qué tipos de entrega tiene sentido ese medio de pago. Pagar con
      tarjeta en el mostrador no aplica si el pedido se envía, y retirar en el
@@ -262,7 +280,12 @@ const VITALICA_CONFIG = {
         nombre: 'Transferencia bancaria',
         descripcion: 'Te pasamos los datos y el pedido sale cuando se acredita',
         entregas: ['gran-asuncion', 'interior', 'retiro'],
-        instrucciones: ''   // ← acá van banco, titular, cuenta y RUC
+        instrucciones: '',  // ← acá van banco, titular, cuenta y RUC
+        /* Este SÍ abre WhatsApp al confirmar: hay que pasarle los datos de la
+           cuenta y recibir el comprobante. Sin esa conversación el pedido no
+           avanza, así que mandarlo a la pantalla de "listo, te contactamos"
+           sería dejarlo esperando un mensaje que tiene que empezar él. */
+        confirmarPorWhatsapp: true
       },
 
       /* NO HAY PAGO CONTRA ENTREGA  ·  sacado el 18/9/2026
@@ -296,14 +319,20 @@ const VITALICA_CONFIG = {
         nombre: 'Efectivo al retirar',
         descripcion: 'Pagás en efectivo cuando pasás a buscarlo',
         entregas: ['retiro'],
-        instrucciones: ''
+        instrucciones: '',
+        /* Este NO abre WhatsApp. Paga en el mostrador cuando pasa a buscarlo:
+           no hay nada que arreglar antes. Obligarlo a abrir WhatsApp para
+           decir "ya está, paso a buscarlo" es un paso que no agrega nada y
+           que en el celular hace que la mitad abandone. */
+        confirmarPorWhatsapp: false
       },
       {
         id: 'tarjeta-local',
         nombre: 'Tarjeta al retirar',
         descripcion: 'Pagás con tarjeta en el mostrador',
         entregas: ['retiro'],
-        instrucciones: ''
+        instrucciones: '',
+        confirmarPorWhatsapp: false
       }
     ]
   },

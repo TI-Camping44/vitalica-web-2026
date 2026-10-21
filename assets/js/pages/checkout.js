@@ -153,6 +153,69 @@
       '<span class="opcion__precio" data-costo="' + val + '">' + etiquetaCosto(val) + '</span>' +
     '</label>';
   }
+  /* ¿ESTE PAGO NECESITA WHATSAPP?  ·  21/10/2026
+     --------------------------------------------------------------------
+     Hasta hoy el sitio mandaba TODOS los pedidos a WhatsApp. Lo planteo
+     Facundo: "que si elije retiro en local y demas sea confirmar pedido nomas,
+     no que te obligue a ir al whatsapp", y antes "cuando elijan transferencia
+     bancaria si debe de llevarte al whatsapp porque hay que confirmar eso".
+
+     La pregunta que lo decide es una sola: ¿hay que arreglar el pago ANTES de
+     entregar? Con transferencia si --hay que pasarle la cuenta y recibir el
+     comprobante--; pagando en el mostrador no.
+
+     Lo decide la FORMA DE PAGO y no la entrega. Alguien puede elegir retiro y
+     pagar por transferencia, y esa transferencia hay que confirmarla igual.
+
+     Sin medios de pago cargados se va a WhatsApp, que es como funcionaba el
+     sitio entero hasta hoy: sin saber como paga, hay que hablar. */
+  /* El texto y el boton del ultimo paso. Cambian con la forma de pago elegida,
+     asi que se arman aparte y se repintan cuando cambia. */
+  function bloqueConfirmar() {
+    if (pagoNecesitaWhatsapp()) {
+      return '<p class="form-bloque__nota">Al continuar se abre WhatsApp con tu pedido ya ' +
+             'escrito. Un asesor te confirma disponibilidad y coordina el pago.</p>' +
+             '<button type="submit" class="btn btn--whatsapp btn--grande btn--bloque">' +
+             waIcon + ' Enviar pedido por WhatsApp</button>';
+    }
+    /* Sin WhatsApp. Y el texto NO dice "compra confirmada": el sitio todavia no
+       cobra, y el pedido se cierra cuando la persona pasa a buscarlo y paga.
+       Prometerle una compra cerrada seria el mismo error que mandarle un correo
+       con un total que Odoo no va a facturar. */
+    return '<p class="form-bloque__nota">Confirmás tu pedido y nos contactamos con vos ' +
+           'para avisarte cuando esté listo para retirar. Pagás al retirarlo.</p>' +
+           '<button type="submit" class="btn btn--primario btn--grande btn--bloque">' +
+           'Confirmar mi pedido</button>';
+  }
+
+  /* El WhatsApp de consulta. NO lleva el pedido entero: ese mensaje tiene
+     sentido cuando hay que cerrarlo, no cuando ya quedo tomado. Lleva el
+     numero, que es lo unico que el asesor necesita para encontrarlo. */
+  function urlConsulta(datos) {
+    var numero = String((VITALICA_CONFIG.whatsapp || '')).replace(/\D/g, '');
+    var texto = 'Hola Vitalica! Tengo una consulta sobre mi pedido '
+              + (datos && datos.numero ? datos.numero : numeroPedido) + '.';
+    return 'https://wa.me/' + numero + '?text=' + encodeURIComponent(texto);
+  }
+
+  function pagoNecesitaWhatsapp() {
+    if (!metodos.length) return true;
+
+    /* OJO CON EL MOMENTO EN QUE SE LLAMA: bloqueConfirmar() corre mientras se
+       arma el HTML de la pagina, cuando 'form' todavia no existe --es un var
+       de mas abajo, que en ese instante vale undefined-- y pagoElegido() le
+       pide un querySelector. La primera version reventaba ahi y la pagina
+       quedaba en blanco.
+
+       Asi que si el formulario todavia no esta, se contesta con el primer
+       medio de la lista, que es el que arranca marcado. Apenas el formulario
+       existe, repintarConfirmar() lo vuelve a preguntar con la realidad. */
+    var id = form ? pagoElegido() : metodos[0].id;
+    var m = metodos.filter(function (x) { return x.id === id; })[0];
+    if (!m) return true;
+    return m.confirmarPorWhatsapp !== false;
+  }
+
   function opcionPago(m, checked) {
     return '<label class="opcion" data-pago-opcion="' + m.id + '">' +
       '<input type="radio" name="pago" value="' + m.id + '"' + (checked ? ' checked' : '') + '>' +
@@ -421,10 +484,9 @@
 
         htmlPagos +
 
-        '<div class="form-bloque">' +
+        '<div class="form-bloque" data-confirmar>' +
           '<h2>' + (metodos.length ? '4' : '3') + ' · Confirmá tu pedido</h2>' +
-          '<p class="form-bloque__nota">Al continuar se abre WhatsApp con tu pedido ya escrito. Un asesor te confirma disponibilidad y coordina la entrega.</p>' +
-          '<button type="submit" class="btn btn--whatsapp btn--grande btn--bloque">' + waIcon + ' Enviar pedido por WhatsApp</button>' +
+          '<div data-confirmar-cuerpo>' + bloqueConfirmar() + '</div>' +
         '</div>' +
       '</div>' +
 
@@ -847,9 +909,42 @@
   }
 
   /* ---- Al cambiar la entrega cambian: dirección, local, resumen y pagos ---- */
+  /* LAS TRES ENTREGAS DEL CUPON, TRADUCIDAS A LAS DEL SITIO  ·  21/10/2026
+     --------------------------------------------------------------------
+     Para los medios de pago y para los campos de direccion, lo unico que
+     importa de una entrega es si la persona va a estar parada frente a un
+     mostrador de Vitalica o no. Las tres del cupon se contestan asi:
+
+       gimnasio  -> es una entrega en otro lado. No hay mostrador: el reparto
+                    no cobra (ver data.js), asi que solo transferencia.
+       salon     -> es un retiro en Casa Central. Mostrador: vale efectivo y
+                    tarjeta.
+       domicilio -> entrega a domicilio, igual que Gran Asuncion.
+
+     Se traduce en vez de agregar 'gimnasio', 'salon' y 'domicilio' a la lista
+     'entregas' de cada medio de pago en data.js. Si se agregaran ahi, cada
+     medio nuevo tendria que acordarse de las seis, y el dia que alguien se
+     olvide de una el checkout se queda sin formas de pago sin que nadie
+     entienda por que.
+
+     ESTO ARREGLA ADEMAS UN ERROR QUE YA EXISTIA: 'gimnasio' es una entrega
+     posible desde que la cuenta puede tener un gimnasio cargado, y ningun
+     medio de pago la declaraba. Con la lista de gimnasios vacia nunca se vio,
+     pero el dia que se cargara, quien eligiera esa entrega se quedaba sin
+     poder pagar de ninguna forma. */
+  function entregaEquivalente(entrega) {
+    if (entrega === 'salon')     return 'retiro';
+    if (entrega === 'domicilio') return 'gran-asuncion';
+    if (entrega === 'gimnasio')  return 'gran-asuncion';
+    return entrega;
+  }
+
   function alCambiarEntrega() {
     var entrega = entregaElegida();
-    var esRetiro = entrega === 'retiro';
+    /* 'salon' es el retiro en Casa Central del flujo de cupones: es un retiro
+       igual, aunque se llame distinto. Sin esto le pediriamos la direccion a
+       alguien que va a pasar a buscarlo. */
+    var esRetiro = entrega === 'retiro' || entrega === 'salon';
     /* Entregar en el gimnasio tampoco necesita la dirección de casa: el
        destino es el gimnasio, que ya sabemos cuál es. Pedirla igual sería
        pedir un dato que no vamos a usar. */
@@ -857,7 +952,10 @@
 
     camposDir.hidden = sinDireccion;
     campoRef.hidden = sinDireccion;
-    if (selLocal) selLocal.hidden = !esRetiro;
+    /* El selector de local propio solo en el retiro del SITIO. En 'salon' el
+       lugar ya esta decidido --Casa Central, lo pone Odoo-- y ofrecerle elegir
+       entre los puntos de retiro seria dejarlo elegir algo que no manda. */
+    if (selLocal) selLocal.hidden = (entrega !== 'retiro');
 
     // Los campos ocultos no pueden seguir siendo obligatorios (bloquearían el submit)
     ['ciudad', 'direccion'].forEach(function (n) {
@@ -867,6 +965,10 @@
 
     contResumen.innerHTML = resumen(entrega);
     actualizarPagos(entrega);
+    /* actualizarPagos puede haber cambiado cual medio queda elegido --si el
+       que estaba se apago-- y de eso depende si el ultimo paso dice "se abre
+       WhatsApp" o "confirmar mi pedido". */
+    repintarConfirmar();
   }
 
   /* ---- Habilita solo los medios de pago que aplican a la entrega elegida.
@@ -885,7 +987,7 @@
     metodos.forEach(function (m) {
       var opcion = form.querySelector('[data-pago-opcion="' + m.id + '"]');
       if (!opcion) return;
-      var aplica = !m.entregas || m.entregas.indexOf(entrega) !== -1;
+      var aplica = !m.entregas || m.entregas.indexOf(entregaEquivalente(entrega)) !== -1;
       var radio = opcion.querySelector('input');
       radio.disabled = !aplica;
       opcion.classList.toggle('opcion--apagada', !aplica);
@@ -932,9 +1034,25 @@
     if (e.target && e.target.name === 'entrega') alCambiarEntrega();
   });
   form.querySelectorAll('input[name="pago"]').forEach(function (r) {
-    r.addEventListener('change', mostrarNotaPago);
+    r.addEventListener('change', function () {
+      mostrarNotaPago();
+      /* El ultimo paso cambia con la forma de pago: con transferencia dice
+         "se abre WhatsApp", pagando en el mostrador dice "confirmar mi
+         pedido". Si no se repintara, alguien que arranca en transferencia y
+         cambia a efectivo seguiria viendo el boton verde de WhatsApp. */
+      repintarConfirmar();
+    });
   });
+
+  /* Las opciones de pago se rehacen cuando cambia la entrega --no todos los
+     medios valen para todas-- y eso puede cambiar cual queda elegido. Por eso
+     tambien se repinta ahi. */
+  function repintarConfirmar() {
+    var hueco = form.querySelector('[data-confirmar-cuerpo]');
+    if (hueco) hueco.innerHTML = bloqueConfirmar();
+  }
   alCambiarEntrega();
+  repintarConfirmar();
 
   // ---- Enviar pedido ----
   function enviarPedido() {
@@ -1068,9 +1186,18 @@
       });
     }
 
-    // Abrimos WhatsApp ANTES de vaciar el carrito (si el navegador bloquea la
-    // ventana, el cliente todavía tiene su pedido y el link de respaldo).
-    window.open(url, '_blank', 'noopener');
+    /* WHATSAPP SOLO SI HAY QUE ARREGLAR EL PAGO  ·  21/10/2026
+       --------------------------------------------------------------------
+       Antes se abria siempre. Pagando en el mostrador no hace falta: el pedido
+       ya quedo guardado, ya salio a Odoo y el equipo ya recibio el aviso por
+       correo. Obligarlo a abrir WhatsApp para decir "listo, paso a buscarlo"
+       es un paso de mas, y en el celular es donde mas gente abandona.
+
+       Se abre ANTES de vaciar el carrito: si el navegador bloquea la ventana
+       emergente, el cliente todavia tiene su pedido y el enlace de respaldo
+       que aparece en la pantalla de gracias. */
+    var conWhatsapp = pagoNecesitaWhatsapp();
+    if (conWhatsapp) window.open(url, '_blank', 'noopener');
 
     var env = costoEnvio(entrega);
     var sub2 = Carrito.subtotal();
@@ -1104,11 +1231,20 @@
         '</div>' +
 
         '<div class="confirmacion__icono">' + checkIcon + '</div>' +
-        '<h1>¡Pedido enviado!</h1>' +
-        '<p class="confirmacion__intro">Gracias, ' + datos.nombre + '. Te abrimos WhatsApp con tu pedido listo para mandar.</p>' +
+        /* EL TITULO TAMBIEN CAMBIA  ·  21/10/2026
+           Decia "Pedido enviado" y "Te abrimos WhatsApp" siempre. Pagando en el
+           mostrador no se abre ninguna ventana, asi que esa frase mandaba a
+           buscar algo que no aparecio: la persona se queda esperando un
+           WhatsApp que el sitio no abrio, o peor, piensa que fallo. */
+        '<h1>' + (conWhatsapp ? '¡Pedido enviado!' : '¡Pedido confirmado!') + '</h1>' +
+        '<p class="confirmacion__intro">Gracias, ' + datos.nombre + '. ' +
+          (conWhatsapp
+            ? 'Te abrimos WhatsApp con tu pedido listo para mandar.'
+            : 'Ya lo tenemos. Te escribimos cuando esté listo para retirar.') + '</p>' +
         '<p class="confirmacion__numero">' + numeroPedido + '</p>' +
         '<p class="confirmacion__fecha">' + fechaHoy + '</p>' +
-        '<p class="texto-apagado confirmacion__ayuda">Guardá este número: es la referencia de tu pedido.<br>¿No se abrió la ventana? Tocá el botón verde de abajo.</p>' +
+        '<p class="texto-apagado confirmacion__ayuda">Guardá este número: es la referencia de tu pedido.' +
+          (conWhatsapp ? '<br>¿No se abrió la ventana? Tocá el botón verde de abajo.' : '') + '</p>' +
 
         '<div class="confirmacion__resumen">' + lineas +
           (sub2 != null ? '<div class="resumen-linea resumen-linea--sep"><span>Subtotal</span><span>' + Vitalica.formatearGs(sub2) + '</span></div>' : '') +
@@ -1138,13 +1274,35 @@
           '</div>' +
         '</div>' +
 
+        /* LA MISMA ADVERTENCIA, CON EL FINAL QUE CORRESPONDE  ·  21/10/2026
+           La primera frase no cambia nunca: el sitio no cobra, y decir lo
+           contrario seria el peor error que puede cometer esta pantalla.
+
+           Lo que cambia es como sigue. Con transferencia, el pedido se cierra
+           hablando. Pagando en el mostrador no hay nada que hablar: queda
+           tomado y se paga al retirarlo. Dejar la misma frase en los dos casos
+           le diria a quien va a pasar a buscarlo que todavia falta una charla
+           que no existe. */
         '<p class="comprobante-nota">' +
-          '<strong>Esto no es un comprobante de pago.</strong> Tu pedido queda confirmado cuando ' +
-          'hablemos y acordemos el pago. Todavía no se cobró nada.' +
+          '<strong>Esto no es un comprobante de pago.</strong> ' +
+          (conWhatsapp
+            ? 'Tu pedido queda confirmado cuando hablemos y acordemos el pago. ' +
+              'Todavía no se cobró nada.'
+            : 'Tu pedido quedó tomado y te avisamos cuando esté listo para retirar. ' +
+              'Pagás al retirarlo: todavía no se cobró nada.') +
         '</p>' +
 
         '<div class="confirmacion__acciones">' +
-          '<a class="btn btn--whatsapp btn--grande" href="' + url + '" target="_blank" rel="noopener">' + waIcon + ' Abrir WhatsApp</a>' +
+          /* Con transferencia el boton es EL camino: hay que mandar el pedido y
+             recibir los datos de la cuenta, asi que va primero y en verde.
+
+             Pagando en el mostrador WhatsApp pasa a ser lo que pidio Facundo:
+             "whatsapp queda netamente con consulta". Sigue a mano --por si
+             quiere preguntar algo-- pero como opcion secundaria y diciendo para
+             que sirve, no como si faltara un paso. */
+          (conWhatsapp
+            ? '<a class="btn btn--whatsapp btn--grande" href="' + url + '" target="_blank" rel="noopener">' + waIcon + ' Abrir WhatsApp</a>'
+            : '<a class="btn btn--contorno btn--grande" href="' + urlConsulta(datos) + '" target="_blank" rel="noopener">' + waIcon + ' ¿Tenés una consulta?</a>') +
           '<button type="button" class="btn btn--contorno btn--grande" data-descargar>' + pdfIcon + ' Descargar mi pedido</button>' +
           '<a class="btn btn--contorno btn--grande" href="productos.html">Seguir comprando</a>' +
         '</div>' +
