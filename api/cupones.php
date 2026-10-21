@@ -118,8 +118,53 @@ function cupones_ya_uso(string $codigo, string $documento, string $email): bool
  *
  * Devuelve el motivo para mostrar, o '' si puede usar el cupón.
  */
-function cupones_bloqueado_por_lista(): string
+function cupones_bloqueado_por_lista(string $documento = ''): string
 {
+    /* EL DOCUMENTO TAMBIEN CUENTA, NO SOLO LA SESION  ·  21/10/2026
+       --------------------------------------------------------------------
+       La primera version miraba unicamente si habia sesion abierta con lista
+       asignada. Facundo la probo de otra forma: como invitado, escribio el
+       RUC de Diego, el sitio le contesto "Tenes precio especial acordado con
+       Vitalica" --porque api/ruc.php lo reconoce-- y el cupon siguio
+       aplicado igual. La misma pantalla afirmando las dos cosas.
+
+       En plata, EN LA WEB, no era doble descuento: como invitado los precios
+       que se muestran son los publicos. Pero el pedido llega a Odoo a nombre
+       de un contacto que si tiene Retail 3, y ahi el 10% queda sobre un
+       precio ya negociado.
+
+       Asi que se mira igual que lo mira ruc.php: si ese documento tiene lista
+       en la copia de Odoo, el cupon no corre. No se filtra nada nuevo --ruc.php
+       ya contesta ese booleano-- y no se le abre la puerta a nadie: escribir
+       el RUC de otro solo sirve para QUITARSE un descuento, nunca para
+       conseguirlo. */
+    $doc = preg_replace('/[^0-9\-]/', '', (string)$documento);
+    if ($doc !== '') {
+        require_once __DIR__ . '/datos-fuente.php';
+        $copia = fuente_clientes();
+        if ($copia) {
+            $f = $copia['rucs'][$doc] ?? ($copia['ci'][explode('-', $doc)[0]] ?? null);
+
+            /* Y SI ESCRIBIO EL NUMERO PELADO, igual que hace api/ruc.php.
+               Sin esto el bloqueo se salteaba escribiendo "3199062" en vez de
+               "3199062-2": la ficha vive bajo el RUC con guion, y buscar solo
+               por el numero no la encontraba. Lo encontro la prueba.
+
+               Es el mismo criterio que cupones_persona() usa para el "uno por
+               persona": el dígito verificador no hace a otra persona. */
+            if (!is_array($f) && preg_match('/^\d{5,10}$/', $doc)) {
+                foreach (['-0','-1','-2','-3','-4','-5','-6','-7','-8','-9'] as $v) {
+                    if (isset($copia['rucs'][$doc . $v])) { $f = $copia['rucs'][$doc . $v]; break; }
+                }
+            }
+            if (is_array($f) && trim((string)($f['l'] ?? '')) !== '') {
+                return 'Ese RUC ya tiene precios acordados con Vitalica, así que este '
+                     . 'cupón no se suma. Entrá a tu cuenta y vas a ver tu precio aplicado '
+                     . 'en todo el sitio.';
+            }
+        }
+    }
+
     /* Sin sesión no hay precio especial que proteger. Se pregunta primero
        porque es el caso de la mayoría y evita tocar la base. */
     if (!function_exists('clientes_actual')) return '';

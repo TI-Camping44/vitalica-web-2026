@@ -69,7 +69,9 @@ if ($codigo === '') {
    treinta por hora. No está haciendo nada raro --probablemente le pasaron el
    código de su gimnasio sin saber que ya tiene lista-- así que no corresponde
    tratarlo como a alguien que anda adivinando códigos. */
-$bloqueo = cupones_bloqueado_por_lista();
+/* El documento va: el checkout ya lo manda para el "uno por persona", y es el
+   mismo con el que se comprueba la lista. */
+$bloqueo = cupones_bloqueado_por_lista($documento);
 if ($bloqueo !== '') {
     cupon_responder(['ok' => false, 'error' => 'ya_tiene_precio', 'mensaje' => $bloqueo]);
 }

@@ -192,6 +192,9 @@
      preguntar, porque el descuento depende del subtotal.
      -------------------------------------------------------------------------- */
   var cuponPuesto = null;
+  /* La referencia a sacar(), que vive adentro del closure del cupon. La usa el
+     gancho del autollenado de RUC. Ver alReconocer, mas abajo. */
+  var sacarCupon = null;
 
   function descuentoCupon(sub) {
     if (!cuponPuesto || sub == null) return 0;
@@ -480,7 +483,29 @@
         ciudad:    form.querySelector('[name="ciudad"]'),
         direccion: form.querySelector('[name="direccion"]')
       },
-      dondeAvisar: form.querySelector('[data-ayuda-doc]')
+      dondeAvisar: form.querySelector('[data-ayuda-doc]'),
+
+      /* SI ESE RUC YA TIENE PRECIO ACORDADO, EL CUPON SE CAE  ·  21/10/2026
+         ------------------------------------------------------------------
+         Facundo lo probo como invitado con el RUC de Diego: el sitio decia
+         "Tenes precio especial acordado con Vitalica" y abajo "Cupon
+         aplicado: 10% menos". Las dos cosas juntas, sin una palabra.
+
+         El servidor ya lo rechaza --api/cupon.php y api/pedido.php miran el
+         documento-- pero eso no alcanza: el cupon ya estaba aplicado ANTES de
+         que escribiera el documento, asi que nadie lo volvia a preguntar y el
+         resumen seguia mostrando el descuento hasta el final.
+
+         Entonces se saca acá, apenas el documento se reconoce, y se dice por
+         que. Que el cliente se entere en el momento y no cuando el pedido ya
+         salio por WhatsApp con un total que no era. */
+      alReconocer: function (info) {
+        if (!info.especial || !cuponPuesto) return;
+        if (sacarCupon) {
+          sacarCupon('Ese RUC ya tiene precios acordados con Vitalica, así que el '
+                   + 'cupón no se suma. Entrá a tu cuenta y vas a ver tu precio.');
+        }
+      }
     });
   }
 
@@ -609,14 +634,23 @@
       contResumen.innerHTML = resumen(entregaElegida());
     }
 
-    function sacar() {
+    /* 'motivo' es opcional y se agrego el 21/10/2026: cuando el cupon lo saca
+       el sistema --porque el RUC que acaba de escribir ya tiene precio
+       acordado-- hay que decir por que. Sin motivo se comporta igual que
+       siempre, que es el caso del boton "Quitar". */
+    function sacar(motivo) {
       cuponPuesto = null;
       input.disabled = false;
       input.value = '';
       boton.textContent = 'Aplicar';
-      decir('', false);
+      decir(motivo || '', false);
       repintar();
     }
+
+    /* Se expone para que el gancho del autollenado pueda sacarlo. sacar() vive
+       adentro de este closure junto con el input y el boton; sin esta linea, el
+       unico que puede quitarlo es quien aprieta "Quitar". */
+    sacarCupon = sacar;
 
     /* Quién es, para el "uno por persona". Salen de los campos de arriba, que
        son obligatorios: cuando alguien llega al cupón normalmente ya los

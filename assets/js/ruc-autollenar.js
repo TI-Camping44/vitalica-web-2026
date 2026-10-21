@@ -121,7 +121,13 @@
       fetch('api/ruc.php?ruc=' + encodeURIComponent(ruc), { credentials: 'same-origin' })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
-          if (!d || !d.ok || !d.hay) { quitarAviso(); return; }
+          if (!d || !d.ok || !d.hay) {
+            quitarAviso();
+            if (typeof o.alReconocer === 'function') {
+              try { o.alReconocer({ nombre: '', especial: false }); } catch (e) {}
+            }
+            return;
+          }
 
           /* El nombre, que es lo primero que la persona espera ver. Si hay un
              campo de apellido aparte —el checkout y el registro los tienen—
@@ -140,6 +146,21 @@
           poner(destinos.direccion, d.direccion);
 
           mostrarAviso(d.nombre, !!d.especial);
+
+          /* Y SE AVISA AFUERA  ·  21/10/2026
+             ------------------------------------------------------------
+             El checkout necesita enterarse de que este documento tiene
+             precio acordado, porque si hay un cupon puesto lo tiene que
+             sacar. Antes no habia forma: este archivo pintaba su aviso y
+             nadie mas se enteraba, asi que la pantalla terminaba diciendo
+             "tenes precio especial" y "cupon aplicado: 10% menos" a la vez.
+
+             Es un gancho opcional: quien no lo pasa, sigue funcionando
+             igual que siempre. */
+          if (typeof o.alReconocer === 'function') {
+            try { o.alReconocer({ nombre: d.nombre, especial: !!d.especial }); }
+            catch (e) { /* que un error del gancho no rompa el autollenado */ }
+          }
         })
         .catch(function () { /* sin red: el formulario queda como estaba */ });
     }

@@ -241,7 +241,7 @@ if ($codigoCupon !== '' && $pedido['subtotal'] !== null) {
        quien atiende no sabe si el cupon estaba vencido, ya usado, o si no se
        sumo porque el cliente ya tiene precios acordados --que es lo unico de
        los tres que hay que explicarle al cliente--. */
-    $bloqueoLista = cupones_bloqueado_por_lista();
+    $bloqueoLista = cupones_bloqueado_por_lista($docCupon);
     $ev = $bloqueoLista !== ''
         ? ['ok' => false, 'mensaje' => 'ya tiene precios acordados, no se suma']
         : cupones_evaluar($codigoCupon, (int)round($pedido['subtotal']), $docCupon, $mailCupon);
