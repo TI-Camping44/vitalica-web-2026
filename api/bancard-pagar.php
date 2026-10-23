@@ -1,0 +1,149 @@
+<?php
+/* ============================================================================
+   VITALICA — api/bancard-pagar.php  ·  ARRANCA UN PAGO CON TARJETA
+   ----------------------------------------------------------------------------
+   Lo llama nuestro propio checkout. Le pide a Bancard que abra un pago y
+   devuelve el process_id, que es con lo que el navegador levanta el iframe
+   donde el cliente carga la tarjeta.
+
+   EL IMPORTE NO VIENE DEL NAVEGADOR. NUNCA.
+   ----------------------------------------------------------------------------
+   Esta es la regla que ordena todo el archivo. Si aceptaramos un "amount" de
+   quien llama, cualquiera podria abrir la consola del navegador, cambiar
+   330000 por 1000 y pagar un suplemento al precio de un chicle. El pedido se
+   busca en nuestra base por su id y el monto sale de ahi.
+
+   Es tambien la razon de que el numero de operacion sea el id de la fila:
+   Bancard pide un entero y nosotros necesitamos que ese entero apunte a algo
+   que ya existe y que el cliente no eligio.
+
+   MODO PRUEBA
+   ----------------------------------------------------------------------------
+   Para certificar hace falta pagar de verdad con una tarjeta de prueba, y para
+   eso hace falta un pago que no depende de ningun pedido real. Ese modo existe
+   y esta limitado por donde unico corresponde: SOLO funciona con entorno
+   'staging'. En produccion no hay forma de activarlo, ni con el parametro
+   puesto. No es una contraseña que se pueda filtrar: es que el codigo no lo
+   permite.
+   ============================================================================ */
+
+declare(strict_types=1);
+
+header('Content-Type: application/json; charset=utf-8');
+header('X-Robots-Tag: noindex, nofollow');
+
+$rutaConfig = __DIR__ . '/config.php';
+if (!file_exists($rutaConfig)) {
+    http_response_code(500);
+    echo json_encode(['ok' => false, 'error' => 'sin_configurar']);
+    exit;
+}
+$cfg = require $rutaConfig;
+
+require_once __DIR__ . '/bancard.php';
+$b = bancard_cfg($cfg);
+
+if (!bancard_configurado($b)) {
+    http_response_code(503);
+    echo json_encode(['ok' => false, 'error' => 'bancard_sin_claves']);
+    exit;
+}
+
+$entrada = json_decode((string)file_get_contents('php://input'), true);
+if (!is_array($entrada)) $entrada = [];
+$esPrueba = !empty($entrada['prueba']) || isset($_GET['prueba']);
+
+/* --- El sitio de donde salen las vueltas -----------------------------------
+   return_url es a donde Bancard manda al cliente cuando termina. OJO: tambien
+   lo manda ahi cuando la tarjeta es RECHAZADA, asi que esa pagina no puede dar
+   nada por hecho; tiene que preguntar antes de felicitar a nadie. */
+$sitio = 'https://' . ($_SERVER['HTTP_HOST'] ?? 'vitalica.com.py');
+
+if ($esPrueba) {
+    /* --- Modo prueba, solo en staging --------------------------------------- */
+    if ($b['entorno'] !== 'staging') {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => 'prueba_solo_en_staging']);
+        exit;
+    }
+    /* El numero de operacion sale del reloj: Bancard rechaza uno repetido y
+       aca no hay fila de pedido de donde sacarlo. Los ids reales son chicos
+       --autoincrementales-- asi que empezar en 9 no pisa ninguno. */
+    $procesoId = (int)('9' . substr((string)time(), -9));
+    $monto     = 1000;
+    $detalle   = 'Prueba Vitalica';
+    $volverA   = $sitio . '/prueba-bancard.html?volvio=1';
+
+} else {
+    /* --- Un pedido de verdad ------------------------------------------------ */
+    $procesoId = (int)($entrada['pedido'] ?? 0);
+    if ($procesoId <= 0) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'falta_el_pedido']);
+        exit;
+    }
+
+    try {
+        require_once __DIR__ . '/db.php';
+        $pedido = db_fila('SELECT id, numero, total, estado FROM pedidos WHERE id = ?', [$procesoId]);
+    } catch (Throwable $e) {
+        http_response_code(503);
+        echo json_encode(['ok' => false, 'error' => 'base_no_disponible']);
+        exit;
+    }
+
+    if (!$pedido) {
+        http_response_code(404);
+        echo json_encode(['ok' => false, 'error' => 'pedido_inexistente']);
+        exit;
+    }
+
+    /* Un pedido ya pagado no se vuelve a cobrar. Parece obvio; es justo el
+       tipo de cosa que pasa cuando alguien recarga la pagina de pago. */
+    if ($pedido['estado'] === 'pagado') {
+        http_response_code(409);
+        echo json_encode(['ok' => false, 'error' => 'ya_estaba_pagado',
+                          'numero' => $pedido['numero']]);
+        exit;
+    }
+
+    $monto = (int)$pedido['total'];
+    if ($monto <= 0) {
+        http_response_code(422);
+        echo json_encode(['ok' => false, 'error' => 'pedido_sin_total']);
+        exit;
+    }
+
+    /* String (20) y lo ve el cliente en el resumen de su tarjeta. El numero
+       lindo entra justo: VIT-261021-9898 son 15 caracteres. */
+    $detalle = mb_substr((string)$pedido['numero'], 0, 20);
+    $volverA = $sitio . '/checkout.html?pago=' . rawurlencode((string)$pedido['numero']);
+}
+
+$r = bancard_single_buy($b, $procesoId, $monto, $detalle, $volverA);
+
+if (!$r['ok'] || $r['process_id'] === '') {
+    /* El motivo se registra entero del lado del servidor y al navegador le
+       llega solo que no se pudo. Los mensajes de Bancard nombran claves y
+       operaciones: no son para mostrarle a un cliente. */
+    $carpeta = $cfg['carpeta_pedidos'] ?: (__DIR__ . '/almacen');
+    @file_put_contents($carpeta . '/bancard.log',
+        '[' . date('Y-m-d H:i:s') . '] NO SE PUDO ABRIR EL PAGO · operacion '
+        . $procesoId . ' · ' . $monto . ' · ' . $r['error'] . "\n",
+        FILE_APPEND | LOCK_EX);
+
+    http_response_code(502);
+    echo json_encode(['ok' => false, 'error' => 'bancard_no_acepto']);
+    exit;
+}
+
+echo json_encode([
+    'ok'         => true,
+    'process_id' => $r['process_id'],
+    'operacion'  => $procesoId,
+    'monto'      => $monto,
+    /* El navegador necesita saber de donde cargar el javascript del iframe, y
+       eso cambia entre staging y produccion. Que lo diga el servidor evita
+       tener la direccion escrita en dos lados. */
+    'iframe_js'  => bancard_base($b) . '/checkout/javascript/dist/bancard-checkout-4.0.0.js',
+], JSON_UNESCAPED_SLASHES);

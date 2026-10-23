@@ -146,6 +146,33 @@ if (!$ok8888) {
     echo str_repeat('!', 64) . "\n\n";
 }
 
+/* --- 3.5) Mirar una operacion que YA se pago --------------------------------
+   Con ?operacion=NNN se saltea todo lo de abajo y se trabaja sobre un pago que
+   ya existe. Es lo que hace falta despues de pagar con una tarjeta de prueba:
+   los casilleros "Recibimos pedido de confirmacion del comercio" y "Recibir
+   rollback" piden una transaccion APROBADA, y hasta que alguien no pague no
+   hay ninguna.
+
+   Primero se consulta y despues se revierte, nunca al reves: revertir primero
+   dejaria la consulta mirando algo ya cancelado. */
+$operacion = (int)($_GET['operacion'] ?? 0);
+if ($operacion > 0) {
+    echo str_repeat('-', 64) . "\n";
+    echo "Operacion $operacion — consulta y reversa\n\n";
+
+    $c = bancard_consultar($b, $operacion);
+    linea('Consulta', $c['ok'] ? 'SUCCESS' : 'ERROR', $c['error']);
+    echo '    ' . substr(json_encode($c['datos'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 0, 900) . "\n\n";
+
+    $v = bancard_rollback($b, $operacion);
+    linea('Reversa', $v['ok'] ? 'SUCCESS' : 'ERROR', $v['error']);
+    echo '    ' . substr(json_encode($v['datos'], JSON_UNESCAPED_UNICODE), 0, 400) . "\n";
+
+    echo "\nSi las dos dieron SUCCESS, en el portal tendrian que quedar tildados\n";
+    echo "'Recibimos pedido de confirmacion del comercio' y 'Recibir rollback'.\n";
+    exit;
+}
+
 /* --- 4) Un single_buy de verdad --------------------------------------------
    Lo unico que prueba la cadena completa: TLS, la clave publica, el token
    armado con la privada y el formato del importe. Si esto contesta success,
