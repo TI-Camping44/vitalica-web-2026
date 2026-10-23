@@ -1513,7 +1513,17 @@
        escribe. Así no hay forma de que el papel y la pantalla digan números
        distintos. */
     function bajarPdf(d) {
-      var sub = Carrito.subtotal();
+      /* EL SUBTOTAL SALE DE sub2, NO DEL CARRITO  ·  23/10/2026
+         ------------------------------------------------------------------
+         Acá arriba ya corrió Carrito.vaciar(). Preguntarle el subtotal a un
+         carrito vacío devuelve 0, así que el PDF que bajaba el cliente decía
+         "Subtotal Gs. 0" y un total que era solo el envío. Los renglones de
+         los productos salían bien --esos quedaron capturados en 'items'
+         antes de vaciar-- y por eso no saltaba a la vista.
+
+         sub2 se calculó antes de vaciar y es el número que el cliente vio en
+         pantalla. El PDF tiene que decir lo mismo que la pantalla. */
+      var sub = sub2;
       var env = costoEnvio(d.entrega);
       var total = (sub != null && env != null) ? Vitalica.formatearGs(sub + env) : null;
 
