@@ -345,6 +345,31 @@ function esquema_tablas(): array
             'pago_marca'   => "TEXTO(24) NOT NULL DEFAULT ''",
             'pago_tarjeta' => "TEXTO(28) NOT NULL DEFAULT ''",
 
+            /* CUANDO ENTRO EN UN RESUMEN DE COBROS  ·  23/10/2026
+               ----------------------------------------------------------------
+               Vacio = todavia no se aviso. api/resumen-cobros.php junta los
+               cobros con esto vacio, los manda y les escribe la fecha.
+
+               Es una marca y no una ventana de tiempo a proposito: si un corte
+               no corre --el servidor estaba caido, el cron fallo-- esos cobros
+               entran en el corte siguiente en vez de perderse. Un cobro que no
+               se avisa es un cobro que nadie concilia.
+
+               Son dos avisos distintos y por eso dos marcas:
+
+                 aviso_cobro    el individual. Sale cuando el puente termino de
+                                facturar en Odoo --un minuto despues del pago--
+                                asi lleva el numero de factura y el CDC, que en
+                                el momento del cobro todavia no existen.
+
+                 aviso_resumen  el corte. Dos veces al dia, con todos los
+                                cobros juntos en una tabla.
+
+               Si el individual nunca sale --porque la facturacion fallo-- el
+               corte lo levanta igual. Esa es la red. */
+            'aviso_cobro'   => "TEXTO(20) NOT NULL DEFAULT ''",
+            'aviso_resumen' => "TEXTO(20) NOT NULL DEFAULT ''",
+
             'creado'     => 'FECHA NOT NULL',
             '@fk'        => ['cliente_id -> clientes(id) DESLIGA'],
             '@indices'   => [

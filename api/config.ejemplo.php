@@ -205,24 +205,37 @@ return [
     'clave_privada' => '',          // 40 caracteres — NUNCA sale del servidor
     'diagnostico_clave' => '',
 
-    /* A QUIÉN AVISARLE DE CADA COBRO CON TARJETA
+    /* A QUIÉN AVISARLE DE LOS COBROS CON TARJETA
        ------------------------------------------------------------------
-       Lista de correos que reciben un aviso en el momento en que Bancard
-       confirma un pago. Vacía = no se avisa a nadie.
+       Son dos listas porque son dos avisos distintos, y quien concilia
+       probablemente quiera los dos. Vacías = no se avisa a nadie.
 
-       NO es una copia del correo del pedido, y la diferencia importa: ese
-       correo se escribe cuando el cliente arma la compra, o sea ANTES de
-       pagar, así que no tiene la autorización, ni la boleta, ni la marca de
-       la tarjeta. Este aviso sale después de cobrar y lleva justo eso.
+       emails_tarjeta  recibe UN CORREO POR COBRO. Sale cuando el puente
+                       terminó de facturar en Odoo, más o menos un minuto
+                       después del pago. Esa espera es a propósito: así el
+                       aviso lleva el número de factura y el CDC, que en el
+                       instante del cobro todavía no existen.
 
-       Para qué sirve: Bancard liquida después, y neto de comisión. Para
+       emails_resumen  recibe LOS DOS CORTES DEL DÍA: todos los cobros
+                       juntos en una tabla, con el total. Lo manda
+                       api/resumen-cobros.php desde el cron. Es también la
+                       red: levanta los cobros cuyo aviso individual nunca
+                       salió.
+
+       NINGUNO DE LOS DOS es una copia del correo del pedido, y la
+       diferencia importa: ese correo se escribe cuando el cliente arma la
+       compra, o sea ANTES de pagar, así que no tiene la autorización, ni
+       la boleta, ni la marca de la tarjeta. Estos avisos salen después de
+       cobrar y llevan justo eso.
+
+       Para qué sirven: Bancard liquida después, y neto de comisión. Para
        conciliar esa liquidación contra los cobros hace falta cruzar fecha,
-       importe, autorización y boleta. Teniendo un correo por cobro, esa
-       lista se arma sola en la bandeja de entrada.
-
-       El asunto es siempre "Cobro con tarjeta · NÚMERO · IMPORTE", para que
-       se puedan filtrar y ordenar sin leerlos. */
+       importe, autorización y boleta. Los asuntos llevan siempre el mismo
+       formato --"Cobro con tarjeta · NÚMERO · IMPORTE" y "Resumen de
+       cobros con tarjeta · CUÁNTOS · TOTAL"-- para que se puedan filtrar y
+       ordenar sin abrirlos. */
     'emails_tarjeta' => [],
+    'emails_resumen' => [],
   ],
 
 

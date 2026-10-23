@@ -266,6 +266,40 @@ switch ($accion) {
         if ($fNum !== '') {
             db_consulta('UPDATE pedidos SET factura = ?, factura_cdc = ? WHERE numero = ?',
                         [$fNum, mb_substr($fCdc, 0, 60), $numero]);
+
+            /* EL AVISO DE COBRO CON TARJETA SALE ACÁ, Y NO EN EL PAGO  ·  23/10/2026
+               ----------------------------------------------------------------
+               Este es el final del bucle: el cliente pagó, el puente cargó el
+               pedido en Odoo, cobró y facturó, y recién ahora vuelve con el
+               número de factura. Un aviso mandado en el momento del cobro no
+               podría traerlo --todavía no existía-- y la factura es justo el
+               dato que ata el cobro a la venta cuando alguien concilia.
+
+               Solo para los que pagaron con tarjeta: a los demás los cobra
+               administración y ya los tiene anotados. El que los distingue es
+               pago_aut, el número de autorización: la tabla no guarda el medio
+               de pago, y de todas formas ese campo lo llena únicamente
+               api/bancard-confirmar.php cuando Bancard aprobó el cobro, así
+               que tenerlo ES haber cobrado con tarjeta.
+
+               aviso_cobro se marca antes de mandar. Si el correo falla, el
+               pedido entra igual en el corte del día, que es la red; marcar
+               después abriría la puerta a mandar el mismo aviso en cada
+               llamada del puente. */
+            $cob = !($cfg['bancard']['emails_tarjeta'] ?? []) ? null : db_fila(
+                "SELECT p.numero, p.total, p.email, p.resumen, p.factura, p.factura_cdc,
+                        p.pago_tipo, p.pago_aut, p.pago_ticket, p.pago_marca, p.pago_tarjeta,
+                        c.nombre AS cliente_nombre
+                   FROM pedidos p
+                   LEFT JOIN clientes c ON c.id = p.cliente_id
+                  WHERE p.numero = ? AND p.pago_aut <> '' AND p.aviso_cobro = ''",
+                [$numero]);
+            if ($cob) {
+                db_consulta("UPDATE pedidos SET aviso_cobro = ? WHERE numero = ?",
+                            [date('Y-m-d H:i:s'), $numero]);
+                require_once __DIR__ . '/aviso-cobro.php';
+                avisoCobroIndividual($cfg, $cob);
+            }
         }
 
         $validos = ['nuevo','contactado','confirmado','preparando','enviado','entregado','cancelado'];

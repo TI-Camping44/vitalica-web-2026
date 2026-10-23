@@ -1,0 +1,82 @@
+<!doctype html>
+<!--
+  ============================================================================
+  VITALICA — Resumen de cobros con tarjeta (los dos cortes del día)
+  ============================================================================
+  La usa api/aviso-cobro.php, desde api/resumen-cobros.php, que corre por cron
+  dos veces al día.
+
+  ES LO QUE EL AVISO INDIVIDUAL NO PUEDE SER: el conjunto. Una fila por cobro
+  y el total abajo, para abrir una sola vez y cuadrar contra la liquidación en
+  lugar de ir juntando correos sueltos de la bandeja.
+
+  Y ES ADEMÁS LA RED. Levanta todos los cobros que no entraron en un corte
+  anterior, incluidos aquellos cuyo aviso individual nunca salió --porque la
+  facturación falló, o porque el correo se cayó--. Si algo se cobró, acá
+  aparece.
+
+  LO QUE HAY ENTRE LLAVES SE REEMPLAZA SOLO:
+    {{CUANTOS}}   "3 cobros"
+    {{TOTAL}}     Gs. 1.085.000
+    {{FECHA}}     23/10/2026 13:00  (cuándo se armó el corte)
+    {{FILAS}}     las <tr> de la tabla, ya armadas en PHP
+
+  Tablas y estilos en línea: Outlook descarta las hojas de estilo.
+  ============================================================================
+-->
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#F5F6F8;font-family:Arial,Helvetica,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F5F6F8;padding:24px 12px">
+<tr><td align="center">
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:680px;background:#ffffff;border-radius:12px;overflow:hidden">
+
+    <tr><td style="background:#1F9D57;padding:22px 32px;text-align:center">
+      <div style="color:#ffffff;font-size:13px;letter-spacing:2px;font-weight:bold">RESUMEN DE COBROS CON TARJETA</div>
+      <div style="color:#ffffff;font-size:11px;opacity:.85;margin-top:3px">VITALICA &middot; WEB &middot; {{FECHA}}</div>
+    </td></tr>
+
+    <!-- EL RESUMEN GENERAL, ARRIBA Y GRANDE.
+         Quien abre esto quiere saber primero cuánto entró; el detalle es para
+         después, cuando se pone a cruzar. -->
+    <tr><td style="padding:26px 32px 8px;text-align:center">
+      <div style="color:#565C66;font-size:12px;letter-spacing:1px;font-weight:bold">TOTAL COBRADO</div>
+      <div style="color:#16191D;font-size:30px;font-weight:bold;margin-top:6px">{{TOTAL}}</div>
+      <div style="color:#565C66;font-size:13px;margin-top:6px">en {{CUANTOS}}</div>
+    </td></tr>
+
+    <!-- EL DETALLE COMPLETO -->
+    <tr><td style="padding:18px 24px 4px">
+      <div style="color:#565C66;font-size:12px;letter-spacing:1px;font-weight:bold;margin:0 8px 10px">DETALLE</div>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E3E5E9;border-radius:8px">
+        <tr style="background:#FAFBFC">
+          <td style="padding:9px 10px;color:#8A9099;font-size:10px;letter-spacing:1px;font-weight:bold;border-bottom:1px solid #E3E5E9">FECHA</td>
+          <td style="padding:9px 10px;color:#8A9099;font-size:10px;letter-spacing:1px;font-weight:bold;border-bottom:1px solid #E3E5E9">PEDIDO</td>
+          <td style="padding:9px 10px;color:#8A9099;font-size:10px;letter-spacing:1px;font-weight:bold;border-bottom:1px solid #E3E5E9">FACTURA</td>
+          <td style="padding:9px 10px;color:#8A9099;font-size:10px;letter-spacing:1px;font-weight:bold;border-bottom:1px solid #E3E5E9">TARJETA</td>
+          <td style="padding:9px 10px;color:#8A9099;font-size:10px;letter-spacing:1px;font-weight:bold;border-bottom:1px solid #E3E5E9;text-align:right">IMPORTE</td>
+        </tr>
+        {{FILAS}}
+        <tr style="background:#F2F8F4">
+          <td colspan="4" style="padding:12px 10px;color:#15603A;font-size:12px;font-weight:bold">{{CUANTOS}}</td>
+          <td style="padding:12px 10px;color:#16191D;font-size:15px;font-weight:bold;text-align:right;white-space:nowrap">{{TOTAL}}</td>
+        </tr>
+      </table>
+    </td></tr>
+
+    <tr><td style="padding:20px 32px 26px">
+      <div style="border-top:1px solid #EFF0F3;padding-top:14px;color:#8A9099;font-size:11px;line-height:1.6">
+        Son los cobros con tarjeta que todav&iacute;a no hab&iacute;an entrado en ning&uacute;n
+        resumen, as&iacute; que entre un corte y el siguiente nada se repite ni se pierde.
+        Lo manda sola la web de Vitalica; no hace falta responder.<br>
+        Bancard liquida despu&eacute;s y neto de comisi&oacute;n: el dep&oacute;sito no va a coincidir
+        con este total.
+      </div>
+    </td></tr>
+
+  </table>
+
+</td></tr>
+</table>
+</body></html>

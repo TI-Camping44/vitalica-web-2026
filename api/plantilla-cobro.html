@@ -1,26 +1,31 @@
 <!doctype html>
 <!--
   ============================================================================
-  VITALICA — Aviso de cobro con tarjeta (para la conciliación)
+  VITALICA — Aviso de un cobro con tarjeta (para la conciliación)
   ============================================================================
-  La usa api/bancard-confirmar.php. Sale una vez por cada pago con tarjeta,
-  en el momento en que Bancard lo confirma.
+  La usa api/aviso-cobro.php. Sale una vez por cada pago con tarjeta, cuando
+  el puente terminó de facturar en Odoo: alrededor de un minuto después del
+  pago. Esa espera es la que permite que el correo traiga el número de
+  factura y el CDC, que en el instante del cobro todavía no existen.
 
-  NO ES UN CORREO PARA EL CLIENTE. Va al equipo que concilia, y por eso dice
-  cosas que al cliente no le interesan: la autorización, la boleta y el
-  número de operación. Son los datos con los que se cruza un cobro contra la
-  liquidación que manda Bancard, que llega después y neto de comisión.
+  NO ES UN CORREO PARA EL CLIENTE. Va a quien concilia, y por eso dice cosas
+  que al cliente no le interesan: la autorización y la boleta. Son los datos
+  con los que se cruza un cobro contra la liquidación que manda Bancard, que
+  llega después y neto de comisión.
 
   LO QUE HAY ENTRE LLAVES SE REEMPLAZA SOLO:
+    {{IMPORTE}}     Gs. 360.000
     {{NUMERO}}      número de pedido (VIT-261023-7276)
     {{FECHA}}       23/10/2026 15:05
-    {{IMPORTE}}     Gs. 360.000
+    {{FACTURA}}     001-001-0000648
+    {{CDC}}         los 44 dígitos del comprobante electrónico
+    {{CLIENTE}}     nombre, o el correo si es invitado sin ficha
+    {{CORREO}}      correo del cliente (vacío si ya salió como {{CLIENTE}})
+    {{COMPRA}}      resumen de lo que compró
     {{TARJETA}}     VISA 490786******0016
     {{TIPO}}        crédito / débito
     {{AUTORIZA}}    929801
     {{BOLETA}}      2119277978
-    {{OPERACION}}   9792760612
-    {{CLIENTE}}     correo del cliente
     {{DIARIO}}      Diario de Tarjetas de Crédito
 
   Tablas y estilos en línea, igual que la otra plantilla y por el mismo
@@ -36,18 +41,48 @@
 
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden">
 
-    <!-- Encabezado: verde y no naranja, para que se distinga de un ojo de
-         los correos de pedidos. Esto es plata que entró. -->
-    <tr><td style="background:#0F7A3D;padding:22px 32px;text-align:center">
+    <!-- Encabezado verde y no naranja, para que se distinga de un ojo de los
+         correos de pedidos. Esto es plata que entró. El verde es el mismo
+         #1F9D57 que ya usa la web para lo que salió bien: no inventamos un
+         color para los correos. -->
+    <tr><td style="background:#1F9D57;padding:22px 32px;text-align:center">
       <div style="color:#ffffff;font-size:13px;letter-spacing:2px;font-weight:bold">COBRO CON TARJETA</div>
-      <div style="color:#ffffff;font-size:11px;opacity:.8;margin-top:3px">VITALICA &middot; WEB</div>
+      <div style="color:#ffffff;font-size:11px;opacity:.85;margin-top:3px">VITALICA &middot; WEB</div>
     </td></tr>
 
     <!-- El importe, grande: es el dato que se mira primero -->
     <tr><td style="padding:26px 32px 6px;text-align:center">
       <div style="color:#565C66;font-size:12px;letter-spacing:1px;font-weight:bold">IMPORTE COBRADO</div>
       <div style="color:#16191D;font-size:30px;font-weight:bold;margin-top:6px">{{IMPORTE}}</div>
-      <div style="color:#565C66;font-size:13px;margin-top:6px">Pedido <strong style="color:#16191D">{{NUMERO}}</strong> &middot; {{FECHA}}</div>
+      <div style="color:#565C66;font-size:13px;margin-top:6px">{{FECHA}}</div>
+    </td></tr>
+
+    <!-- Pedido y factura: lo que ata el cobro con la venta -->
+    <tr><td style="padding:18px 32px 4px">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F2F8F4;border-radius:8px">
+        <tr>
+          <td width="50%" style="padding:13px 16px">
+            <div style="color:#15603A;font-size:11px;letter-spacing:1px;font-weight:bold">PEDIDO</div>
+            <div style="color:#16191D;font-size:14px;font-weight:bold;margin-top:3px">{{NUMERO}}</div>
+          </td>
+          <td width="50%" style="padding:13px 16px">
+            <div style="color:#15603A;font-size:11px;letter-spacing:1px;font-weight:bold">FACTURA</div>
+            <div style="color:#16191D;font-size:14px;font-weight:bold;margin-top:3px">{{FACTURA}}</div>
+          </td>
+        </tr>
+        <tr><td colspan="2" style="padding:0 16px 13px">
+          <div style="color:#15603A;font-size:11px;letter-spacing:1px;font-weight:bold">CDC</div>
+          <div style="color:#565C66;font-size:11px;font-family:Consolas,monospace;word-break:break-all;margin-top:3px">{{CDC}}</div>
+        </td></tr>
+      </table>
+    </td></tr>
+
+    <!-- Quién compró y qué -->
+    <tr><td style="padding:18px 32px 0">
+      <div style="color:#565C66;font-size:12px;letter-spacing:1px;font-weight:bold;margin-bottom:6px">CLIENTE</div>
+      <div style="color:#16191D;font-size:14px;font-weight:bold">{{CLIENTE}}</div>
+      <div style="color:#8A9099;font-size:12px;margin-top:2px">{{CORREO}}</div>
+      <div style="color:#565C66;font-size:13px;line-height:1.5;margin-top:8px">{{COMPRA}}</div>
     </td></tr>
 
     <!-- Los datos de la conciliación -->
@@ -67,39 +102,28 @@
           <td style="padding:11px 14px;text-align:right;color:#16191D;font-size:14px;font-weight:bold;font-family:Consolas,monospace;border-bottom:1px solid #EFF0F3">{{AUTORIZA}}</td>
         </tr>
         <tr>
-          <td style="padding:11px 14px;color:#565C66;font-size:13px;border-bottom:1px solid #EFF0F3">N&uacute;mero de boleta</td>
-          <td style="padding:11px 14px;text-align:right;color:#16191D;font-size:14px;font-weight:bold;font-family:Consolas,monospace;border-bottom:1px solid #EFF0F3">{{BOLETA}}</td>
-        </tr>
-        <tr>
-          <td style="padding:11px 14px;color:#565C66;font-size:13px">Operaci&oacute;n Bancard</td>
-          <td style="padding:11px 14px;text-align:right;color:#565C66;font-size:13px;font-family:Consolas,monospace">{{OPERACION}}</td>
+          <td style="padding:11px 14px;color:#565C66;font-size:13px">N&uacute;mero de boleta</td>
+          <td style="padding:11px 14px;text-align:right;color:#16191D;font-size:14px;font-weight:bold;font-family:Consolas,monospace">{{BOLETA}}</td>
         </tr>
       </table>
     </td></tr>
 
     <!-- Dónde queda del lado de Odoo -->
     <tr><td style="padding:16px 32px 4px">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F2F8F4;border-radius:8px">
-        <tr><td style="padding:14px 16px;color:#15603A;font-size:13px;line-height:1.5">
-          En Odoo el cobro queda registrado en el <strong>{{DIARIO}}</strong>, con la
-          referencia <em>factura / boleta / autorizaci&oacute;n</em>, igual que los cobros del mostrador.
-        </td></tr>
-      </table>
-    </td></tr>
-
-    <!-- Cliente -->
-    <tr><td style="padding:16px 32px 0">
-      <div style="color:#565C66;font-size:12px;letter-spacing:1px;font-weight:bold;margin-bottom:6px">CLIENTE</div>
-      <div style="color:#16191D;font-size:13px">{{CLIENTE}}</div>
+      <div style="color:#565C66;font-size:12px;line-height:1.6">
+        En Odoo el cobro queda registrado en el <strong style="color:#16191D">{{DIARIO}}</strong>,
+        con la referencia <em>factura / boleta / autorizaci&oacute;n</em>, igual que los cobros del mostrador.
+      </div>
     </td></tr>
 
     <!-- Pie -->
-    <tr><td style="padding:22px 32px 26px">
+    <tr><td style="padding:20px 32px 26px">
       <div style="border-top:1px solid #EFF0F3;padding-top:14px;color:#8A9099;font-size:11px;line-height:1.6">
-        Lo manda sola la web de Vitalica cuando Bancard confirma un pago.
+        Lo manda sola la web de Vitalica cuando termina de facturar el pedido.
         No hace falta responder.<br>
         Bancard liquida despu&eacute;s y neto de comisi&oacute;n: el dep&oacute;sito no va a coincidir
-        con la suma de los cobros.
+        con la suma de los cobros. Dos veces al d&iacute;a llega adem&aacute;s el resumen con
+        todos juntos.
       </div>
     </td></tr>
 

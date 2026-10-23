@@ -121,86 +121,12 @@ function avisarPorCorreo(array $cfg, string $carpeta, string $numero): void {
     }
 }
 
-/* --- El aviso de cada cobro, para la conciliacion ---------------------------
-   Sale en el momento en que Bancard confirma, y lleva exactamente lo que hace
-   falta para cruzar un cobro contra la liquidacion: fecha, importe,
-   autorizacion, boleta y tarjeta.
-
-   POR QUE NO ES UNA COPIA DEL CORREO DEL PEDIDO: ese correo se escribe cuando
-   el cliente arma la compra, o sea ANTES de pagar. No tiene la autorizacion ni
-   la boleta porque todavia no existen. Copiarlo seria mandar justo lo que no
-   sirve.
-
-   Bancard liquida despues y neto de comision, asi que el que concilia necesita
-   cruzar cada cobro a mano. Con un correo por cobro, esa lista se arma sola en
-   la bandeja de entrada; el asunto lleva siempre el mismo formato para que se
-   puedan filtrar y ordenar sin abrirlos.
-
-   Si falla, se anota y se sigue: un aviso que no salio no puede impedir que le
-   contestemos 200 a Bancard. */
-function avisarDelCobro(array $cfg, string $carpeta, array $d): void {
-    $para = (array)($cfg['bancard']['emails_tarjeta'] ?? []);
-    if (!$para) return;
-
-    $gs = function ($n): string { return 'Gs. ' . number_format((float)$n, 0, ',', '.'); };
-    $tipo = ['credit' => 'crédito', 'debit' => 'débito',
-             'account_debit' => 'débito en cuenta'][$d['tipo']] ?? $d['tipo'];
-
-    $L = [];
-    $L[] = 'Entró un cobro con tarjeta en la web.';
-    $L[] = '';
-    $L[] = 'Pedido         ' . $d['numero'];
-    $L[] = 'Fecha y hora   ' . date('d/m/Y H:i');
-    $L[] = 'Importe        ' . $gs($d['monto']);
-    $L[] = '';
-    $L[] = 'Tarjeta        ' . trim($d['marca'] . ' ' . $d['tarjeta']) . ($tipo ? '  (' . $tipo . ')' : '');
-    $L[] = 'Autorización   ' . ($d['aut'] ?: '-');
-    $L[] = 'Boleta         ' . ($d['ticket'] ?: '-');
-    $L[] = 'Operación      ' . $d['operacion'];
-    $L[] = '';
-    if ($d['email'] !== '') $L[] = 'Cliente        ' . $d['email'];
-    $L[] = '';
-    $L[] = 'Estos son los datos para conciliar contra la liquidación de Bancard.';
-    $L[] = 'En Odoo, el cobro queda en el Diario de Tarjetas de '
-         . ($d['tipo'] === 'debit' ? 'Débito' : 'Crédito') . '.';
-    $L[] = '';
-    $L[] = 'Lo manda solo la web de Vitalica. No hace falta responder.';
-
-    $asunto = 'Cobro con tarjeta · ' . $d['numero'] . ' · ' . $gs($d['monto']);
-
-    /* La version con formato. El texto de arriba igual viaja: es lo que ven
-       las casillas que bloquean HTML, y lo que queda legible si alguien
-       reenvia el correo a un celular viejo. */
-    $html = '';
-    $tpl = @file_get_contents(__DIR__ . '/plantilla-cobro.html');
-    if ($tpl !== false && $tpl !== '') {
-        $e = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
-        $html = strtr($tpl, [
-            '{{NUMERO}}'    => $e($d['numero']),
-            '{{FECHA}}'     => $e(date('d/m/Y H:i')),
-            '{{IMPORTE}}'   => $e($gs($d['monto'])),
-            '{{TARJETA}}'   => $e(trim($d['marca'] . ' ' . $d['tarjeta']) ?: '—'),
-            '{{TIPO}}'      => $e($tipo ?: '—'),
-            '{{AUTORIZA}}'  => $e($d['aut'] ?: '—'),
-            '{{BOLETA}}'    => $e($d['ticket'] ?: '—'),
-            '{{OPERACION}}' => $e($d['operacion']),
-            '{{CLIENTE}}'   => $e($d['email'] ?: 'Sin correo'),
-            '{{DIARIO}}'    => $e('Diario de Tarjetas de '
-                              . ($d['tipo'] === 'debit' ? 'Débito' : 'Crédito')),
-        ]);
-    }
-
-    try {
-        require_once __DIR__ . '/correo.php';
-        foreach ($para as $dest) {
-            enviarMail($cfg, (string)$dest, $asunto, implode("\n", $L), '', $html);
-        }
-        anotar($carpeta, 'AVISO DE COBRO a ' . implode(', ', $para) . ' · pedido ' . $d['numero']);
-    } catch (Throwable $e) {
-        anotar($carpeta, 'NO SE PUDO AVISAR DEL COBRO · pedido ' . $d['numero']
-             . ' · ' . $e->getMessage());
-    }
-}
+/* --- Los avisos de cobro viven en api/aviso-cobro.php ----------------------
+   Estaban aca y se fueron, cuando quedo claro que el aviso tenia que llevar el
+   numero de factura y en este punto del codigo la factura todavia no existe.
+   Ahora los arma api/aviso-cobro.php y los disparan dos lugares distintos:
+   el individual sale de api/cola.php al volver la factura, y el corte del dia
+   lo manda api/resumen-cobros.php desde el cron. */
 
 /* --- Si alguien la abre con el navegador ------------------------------------
    Contesta 200 y explica que espera un POST, en vez de tirar un 404.
@@ -274,7 +200,9 @@ anotar($carpeta, ($aprobada ? 'APROBADA' : 'RECHAZADA')
 try {
     require_once __DIR__ . '/db.php';
 
-    $pedido = db_fila('SELECT id, numero, total, estado FROM pedidos WHERE id = ?', [$procesoId]);
+    $pedido = db_fila(
+        'SELECT id, numero, total, estado, email FROM pedidos WHERE id = ?',
+        [$procesoId]);
 
     if (!$pedido) {
         /* Firma valida pero no conocemos el pedido. No es un error de
@@ -342,17 +270,11 @@ try {
 
             avisarPorCorreo($cfg, $carpeta, (string)$pedido['numero']);
 
-            avisarDelCobro($cfg, $carpeta, [
-                'numero'    => (string)$pedido['numero'],
-                'operacion' => $procesoId,
-                'monto'     => $monto,
-                'email'     => (string)($pedido['email'] ?? ''),
-                'marca'     => $sacar(['payment_card_brand', 'card_brand']),
-                'tarjeta'   => $sacar(['payment_masked_card_number', 'card_masked_number']),
-                'tipo'      => $sacar(['payment_card_type', 'card_type']),
-                'aut'       => $autoriz,
-                'ticket'    => $ticket,
-            ]);
+            /* El aviso de cobro para la conciliacion NO sale de aca. Sale en
+               api/cola.php, cuando el puente vuelve con el numero de factura
+               --un minuto despues-- porque ese numero es el que ata el cobro a
+               la venta y en este instante todavia no existe. Ver el comentario
+               en api/aviso-cobro.php. */
 
         } else {
             /* Rechazada: se anota y no se encola. El cliente puede reintentar
