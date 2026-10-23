@@ -1,4 +1,4 @@
-# ============================================================================
+﻿# ============================================================================
 #  Arma el paquete para subir a PRODUCCIÓN (vitalica.com.py)
 # ----------------------------------------------------------------------------
 #      powershell -ExecutionPolicy Bypass -File herramientas/armar-paquete-produccion.ps1
@@ -287,7 +287,8 @@ foreach ($f in 'assets\css\styles.css','assets\css\tema-2026.css','assets\js\dat
 'NO tiene que estar:'
 foreach ($f in 'odoo-credenciales.ini','api\almacen','htaccess','api\htaccess','api\prueba.php',
                'assets\js\data-overrides.js',
-               'odoo-mapeo.json','puente-odoo.gs','htaccess-NUEVO.txt') {
+               'odoo-mapeo.json','puente-odoo.gs','htaccess-NUEVO.txt',
+  'prueba-bancard.html') {
   $hay = Test-Path (Join-Path $destino $f)
   "  {0} {1}" -f $(if ($hay) {'OJO  '} else {'OK   '}), $f
 }
