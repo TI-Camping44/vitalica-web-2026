@@ -168,10 +168,32 @@ function avisarDelCobro(array $cfg, string $carpeta, array $d): void {
 
     $asunto = 'Cobro con tarjeta · ' . $d['numero'] . ' · ' . $gs($d['monto']);
 
+    /* La version con formato. El texto de arriba igual viaja: es lo que ven
+       las casillas que bloquean HTML, y lo que queda legible si alguien
+       reenvia el correo a un celular viejo. */
+    $html = '';
+    $tpl = @file_get_contents(__DIR__ . '/plantilla-cobro.html');
+    if ($tpl !== false && $tpl !== '') {
+        $e = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
+        $html = strtr($tpl, [
+            '{{NUMERO}}'    => $e($d['numero']),
+            '{{FECHA}}'     => $e(date('d/m/Y H:i')),
+            '{{IMPORTE}}'   => $e($gs($d['monto'])),
+            '{{TARJETA}}'   => $e(trim($d['marca'] . ' ' . $d['tarjeta']) ?: '—'),
+            '{{TIPO}}'      => $e($tipo ?: '—'),
+            '{{AUTORIZA}}'  => $e($d['aut'] ?: '—'),
+            '{{BOLETA}}'    => $e($d['ticket'] ?: '—'),
+            '{{OPERACION}}' => $e($d['operacion']),
+            '{{CLIENTE}}'   => $e($d['email'] ?: 'Sin correo'),
+            '{{DIARIO}}'    => $e('Diario de Tarjetas de '
+                              . ($d['tipo'] === 'debit' ? 'Débito' : 'Crédito')),
+        ]);
+    }
+
     try {
         require_once __DIR__ . '/correo.php';
         foreach ($para as $dest) {
-            enviarMail($cfg, (string)$dest, $asunto, implode("\n", $L));
+            enviarMail($cfg, (string)$dest, $asunto, implode("\n", $L), '', $html);
         }
         anotar($carpeta, 'AVISO DE COBRO a ' . implode(', ', $para) . ' · pedido ' . $d['numero']);
     } catch (Throwable $e) {

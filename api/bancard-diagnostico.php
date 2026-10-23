@@ -79,6 +79,19 @@ linea('Clave privada',
         ? ('(' . strlen($b['clave_privada']) . ' caracteres, se esperan 40)')
         : '');
 
+/* A quien se le avisa de cada cobro. Se muestran recortados: alcanza para
+   reconocer la casilla sin publicar las direcciones del equipo. */
+$avisos = (array)($cfg['bancard']['emails_tarjeta'] ?? []);
+$recortados = array_map(function ($m) {
+    $m = (string)$m;
+    $at = strpos($m, '@');
+    return $at === false ? substr($m, 0, 3) . '…'
+        : substr($m, 0, min(4, $at)) . '…' . substr($m, $at);
+}, $avisos);
+linea('Avisos de cobro',
+    $avisos ? 'OK' : 'SIN CONFIGURAR',
+    $avisos ? implode(', ', $recortados) : '(nadie recibe el aviso de conciliacion)');
+
 if (!bancard_configurado($b)) {
     echo "\nFaltan las claves en api/config.php. Lo demas no se puede probar.\n";
     exit;
