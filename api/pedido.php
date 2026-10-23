@@ -218,6 +218,34 @@ $pedido = [
     'ip'        => $_SERVER['REMOTE_ADDR'] ?? '',
 ];
 
+/* --- ¿ESTE PEDIDO SE PAGA CON TARJETA?  ·  23/10/2026 ----------------------
+   Con tarjeta, este archivo deja de ser el final del camino y pasa a ser la
+   mitad. Hasta hoy un pedido entraba y ya estaba: se guardaba, se avisaba por
+   correo y se encolaba para Odoo. Con Bancard eso no se puede, porque en este
+   momento TODAVIA NO HAY PLATA. El cliente recien va a cargar la tarjeta.
+
+   Entonces el pedido nace esperando, y lo que sigue --el correo al equipo, el
+   correo al cliente y la cola hacia Odoo-- queda retenido hasta que Bancard
+   confirme. De eso se encarga api/bancard-confirmar.php.
+
+   POR QUE IMPORTA RETENER CADA UNA:
+
+   El correo al equipo, porque si no, a cada carrito abandonado en el
+   formulario de la tarjeta le llega un "nuevo pedido" que nadie pidio. El
+   equipo aprende a ignorarlos y el dia que entre uno de verdad tambien lo
+   ignora.
+
+   El correo al cliente, porque decirle "recibimos tu pedido" a alguien que
+   abandono el pago es prometerle algo que no existe.
+
+   Y la cola de Odoo, porque Mario terminaria con presupuestos de pagos que
+   nunca ocurrieron, limpiandolos a mano.
+
+   El pedido igual se guarda en el .jsonl y en la base. Eso no se retiene
+   nunca: si algo sale mal a partir de aca, queremos el rastro. */
+$esTarjeta = ($pedido['pago'] === 'tarjeta');
+$pedido['estadoPago'] = $esTarjeta ? 'esperando' : 'no-aplica';
+
 /* --- EL CUPÓN SE VUELVE A EVALUAR ACÁ  ·  15/10/2026 ------------------------
    El navegador manda el código, nunca el descuento. Lo que llegue como 'total'
    es lo que vio el cliente y sirve para comparar, pero el número que vale es
@@ -458,7 +486,9 @@ function cuerpoHtmlCliente(array $pe, array $cfg): string {
 $texto = cuerpoTexto($pedido);
 $avisoEquipo = false;
 
-foreach ((array)($cfg['emails_equipo'] ?? []) as $dest) {
+/* Con tarjeta no sale ninguno de los dos correos todavia: ver la nota de
+   $esTarjeta mas arriba. Los manda bancard-confirmar.php cuando el pago entra. */
+foreach (($esTarjeta ? [] : (array)($cfg['emails_equipo'] ?? [])) as $dest) {
     $asunto = 'Pedido web ' . $numero . ' — ' . $cliente['nombre'] . ' ' . $cliente['apellido'];
     if (enviarMail($cfg, $dest, $asunto, $texto, $cliente['email'])) {
         $avisoEquipo = true;
@@ -466,6 +496,19 @@ foreach ((array)($cfg['emails_equipo'] ?? []) as $dest) {
         anotarLog($carpeta, 'Falló el aviso al equipo (' . $dest . ') del pedido ' . $numero);
     }
 }
+
+/* --- LOS CORREOS SE ESCRIBEN SIEMPRE; SOLO EL ENVIO ESPERA  ·  23/10/2026 ---
+   Con tarjeta el pedido todavia no esta pagado, asi que estos correos no
+   salen ahora. Pero armarlos ACA y no despues tiene una razon concreta: toda
+   la informacion --los items con sus variantes, el cupon ya evaluado, la
+   direccion, el total definitivo-- esta viva en este archivo y en ningun otro.
+   Reconstruirla desde la confirmacion de Bancard significaria volver a leerla
+   de algun lado y volver a equivocarse en los mismos lugares.
+
+   Entonces se escriben igual y, si el pedido espera pago, se guardan en
+   almacen/por-avisar/<numero>.json. Cuando Bancard confirme, lo unico que
+   queda por hacer es mandarlos tal cual quedaron. */
+$porAvisar = [];
 
 if (!empty($cfg['avisar_cliente']) && $cliente['email'] !== '') {
     // Versión en texto plano: la misma información, para clientes de correo
@@ -490,9 +533,39 @@ if (!empty($cfg['avisar_cliente']) && $cliente['email'] !== '') {
 
     $htmlCliente = cuerpoHtmlCliente($pedido, $cfgMail);
 
-    if (!enviarMail($cfgMail, $cliente['email'], 'Tu pedido ' . $numero . ' — Vitalica',
-                    $cuerpoCliente, '', $htmlCliente)) {
+    if ($esTarjeta) {
+        $porAvisar['cliente'] = [
+            'para'   => $cliente['email'],
+            'asunto' => 'Tu pedido ' . $numero . ' — Vitalica',
+            'texto'  => $cuerpoCliente,
+            'html'   => $htmlCliente,
+        ];
+    } elseif (!enviarMail($cfgMail, $cliente['email'], 'Tu pedido ' . $numero . ' — Vitalica',
+                          $cuerpoCliente, '', $htmlCliente)) {
         anotarLog($carpeta, 'Falló la copia al cliente del pedido ' . $numero);
+    }
+}
+
+/* El aviso al equipo, guardado del mismo modo. */
+if ($esTarjeta) {
+    $porAvisar['equipo'] = [
+        'para'   => array_values((array)($cfg['emails_equipo'] ?? [])),
+        'asunto' => 'Pedido web ' . $numero . ' — ' . $cliente['nombre'] . ' ' . $cliente['apellido']
+                  . ' (pagado con tarjeta)',
+        'texto'  => $texto,
+        'responder' => $cliente['email'],
+    ];
+
+    $dirAvisos = $carpeta . '/por-avisar';
+    if (!is_dir($dirAvisos)) @mkdir($dirAvisos, 0750, true);
+    /* El nombre del archivo sale del numero de pedido, que es nuestro y tiene
+       formato fijo. Igual se le sacan las barras y los puntos: un nombre de
+       archivo armado con algo que vino de afuera es como se escapan de una
+       carpeta, y aunque aca no venga de afuera, la costumbre vale. */
+    $nombreAviso = preg_replace('/[^A-Za-z0-9\-]/', '', $numero);
+    if ($nombreAviso !== '') {
+        @file_put_contents($dirAvisos . '/' . $nombreAviso . '.json',
+            json_encode($porAvisar, JSON_UNESCAPED_UNICODE));
     }
 }
 
@@ -500,7 +573,7 @@ if (!empty($cfg['avisar_cliente']) && $cliente['email'] !== '') {
 // 4) Odoo (viene apagado — ver la nota en config.ejemplo.php)
 // ---------------------------------------------------------------------------
 $odooOk = null;
-if (!empty($cfg['odoo']['activo'])) {
+if (!$esTarjeta && !empty($cfg['odoo']['activo'])) {
     try {
         require_once __DIR__ . '/odoo.php';
         $odooOk = odoo_crear_presupuesto($cfg['odoo'], $pedido);
@@ -528,6 +601,12 @@ if (!empty($cfg['odoo']['activo'])) {
 //    del formulario, cualquiera podria mandar el id de otro y meterle un
 //    pedido en la cuenta.
 $enBase = false;
+/* Con tarjeta, el id de esta fila es ADEMAS el numero de operacion que se le
+   manda a Bancard: tiene que ser un entero, unico, y apuntar a algo que ya
+   existe y que el cliente no eligio. El numero lindo --VIT-261023-1234-- es
+   texto y no sirve para eso; se lo sigue viendo el cliente, pero Bancard ve
+   este id. Ver api/bancard-pagar.php. */
+$pedidoId = 0;
 try {
     require_once __DIR__ . '/clientes.php';
 
@@ -553,11 +632,18 @@ try {
             // aparecen solos.
             mb_strtolower($cliente['email']),
             (int)round((float)($pedido['total'] ?? 0)),
-            'nuevo',
+            /* 'esperando-pago' es lo que lo mantiene fuera de todo hasta que
+               Bancard confirme. bancard-confirmar.php lo pasa a 'pagado' o a
+               'rechazado' segun como venga el aviso. */
+            $esTarjeta ? 'esperando-pago' : 'nuevo',
             mb_substr(implode(' · ', $resumen), 0, 2000),
-            'pendiente',
+            /* Y vacio, no 'pendiente': vacio significa "no entra en la cola".
+               Lo pone en 'pendiente' la confirmacion del pago, y recien ahi
+               el pedido viaja a Odoo. */
+            $esTarjeta ? '' : 'pendiente',
             db_ahora(),
         ]);
+    $pedidoId = db_ultimo_id();
     $enBase = true;
 } catch (Throwable $e) {
     anotarLog($carpeta, 'No se pudo indexar ' . $numero . ' en la base: ' . $e->getMessage());
@@ -573,4 +659,10 @@ echo json_encode([
     'avisado'  => $avisoEquipo,
     'odoo'     => $odooOk,
     'enBase'   => $enBase,
+    /* Para el checkout cuando se paga con tarjeta: con este id le pide a
+       api/bancard-pagar.php que abra el pago. Si la base fallo viene en 0 y
+       el checkout tiene que avisar que no se puede pagar con tarjeta ahora
+       --no mandarlo igual, que seria cobrar sin pedido al que atribuirlo. */
+    'pedidoId'   => $pedidoId,
+    'esperaPago' => $esTarjeta,
 ], JSON_UNESCAPED_UNICODE);

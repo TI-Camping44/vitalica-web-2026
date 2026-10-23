@@ -70,6 +70,57 @@ function anotar(string $carpeta, string $texto): void {
     );
 }
 
+/* --- Los correos que quedaron escritos esperando el pago --------------------
+   api/pedido.php los arma cuando entra el pedido y, si se paga con tarjeta, en
+   vez de mandarlos los deja en almacen/por-avisar/<numero>.json. Aca se
+   despachan tal cual quedaron.
+
+   POR QUE ASI Y NO RECONSTRUYENDOLOS: cuando entra el pedido, toda la
+   informacion esta viva --los items con sus variantes, el cupon ya evaluado,
+   el total definitivo--. Armar el correo despues seria volver a juntar esos
+   datos desde otro lado y volver a equivocarse en los mismos lugares.
+
+   EL ARCHIVO SE BORRA APENAS SE MANDA. Eso es lo que impide que un aviso
+   repetido de Bancard le mande el correo dos veces al cliente.
+
+   Si algo falla, se anota y se sigue: un correo que no salio no puede impedir
+   que le contestemos 200 a Bancard. El pedido ya esta pagado y marcado. */
+function avisarPorCorreo(array $cfg, string $carpeta, string $numero): void {
+    $nombre = preg_replace('/[^A-Za-z0-9\-]/', '', $numero);
+    if ($nombre === '') return;
+    $ruta = $carpeta . '/por-avisar/' . $nombre . '.json';
+    if (!is_file($ruta)) return;
+
+    $avisos = json_decode((string)@file_get_contents($ruta), true);
+    /* Primero se borra y despues se manda. Al reves, si el envio tarda y
+       Bancard reintenta, dos procesos leerian el mismo archivo y el cliente
+       recibiria el correo dos veces. */
+    @unlink($ruta);
+    if (!is_array($avisos)) return;
+
+    try {
+        require_once __DIR__ . '/correo.php';
+
+        $c = $avisos['cliente'] ?? null;
+        if (is_array($c) && !empty($c['para'])) {
+            enviarMail($cfg, $c['para'], (string)$c['asunto'], (string)$c['texto'],
+                       '', (string)($c['html'] ?? ''));
+        }
+
+        $e = $avisos['equipo'] ?? null;
+        if (is_array($e)) {
+            foreach ((array)($e['para'] ?? []) as $dest) {
+                enviarMail($cfg, $dest, (string)$e['asunto'], (string)$e['texto'],
+                           (string)($e['responder'] ?? ''));
+            }
+        }
+        anotar($carpeta, 'AVISOS ENVIADOS · pedido ' . $numero);
+    } catch (Throwable $ex) {
+        anotar($carpeta, 'NO SE PUDO AVISAR · pedido ' . $numero . ' · ' . $ex->getMessage()
+             . ' · EL PEDIDO ESTA PAGADO IGUAL');
+    }
+}
+
 /* --- Si alguien la abre con el navegador ------------------------------------
    Contesta 200 y explica que espera un POST, en vez de tirar un 404.
 
@@ -182,6 +233,8 @@ try {
                 ['pagado', 'pendiente', $procesoId]);
             anotar($carpeta, 'OK · pedido ' . $pedido['numero']
                  . ' marcado pagado y encolado para Odoo');
+
+            avisarPorCorreo($cfg, $carpeta, (string)$pedido['numero']);
 
         } else {
             /* Rechazada: se anota y no se encola. El cliente puede reintentar
