@@ -111,7 +111,7 @@ const PUENTE_PERMITIDO = {
      alguna vez este codigo factura algo que no correspondia, no se borra: hay
      que emitir una nota de credito. Por eso cada paso de puenteCobrarYFacturar_
      comprueba el estado antes de avanzar. */
-  'account.move':           ['search_read', 'read', 'write', 'action_post'],
+  'account.move':           ['search_read', 'read', 'write', 'action_post', 'onchange'],
 
   /* El asistente del boton "Crear factura" de la orden de venta. Hace falta
      porque _create_invoices() empieza con guion bajo y Odoo bloquea los
@@ -991,6 +991,35 @@ function puenteCobrarYFacturar_(pedidoId, ped) {
   if (conFacturas.payment_term_id) datos.invoice_payment_term_id = conFacturas.payment_term_id[0];
 
   odooCall_('account.move', 'write', [[facturaId], datos], ctx);
+
+  /* --- 3b) EL NUMERO DE FACTURA SE LO PEDIMOS A ODOO  ·  23/10/2026 -------
+     Escribir el talonario no alcanza. El modulo paraguayo arma el CDC
+     concatenando, entre otras cosas, el numero de la factura, y si no esta
+     revienta adentro de Odoo con un error que no dice nada util:
+
+         local variable 'cdc_suc' referenced before assignment
+         factura_electronica/models/invoice.py:1609 generar_codigo_control
+
+     Ese numero lo calcula el propio modulo cuando uno elige el talonario en
+     la pantalla. Nosotros escribimos por API, que no dispara eventos, asi que
+     se lo pedimos explicitamente con onchange --el mismo mecanismo que usa la
+     pantalla por debajo-- y escribimos lo que devuelva.
+
+     SE LE PREGUNTA, NO SE CALCULA. Seria facil leer la ultima factura de la
+     serie y sumarle uno, y seria un error grave: dos facturas con el mismo
+     numero son un problema fiscal, no un bug. El que sabe cual sigue es
+     Odoo. */
+  var och = odooCall_('account.move', 'onchange',
+    [[facturaId],
+     { talonario_factura: FACT_TALONARIO },
+     ['talonario_factura'],
+     { nro: {}, nro_factura: {}, suc: {}, sec: {},
+       timbrado: {}, vencimiento_timbrado: {} }],
+    ctx);
+
+  if (och && och.value && Object.keys(och.value).length) {
+    odooCall_('account.move', 'write', [[facturaId], och.value], ctx);
+  }
 
   /* --- 4) Validar — ACA SE EMITE ----------------------------------------- */
   var f = odooCall_('account.move', 'read', [[facturaId], ['state']], ctx)[0];
