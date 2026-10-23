@@ -233,19 +233,28 @@ try {
                para escribir la referencia del pago con el mismo formato que
                usa el equipo en el mostrador. Si no quedan guardados ahora, no
                hay de donde sacarlos: este aviso llega una sola vez. */
-            $tipoTarjeta = '';
-            foreach (['payment_card_type', 'card_type'] as $k) {
-                if (!empty($op[$k])) { $tipoTarjeta = (string)$op[$k]; break; }
-            }
+            /* Los extras pueden venir sueltos o adentro de un sobre, segun la
+               operacion. Se busca en los dos lados en vez de suponer. */
+            $extra = (array)($op['extra_response_attributes'] ?? []);
+            $sacar = function (array $nombres) use ($op, $extra): string {
+                foreach ($nombres as $n) {
+                    if (!empty($op[$n]))    return (string)$op[$n];
+                    if (!empty($extra[$n])) return (string)$extra[$n];
+                }
+                return '';
+            };
 
             db_consulta(
                 'UPDATE pedidos SET estado = ?, odoo_estado = ?,
-                        pago_tipo = ?, pago_aut = ?, pago_ticket = ?
+                        pago_tipo = ?, pago_aut = ?, pago_ticket = ?,
+                        pago_marca = ?, pago_tarjeta = ?
                  WHERE id = ?',
                 ['pagado', 'pendiente',
-                 mb_substr($tipoTarjeta, 0, 16),
+                 mb_substr($sacar(['payment_card_type', 'card_type']), 0, 16),
                  mb_substr($autoriz, 0, 16),
                  mb_substr($ticket, 0, 24),
+                 mb_substr($sacar(['payment_card_brand', 'card_brand']), 0, 24),
+                 mb_substr($sacar(['payment_masked_card_number', 'card_masked_number']), 0, 28),
                  $procesoId]);
             anotar($carpeta, 'OK · pedido ' . $pedido['numero']
                  . ' marcado pagado y encolado para Odoo');

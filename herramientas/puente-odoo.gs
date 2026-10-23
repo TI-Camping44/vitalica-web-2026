@@ -928,6 +928,30 @@ const FACT_DIARIO_CRED = 99;    // Diario de Tarjetas de Credito
 const FACT_DIARIO_DEB  = 100;   // Diario de Tarjetas de Debito
 
 
+/* La marca que manda Bancard, traducida al desplegable de Odoo.
+
+   Bancard la manda como texto libre --"VISA -", "MASTERCARD", a veces con
+   espacios o guiones-- y Odoo espera un codigo:
+
+     1 Visa   2 Mastercard   3 American Express   4 Maestro
+     5 Panal  6 Cabal        99 Otro
+
+   Ante la duda devuelve 'Otro' y no una marca equivocada: un cobro que dice
+   "Otro" se corrige mirando el voucher; uno que dice "Visa" cuando era Cabal
+   nadie lo revisa porque no parece un error. */
+function puenteMarcaDeTarjeta_(marca) {
+  var m = String(marca || '').toUpperCase().replace(/[^A-Z]/g, '');
+  if (!m) return '99';
+  if (m.indexOf('VISA') === 0)    return '1';
+  if (m.indexOf('MASTER') === 0)  return '2';
+  if (m.indexOf('AMERICAN') === 0 || m.indexOf('AMEX') === 0) return '3';
+  if (m.indexOf('MAESTRO') === 0) return '4';
+  if (m.indexOf('PANAL') === 0)   return '5';
+  if (m.indexOf('CABAL') === 0)   return '6';
+  return '99';
+}
+
+
 function puenteCobrarYFacturar_(pedidoId, ped) {
   var ctx = puenteContextoVitalica_({});
   var hoy = Utilities.formatDate(new Date(), 'America/Asuncion', 'yyyy-MM-dd');
@@ -1064,12 +1088,31 @@ function puenteCobrarYFacturar_(pedidoId, ped) {
   var ctxPago = puenteContextoVitalica_({ context: {
     active_model: 'account.move', active_ids: [facturaId], active_id: facturaId
   }});
-  var wp = odooCall_('account.payment.register', 'create', [{
+  /* LOS CAMPOS PROPIOS DEL COBRO CON TARJETA  ·  23/10/2026
+     --------------------------------------------------------------------
+     Los pidio administracion. La pantalla de registrar un pago tiene campos
+     para la marca, la entidad, el codigo de autorizacion y el numero de
+     boleta, y hasta ahora los llenaba una persona leyendo el voucher. Bancard
+     manda esos datos --si se le piden al abrir el pago-- asi que se llenan
+     solos y quedan donde administracion los busca, en vez de amontonados en
+     el memo.
+
+     El memo igual lleva la referencia completa: es el formato que ya venia
+     usando el equipo, y no vamos a romper una costumbre que funciona. */
+  var cobro = {
     journal_id:    diario,
     amount:        f.amount_total,
     payment_date:  hoy,
-    communication: ref
-  }], ctxPago);
+    communication: ref,
+    es_tarjeta:    true,
+    tipo_tarjeta:  puenteMarcaDeTarjeta_(ped.pagoMarca),
+    x_entidad_tarjeta: 'bancard'
+  };
+  if (ped.pagoAut)    cobro.x_codigo_autorizacion_tarjeta = String(ped.pagoAut);
+  if (ped.pagoTicket) cobro.x_nro_boleta_tarjeta           = String(ped.pagoTicket);
+  if (ped.pagoMarca)  cobro.descripcion_tipo_tarjeta       = String(ped.pagoMarca);
+
+  var wp = odooCall_('account.payment.register', 'create', [cobro], ctxPago);
   odooCall_('account.payment.register', 'action_create_payments', [[wp]], ctxPago);
 
   var fin = odooCall_('account.move', 'read',
@@ -2122,7 +2165,9 @@ function puentePruebaFactura() {
     /* Lo que mandaria Bancard despues de cobrar */
     pagoTipo:    'credit',
     pagoAut:     '929801',
-    pagoTicket:  '2119277978'
+    pagoTicket:  '2119277978',
+    pagoMarca:   'VISA',
+    pagoTarjeta: '490786******0016'
   };
 
   var id = puenteCrearPedidoEnOdoo_(ped);

@@ -327,6 +327,24 @@ function esquema_tablas(): array
             'pago_aut'    => "TEXTO(16) NOT NULL DEFAULT ''",
             'pago_ticket' => "TEXTO(24) NOT NULL DEFAULT ''",
 
+            /* Y LA MARCA, QUE LA PIDIO ADMINISTRACION  ·  23/10/2026
+               ----------------------------------------------------------------
+               En Odoo, registrar un pago con tarjeta tiene campos propios para
+               la marca --Visa, Mastercard, Cabal...--, la entidad, el codigo
+               de autorizacion y el numero de boleta. Hasta ahora los llenaba
+               una persona leyendo el voucher.
+
+               Bancard manda esos datos, pero solo si se los pide: van en
+               'extra_response_attributes' al abrir el pago. Si no se piden, la
+               confirmacion llega sin ellos y despues no hay de donde sacarlos.
+
+               'pago_tarjeta' guarda el numero enmascarado (490786******0016).
+               No es el numero de la tarjeta y no sirve para cobrar: son los
+               primeros seis y los ultimos cuatro, que es lo que se usa para
+               cotejar un cobro con un voucher. */
+            'pago_marca'   => "TEXTO(24) NOT NULL DEFAULT ''",
+            'pago_tarjeta' => "TEXTO(28) NOT NULL DEFAULT ''",
+
             'creado'     => 'FECHA NOT NULL',
             '@fk'        => ['cliente_id -> clientes(id) DESLIGA'],
             '@indices'   => [

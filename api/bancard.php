@@ -196,6 +196,24 @@ function bancard_single_buy(array $b, int $procesoId, $monto, string $descripcio
         'description'     => mb_substr($descripcion, 0, 20),
         'return_url'      => $volverA,
         'cancel_url'      => $cancelarA !== '' ? $cancelarA : $volverA,
+        /* DATOS EXTRA QUE HAY QUE PEDIR, SI NO NO VIENEN  ·  23/10/2026
+           --------------------------------------------------------------
+           Bancard no los manda por omision: si no se los pide aca, la
+           confirmacion llega sin ellos y despues no hay de donde sacarlos.
+
+           Los pidio administracion. En Odoo, la pantalla de registrar un
+           pago con tarjeta tiene campos propios para la marca, la entidad,
+           el codigo de autorizacion y el numero de boleta; hasta ahora los
+           llenaba una persona mirando el voucher. Con esto se llenan solos.
+
+             payment_card_type   credito o debito -> decide el diario
+             payment_card_brand  Visa, Mastercard... -> "Tipo Tarjeta"
+             payment_masked_card_number  los ultimos digitos, para cotejar */
+        'extra_response_attributes' => [
+            'payment_card_type',
+            'payment_card_brand',
+            'payment_masked_card_number',
+        ],
     ];
 
     $r = bancard_llamar($b, BANCARD_RUTA_COMPRA, $operacion);

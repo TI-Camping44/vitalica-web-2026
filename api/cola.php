@@ -91,7 +91,8 @@ switch ($accion) {
            cada pedido son dos o tres llamadas a Odoo; con diez va holgado y
            si hay más, entran en la pasada siguiente, cinco minutos después. */
         $filas = db_filas(
-            "SELECT numero, id, pago_tipo, pago_aut, pago_ticket FROM pedidos
+            "SELECT numero, id, pago_tipo, pago_aut, pago_ticket,
+                     pago_marca, pago_tarjeta FROM pedidos
               WHERE odoo_estado IN ('pendiente', 'error')
               ORDER BY creado ASC
               LIMIT 10");
@@ -189,6 +190,12 @@ switch ($accion) {
                 'pagoTipo'   => (string)($f['pago_tipo'] ?? ''),
                 'pagoAut'    => (string)($f['pago_aut'] ?? ''),
                 'pagoTicket' => (string)($f['pago_ticket'] ?? ''),
+                /* La marca y la tarjeta enmascarada van a los campos propios
+                   que Odoo tiene para los cobros con tarjeta. Los pidio
+                   administracion: hasta ahora los llenaba una persona leyendo
+                   el voucher. */
+                'pagoMarca'   => (string)($f['pago_marca'] ?? ''),
+                'pagoTarjeta' => (string)($f['pago_tarjeta'] ?? ''),
                 'cupon'    => (string)($p['cupon'] ?? ''),
                 'descuento'=> (int)($p['descuento'] ?? 0),
                 'subtotal' => (float)($p['subtotal'] ?? 0),
