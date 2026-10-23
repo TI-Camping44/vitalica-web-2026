@@ -1035,6 +1035,50 @@ function puenteCrearPedidoEnOdoo_(ped) {
     }
   }
 
+  /* EL ENVIO TIENE QUE SER UNA LINEA, NO UN RENGLON DE TEXTO  ·  23/10/2026
+     --------------------------------------------------------------------
+     Lo encontro Facundo preguntando por Bancard, pero el problema ya existia.
+
+     La web cobra el envio --30.000 Gran Asuncion, 40.000 interior-- y hasta
+     hoy ese numero llegaba a Odoo SOLO como texto en la nota. La cotizacion
+     salia por el valor de los productos, sin el flete. Si nadie lo agregaba a
+     mano, Vitalica facturaba de menos: cobraba 360.000 y facturaba 330.000.
+
+     Con transferencia se tapaba porque el asesor cierra el pedido a mano y lo
+     acomoda. Con tarjeta no se tapa: el cobro es automatico y la factura
+     tiene que dar exactamente lo cobrado, o queda con pago parcial.
+
+     El producto existe en Odoo: [25092] DELIVERY VITALICA, tipo servicio, con
+     IVA. Se le pisa el precio con lo que realmente cobro la web, porque su
+     precio de lista (20.000) no es el del sitio y manda el sitio: es lo que
+     el cliente vio y pago.
+
+     CON CUPON DE GIMNASIO NO VA. Ahi la linea de delivery la pone la regla 57
+     de Odoo segun donde se entrega --Gs. 0 al gimnasio, PaP a domicilio-- y
+     agregar la nuestra la duplicaria. Mismo criterio que el descuento. */
+  var envio = Math.round(Number(ped.envio) || 0);
+  if (envio > 0 && !gym) {
+    var pe = odooCall_('product.product', 'search_read',
+      [[['default_code', '=', 'DELIVERY VITALICA']]],
+      puenteContextoVitalica_({ fields: ['id'], limit: 1 }));
+
+    if (pe && pe.length) {
+      lineas.push([0, 0, {
+        product_id:      pe[0].id,
+        name:            'Envío' + (comoSeEntrega ? ' — ' + comoSeEntrega : ''),
+        product_uom_qty: 1,
+        price_unit:      envio
+      }]);
+    } else {
+      /* Igual que con DESCUENTO: se avisa y el pedido entra sin la linea. Un
+         pedido con el flete faltante es un problema; perder la venta entera
+         porque alguien renombro un producto es uno peor. */
+      puenteAnotar_('AVISO', 'sale.order',
+        'No existe el producto DELIVERY VITALICA: el envio de ' + envio +
+        ' quedo sin cargar en ' + ped.numero, 0);
+    }
+  }
+
   var nota = 'Pedido web ' + ped.numero
            + (comoSeEntrega ? ' · ' + comoSeEntrega : '')
            + (ped.pago ? ' · ' + ped.pago : '')

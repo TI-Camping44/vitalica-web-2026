@@ -176,6 +176,37 @@ return [
   ],
 
 
+  /* --- BANCARD vPOS: el cobro con tarjeta -----------------------------------
+     Las claves salen del portal de comercios de Bancard
+     (comercios.bancard.com.py), en el menú de la izquierda, "Claves".
+
+     Hay DOS juegos de claves, uno por ambiente, y no son intercambiables:
+     las de staging solo sirven en staging y las de producción solo en
+     producción. Al pasar a producción hay que cambiar las dos claves Y el
+     'entorno' de acá abajo, las tres cosas juntas.
+
+     OJO CON EL BOTÓN "Generar clave" DEL PORTAL: regenera el par. En staging
+     no importa, pero en producción corta todos los cobros hasta que se
+     actualice este archivo. No se toca con el sitio vendiendo.
+
+     'activo' es el interruptor de cara al cliente: en false el medio de pago
+     con tarjeta no aparece en el checkout, aunque las claves estén cargadas.
+     Sirve para dejar todo configurado y probado, y recién encender cuando
+     Bancard dé el pase a producción.
+
+     'diagnostico_clave' es solo para api/bancard-diagnostico.php, que es
+     temporal: sin ese valor el diagnóstico devuelve 404 aunque exista el
+     archivo. Cuando la integración esté andando, se borra el archivo y este
+     campo deja de tener sentido. */
+  'bancard' => [
+    'activo'   => false,
+    'entorno'  => 'staging',        // 'staging' o 'produccion'
+    'clave_publica' => '',          // 32 caracteres
+    'clave_privada' => '',          // 40 caracteres — NUNCA sale del servidor
+    'diagnostico_clave' => '',
+  ],
+
+
   /* --- CUENTAS DE CLIENTES: la base de datos --------------------------------
      Esto lo usan las cuentas de clientes. El resto del sitio sigue guardando
      en archivos y no necesita nada de aca.
