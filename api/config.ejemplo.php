@@ -204,6 +204,25 @@ return [
     'clave_publica' => '',          // 32 caracteres
     'clave_privada' => '',          // 40 caracteres — NUNCA sale del servidor
     'diagnostico_clave' => '',
+
+    /* A QUIÉN AVISARLE DE CADA COBRO CON TARJETA
+       ------------------------------------------------------------------
+       Lista de correos que reciben un aviso en el momento en que Bancard
+       confirma un pago. Vacía = no se avisa a nadie.
+
+       NO es una copia del correo del pedido, y la diferencia importa: ese
+       correo se escribe cuando el cliente arma la compra, o sea ANTES de
+       pagar, así que no tiene la autorización, ni la boleta, ni la marca de
+       la tarjeta. Este aviso sale después de cobrar y lleva justo eso.
+
+       Para qué sirve: Bancard liquida después, y neto de comisión. Para
+       conciliar esa liquidación contra los cobros hace falta cruzar fecha,
+       importe, autorización y boleta. Teniendo un correo por cobro, esa
+       lista se arma sola en la bandeja de entrada.
+
+       El asunto es siempre "Cobro con tarjeta · NÚMERO · IMPORTE", para que
+       se puedan filtrar y ordenar sin leerlos. */
+    'emails_tarjeta' => [],
   ],
 
 
