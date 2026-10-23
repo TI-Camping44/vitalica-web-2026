@@ -439,6 +439,18 @@ function cuerpoHtmlCliente(array $pe, array $cfg): string {
     $tpl = (string)@file_get_contents($ruta);
     if ($tpl === '') return '';
 
+    /* EL COMENTARIO QUE DOCUMENTA LAS LLAVES SE VA ANTES DEL REEMPLAZO · 23/10/2026
+       Arriba de la plantilla hay un comentario que lista {{NUMERO}}, {{FILAS}}
+       y las demas para que se entienda que hace cada una. Como el reemplazo es
+       un strtr sobre todo el archivo, tambien las llenaba ahi: cada correo
+       salia con la tabla de productos y los datos del cliente duplicados
+       dentro de un comentario invisible. Se borran solo los comentarios que
+       contienen llaves, asi los que explican el diseno quedan y los
+       condicionales de Outlook --<!--[if mso]-->-- no se tocan, porque no
+       llevan llaves. */
+    $tpl = (string)preg_replace_callback('/<!--.*?-->/s',
+        fn($m) => strpos($m[0], '{{') === false ? $m[0] : '', $tpl);
+
     $e  = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
     $gs = fn($v) => $v === null ? 'a confirmar' : 'Gs. ' . number_format($v, 0, ',', '.');
     $cli = $pe['cliente'];
