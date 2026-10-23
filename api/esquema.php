@@ -305,6 +305,28 @@ function esquema_tablas(): array
             'factura'     => "TEXTO(40) NOT NULL DEFAULT ''",
             'factura_cdc' => "TEXTO(60) NOT NULL DEFAULT ''",
 
+            /* EL PAGO CON TARJETA  ·  23/10/2026
+               ----------------------------------------------------------------
+               Lo que Bancard nos cuenta cuando confirma, y que despues Odoo
+               necesita para registrar el cobro.
+
+               'pago_tipo' decide EN QUE DIARIO entra: Bancard devuelve
+               'credit', 'debit' o 'account_debit', y Vitalica ya tiene un
+               diario para cada tarjeta --el 99 de credito y el 100 de debito--
+               que el equipo usa todos los dias para los cobros del mostrador.
+
+               'pago_aut' y 'pago_ticket' arman la referencia del pago con el
+               mismo formato que escribe Mario a mano:
+                   001-001-0000640/5801345474/661305
+                        factura    /  ticket  / autorizacion
+               Asi un cobro automatico se lee igual que uno hecho en caja, y
+               administracion no tiene que aprender nada nuevo.
+
+               Vacios en todo pedido que no se pago con tarjeta. */
+            'pago_tipo'   => "TEXTO(16) NOT NULL DEFAULT ''",
+            'pago_aut'    => "TEXTO(16) NOT NULL DEFAULT ''",
+            'pago_ticket' => "TEXTO(24) NOT NULL DEFAULT ''",
+
             'creado'     => 'FECHA NOT NULL',
             '@fk'        => ['cliente_id -> clientes(id) DESLIGA'],
             '@indices'   => [

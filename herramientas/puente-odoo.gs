@@ -85,12 +85,42 @@ const PUENTE_PERMITIDO = {
      flujo de cupones: el primero para comprobar como quedo el pedido despues
      de aplicar el codigo, el segundo para reintentar cuando el 10% quedo en
      cero (el caso S01148 del documento, cuya causa no se encontro). */
+  /* 'action_confirm' se sumo el 23/10/2026: un pedido pagado con tarjeta
+     entra a Odoo ya cobrado, y dejarlo en presupuesto obligaria a confirmarlo
+     a mano para algo que ya no tiene nada que decidir. */
   'sale.order':             ['create', 'search_read', 'write', 'read',
-                             'action_open_reward_wizard'],
-  /* Solo LEER facturas, y nada más. Se usa para traer el número y el CDC al
-     panel y a la cuenta del cliente. Crear o modificar una factura desde la
-     web no tiene por qué poder hacerse nunca: eso es contabilidad. */
-  'account.move':           ['search_read'],
+                             'action_open_reward_wizard', 'action_confirm'],
+  /* FACTURAS: ESTO CAMBIO EL 23/10/2026 Y CONVIENE SABER POR QUE
+     ------------------------------------------------------------------------
+     Hasta hoy aca decia "solo LEER facturas, y nada mas. Crear o modificar una
+     factura desde la web no tiene por que poder hacerse nunca: eso es
+     contabilidad". Esa regla valia mientras ningun pedido llegaba cobrado.
+
+     Con el pago con tarjeta si llegan cobrados, y Facundo decidio que el
+     circuito se complete solo: confirmar, facturar, validar y asociar el pago.
+     La razon es concreta y no es comodidad: SIFEN manda al cliente su factura
+     electronica a las 4 horas de validada, y si nadie valida, el cliente que
+     ya pago no recibe nada.
+
+     Lo que se abre es acotado a eso: escribir los datos de la factura que el
+     pedido ya determina --fecha, talonario, vendedor-- y validarla. No se
+     permite borrar, ni modificar facturas ajenas, ni tocar asientos.
+
+     EL RIESGO QUE ESTO TRAE, ESCRITO PARA QUE NO SE OLVIDE: una factura
+     validada consume un numero del timbrado y es un documento fiscal. Si
+     alguna vez este codigo factura algo que no correspondia, no se borra: hay
+     que emitir una nota de credito. Por eso cada paso de puenteCobrarYFacturar_
+     comprueba el estado antes de avanzar. */
+  'account.move':           ['search_read', 'read', 'write', 'action_post'],
+
+  /* El asistente del boton "Crear factura" de la orden de venta. Hace falta
+     porque _create_invoices() empieza con guion bajo y Odoo bloquea los
+     metodos privados desde afuera. */
+  'sale.advance.payment.inv': ['create', 'create_invoices'],
+
+  /* El asistente del boton "Registrar pago" de la factura. */
+  'account.payment.register': ['create', 'action_create_payments'],
+  'account.payment':          ['search_read'],
   'sale.order.line':        ['create', 'search_read'],
   'product.product':        ['search_read', 'search_count'],
   'product.template':       ['search_read'],
@@ -283,6 +313,12 @@ function puenteSoloVitalica_(metodo, args, modelo) {
      field". No hace falta igual: el pedido al que apunta ya es de Vitalica, y
      de ahi sale la empresa de todo lo que el asistente cree. */
   if (modelo === 'sale.loyalty.coupon.wizard') return args;
+
+  /* Los dos asistentes de facturacion tampoco: son modelos transitorios que no
+     tienen company_id, y meterselo hace que Odoo rechace la llamada entera con
+     "Invalid field". La empresa ya viaja en el contexto. */
+  if (modelo === 'sale.advance.payment.inv') return args;
+  if (modelo === 'account.payment.register') return args;
 
   var i = (metodo === 'create') ? 0 : 1;
   var v = args[i];
@@ -588,6 +624,29 @@ function puenteEmpujarPedidos() {
                             odoo_id: id, odoo_nombre: nombre });
       puenteAnotar_('PEDIDO', ped.numero, 'creado en Odoo como ' + nombre, Date.now() - t0);
       Logger.log('  ' + ped.numero + ' → ' + nombre + ' en Odoo');
+
+      /* --- Y si vino pagado con tarjeta, se factura y se cobra -------------
+         EL ORDEN IMPORTA: el 'hecho' de arriba ya se mando. Si la facturacion
+         falla, el pedido NO vuelve a la cola, y eso es a proposito: volver
+         significaria crear la venta de nuevo en Odoo, y tendriamos dos
+         cotizaciones del mismo pedido para arreglar a mano.
+
+         Un pedido creado y sin facturar se arregla con dos clicks en Odoo. Dos
+         pedidos duplicados, no. */
+      if (String(ped.pagoId || '') === 'tarjeta') {
+        var tf = Date.now();
+        try {
+          var resultado = puenteCobrarYFacturar_(id, ped);
+          puenteAnotar_('FACTURA', ped.numero, resultado, Date.now() - tf);
+          Logger.log('    facturado: ' + resultado);
+        } catch (ef) {
+          var mf = String(ef.message || ef);
+          puenteAnotar_('ERROR', ped.numero,
+            'El pedido entro a Odoo como ' + nombre + ' pero NO se facturo: ' + mf +
+            ' — hay que terminarlo a mano', Date.now() - tf);
+          Logger.log('    NO SE FACTURO: ' + mf);
+        }
+      }
     } catch (err) {
       var msg = String(err.message || err);
       puenteWebPost_(url, { secreto: sec, accion: 'error', numero: ped.numero, nota: msg });
@@ -830,6 +889,154 @@ function puenteAplicarCuponGym_(pedidoId, codigo, programaId) {
   }
 
   return desc;
+}
+
+/* ============================================================================
+   DE PEDIDO PAGADO A FACTURA COBRADA  ·  23/10/2026
+   ----------------------------------------------------------------------------
+   Cuando el pedido se pago con tarjeta, la plata ya entro antes de que este
+   pedido llegara a Odoo. Entonces no hay nada que decidir: se confirma, se
+   factura, se valida y se le asocia el cobro.
+
+   POR QUE SE AUTOMATIZA HASTA EL FINAL Y NO HASTA LA MITAD: SIFEN le manda al
+   cliente su factura electronica a las 4 horas de validada. Si nadie valida,
+   el cliente que ya pago no recibe nada. Esa fue la razon de Facundo para
+   pedir el circuito completo, y es buena.
+
+   LO QUE ESTO CUESTA, DICHO SIN ADORNOS: una factura validada consume un
+   numero del timbrado y es un documento fiscal. Si alguna vez factura algo que
+   no correspondia, no se borra; hay que emitir una nota de credito. Por eso
+   cada paso mira el estado antes de avanzar, y por eso nada de esto corre si
+   el pedido no viene con pago confirmado.
+
+   LAS DECISIONES YA TOMADAS (23/10/2026, con Facundo):
+     serie      001-001, talonario 44 "VITALICA - FACTURA 001 (Consumidor
+                Final)", vaya el pedido a domicilio o lo retiren
+     equipo     "Sin Comisiones" (30). Propuse "E-commerce" para separar el
+                origen de la politica de comision y eligio este.
+     vendedor   el usuario con el que entra el puente
+     diario     99 tarjetas de credito / 100 de debito, segun lo que diga
+                Bancard. Son los mismos que usa el equipo en el mostrador.
+   ============================================================================ */
+
+/* Los ids salen de Odoo y estan escritos aca a proposito: si alguien los
+   cambia alla, queremos que esto falle con un error legible y no que elija
+   solo otro talonario o entre en otro diario. */
+const FACT_TALONARIO   = 44;    // VITALICA - FACTURA 001 (Consumidor Final) -> 001-001
+const FACT_EQUIPO      = 30;    // Sin Comisiones
+const FACT_DIARIO_CRED = 99;    // Diario de Tarjetas de Credito
+const FACT_DIARIO_DEB  = 100;   // Diario de Tarjetas de Debito
+
+
+function puenteCobrarYFacturar_(pedidoId, ped) {
+  var ctx = puenteContextoVitalica_({});
+  var hoy = Utilities.formatDate(new Date(), 'America/Asuncion', 'yyyy-MM-dd');
+
+  /* --- 1) Confirmar ------------------------------------------------------ */
+  var o = odooCall_('sale.order', 'read', [[pedidoId], ['name', 'state']], ctx)[0];
+  if (o.state === 'draft' || o.state === 'sent') {
+    odooCall_('sale.order', 'action_confirm', [[pedidoId]], ctx);
+  }
+
+  /* --- 2) La factura, por el asistente ------------------------------------
+     _create_invoices() es privado y Odoo bloquea los metodos privados desde
+     afuera. El camino publico es este asistente, el mismo que usa el boton
+     "Crear factura" de la pantalla. */
+  var ctxWiz = puenteContextoVitalica_({ context: {
+    active_model: 'sale.order', active_ids: [pedidoId], active_id: pedidoId
+  }});
+  var wiz = odooCall_('sale.advance.payment.inv', 'create',
+    [{ advance_payment_method: 'delivered' }], ctxWiz);
+  odooCall_('sale.advance.payment.inv', 'create_invoices', [[wiz]], ctxWiz);
+
+  var conFacturas = odooCall_('sale.order', 'read',
+    [[pedidoId], ['name', 'invoice_ids', 'payment_term_id']], ctx)[0];
+  if (!conFacturas.invoice_ids || !conFacturas.invoice_ids.length) {
+    throw new Error('Odoo no creo la factura del pedido ' + conFacturas.name);
+  }
+  var facturaId = conFacturas.invoice_ids[conFacturas.invoice_ids.length - 1];
+
+  /* --- 3) Completar lo que el pedido ya determina -------------------------
+     EL TIMBRADO SE ESCRIBE A MANO, Y ESE ES EL PUNTO FINO. En la pantalla,
+     elegir el talonario dispara un evento que copia el numero de timbrado y su
+     vencimiento. Un write por API no dispara ningun evento, asi que la factura
+     se quedaria sin timbrado: valida para Odoo, invalida para la DNIT.
+     Se leen del propio talonario y se escriben. */
+  var tal = odooCall_('ruc.documentos.timbrados', 'read',
+    [[FACT_TALONARIO], ['name', 'fecha_final']], ctx)[0];
+
+  var datos = {
+    invoice_date:      hoy,
+    talonario_factura: FACT_TALONARIO,
+    timbrado:          tal.name,
+    invoice_user_id:   odooUid_(),
+    team_id:           FACT_EQUIPO
+  };
+  if (tal.fecha_final) datos.vencimiento_timbrado = tal.fecha_final;
+  /* El termino de pago se hereda del pedido, pero se vuelve a escribir: si por
+     lo que sea el pedido entro sin termino, la factura no puede quedarse sin
+     uno. */
+  if (conFacturas.payment_term_id) datos.invoice_payment_term_id = conFacturas.payment_term_id[0];
+
+  odooCall_('account.move', 'write', [[facturaId], datos], ctx);
+
+  /* --- 4) Validar — ACA SE EMITE ----------------------------------------- */
+  var f = odooCall_('account.move', 'read', [[facturaId], ['state']], ctx)[0];
+  if (f.state === 'draft') {
+    odooCall_('account.move', 'action_post', [[facturaId]], ctx);
+  }
+  f = odooCall_('account.move', 'read',
+    [[facturaId], ['name', 'state', 'amount_total', 'payment_state', 'timbrado']], ctx)[0];
+
+  if (f.state !== 'posted') {
+    throw new Error('La factura quedo en ' + f.state + ', no se cobra nada');
+  }
+
+  /* --- 5) El cobro -------------------------------------------------------
+     EL MONTO SALE DE LA FACTURA, NO DEL PEDIDO WEB. Si por alguna razon Odoo
+     calculo un total distinto --un redondeo, una regla de descuento-- lo que
+     vale para la contabilidad es la factura. Y si no coincide con lo que
+     Bancard cobro, NO se registra el pago: se deja la factura emitida sin
+     cobrar y se anota, que es un caso raro para que alguien mire, y no una
+     contabilidad mal hecha en silencio. */
+  var cobrado = Math.round(Number(ped.total) || 0);
+  var facturado = Math.round(Number(f.amount_total) || 0);
+
+  if (cobrado > 0 && Math.abs(cobrado - facturado) > 1) {
+    puenteAnotar_('AVISO', 'account.move',
+      'El pedido ' + ped.numero + ' se cobro ' + cobrado + ' y la factura ' +
+      f.name + ' dio ' + facturado + '. NO se registro el pago; hay que ' +
+      'mirarlo a mano.', 0);
+    return f.name + ' (emitida, SIN cobrar: el monto no coincide)';
+  }
+
+  var diario = (String(ped.pagoTipo || '').toLowerCase() === 'debit')
+             ? FACT_DIARIO_DEB : FACT_DIARIO_CRED;
+
+  /* La referencia, con el mismo formato que escribe el equipo en el mostrador:
+     factura/ticket/autorizacion. Asi un cobro automatico se lee igual que uno
+     hecho en caja. */
+  var ref = f.name
+          + '/' + (ped.pagoTicket || '-')
+          + '/' + (ped.pagoAut || '-');
+
+  var ctxPago = puenteContextoVitalica_({ context: {
+    active_model: 'account.move', active_ids: [facturaId], active_id: facturaId
+  }});
+  var wp = odooCall_('account.payment.register', 'create', [{
+    journal_id:    diario,
+    amount:        f.amount_total,
+    payment_date:  hoy,
+    communication: ref
+  }], ctxPago);
+  odooCall_('account.payment.register', 'action_create_payments', [[wp]], ctxPago);
+
+  var fin = odooCall_('account.move', 'read',
+    [[facturaId], ['name', 'payment_state', 'amount_residual']], ctx)[0];
+
+  return fin.name + '  ' + fin.payment_state +
+         (Math.round(Number(fin.amount_residual) || 0) === 0 ? '' :
+          '  (queda saldo ' + fin.amount_residual + ')');
 }
 
 function puenteCrearPedidoEnOdoo_(ped) {
@@ -1181,7 +1388,11 @@ function puenteTerminoDePago_(pagoId) {
   var NOMBRES = {
     'efectivo-local': 'Contado',
     'tarjeta-local':  'Contado',
-    'transferencia':  'Contado Transferencia'
+    'transferencia':  'Contado Transferencia',
+    /* La tarjeta online es contado igual que la del mostrador: la plata entro
+       antes de que el pedido llegara a Odoo. La unica diferencia con
+       'tarjeta-local' es donde se paso la tarjeta. */
+    'tarjeta':        'Contado'
   };
 
   var nombre = NOMBRES[String(pagoId || '')];
@@ -1822,6 +2033,83 @@ function puentePruebaCupon() {
  *
  * Deja el presupuesto en borrador y dice cual hay que borrar.
  */
+/**
+ * PROBAR LA FACTURACION SIN PASAR POR BANCARD
+ *
+ * Hace el camino entero de un pedido pagado con tarjeta: crea la venta, la
+ * confirma, emite la factura, la valida y le asocia el cobro en el diario de
+ * tarjetas de credito.
+ *
+ * OJO, ESTO EMITE UNA FACTURA DE VERDAD. Consume un numero del timbrado
+ * 001-001 y a las 4 horas SIFEN se la manda al cliente. El cliente aca es
+ * Facundo, asi que la recibe el. Para anularla hay que hacerlo desde Odoo
+ * ANTES de que SIFEN la mande; despues es nota de credito.
+ *
+ * Si lo que se quiere es solo ver que el mecanismo anda sin emitir nada,
+ * cambiar SOLO_HASTA_BORRADOR a true: llega hasta la factura en borrador,
+ * que se borra sin consecuencias.
+ */
+function puentePruebaFactura() {
+  var SOLO_HASTA_BORRADOR = false;
+
+  var ped = {
+    numero: 'PRUEBA-FACTURA',
+    cliente: {
+      nombre:    'Facundo Gabriel Colman Vera',
+      email:     '',
+      telefono:  '',
+      docTipo:   'ruc',
+      documento: '4696950-0',
+      ciudad:    'Asunci\u00f3n',
+      direccion: 'Avenida General Santos',
+      local:     'Vitalica \u2014 Avda. Artigas 2061, San Estanislao, Asunci\u00f3n'
+    },
+    items: [{
+      codigo:      '5901330026430',
+      nombre:      'L-Glutamine Powder',
+      cantidad:    1,
+      precio_unit: 180000
+    }],
+    entrega:     'Retiro en nuestro local',
+    entregaTipo: 'retiro',
+    pago:        'Tarjeta de cr\u00e9dito o d\u00e9bito',
+    pagoId:      'tarjeta',
+    cupon:       '',
+    descuento:   0,
+    envio:       0,
+    total:       180000,
+    /* Lo que mandaria Bancard despues de cobrar */
+    pagoTipo:    'credit',
+    pagoAut:     '929801',
+    pagoTicket:  '2119277978'
+  };
+
+  var id = puenteCrearPedidoEnOdoo_(ped);
+  var o = odooCall_('sale.order', 'read', [[id], ['name', 'state', 'payment_term_id']],
+                    puenteContextoVitalica_({}))[0];
+
+  Logger.log('--- LA VENTA ---');
+  Logger.log('  ' + o.name + '  (' + o.state + ')   id ' + id);
+  Logger.log('  Termino de pago: ' +
+             (o.payment_term_id ? o.payment_term_id[1] : 'VACIO \u2014 revisar'));
+
+  if (SOLO_HASTA_BORRADOR) {
+    Logger.log('');
+    Logger.log('Freno antes de facturar. Borrar la venta ' + o.name + ' a mano.');
+    return;
+  }
+
+  Logger.log('');
+  Logger.log('--- FACTURANDO ---');
+  var resultado = puenteCobrarYFacturar_(id, ped);
+  Logger.log('  ' + resultado);
+
+  Logger.log('');
+  Logger.log('=== HAY QUE ANULAR ESTO ANTES DE QUE SIFEN LO MANDE (4 horas) ===');
+  Logger.log('    venta ' + o.name + '   id ' + id);
+}
+
+
 function puentePruebaEnvio() {
   var ENVIO = 30000;
   var ped = {

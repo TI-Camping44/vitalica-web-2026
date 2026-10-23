@@ -91,7 +91,7 @@ switch ($accion) {
            cada pedido son dos o tres llamadas a Odoo; con diez va holgado y
            si hay más, entran en la pasada siguiente, cinco minutos después. */
         $filas = db_filas(
-            "SELECT numero FROM pedidos
+            "SELECT numero, id, pago_tipo, pago_aut, pago_ticket FROM pedidos
               WHERE odoo_estado IN ('pendiente', 'error')
               ORDER BY creado ASC
               LIMIT 10");
@@ -175,6 +175,20 @@ switch ($accion) {
                 /* Igual que arriba: el id del medio de pago, no la etiqueta.
                    Con esto el puente elige el termino de pago de Odoo. */
                 'pagoId'   => (string)($p['pago'] ?? ''),
+                /* EL COBRO CON TARJETA, PARA QUE ODOO LO REGISTRE  ·  23/10/2026
+                   Estos cuatro NO salen del pedido guardado sino de la fila de
+                   la base, porque los escribe la confirmacion de Bancard
+                   despues de que el pedido entro. El archivo .jsonl es una
+                   foto del momento de la compra y no sabe nada de lo que paso
+                   depues.
+
+                   'pedidoId' va porque es el numero de operacion con el que
+                   Bancard conoce esta compra: sirve para rastrearla de punta a
+                   punta si alguna vez hay que discutir un cobro. */
+                'pedidoId'   => (int)($f['id'] ?? 0),
+                'pagoTipo'   => (string)($f['pago_tipo'] ?? ''),
+                'pagoAut'    => (string)($f['pago_aut'] ?? ''),
+                'pagoTicket' => (string)($f['pago_ticket'] ?? ''),
                 'cupon'    => (string)($p['cupon'] ?? ''),
                 'descuento'=> (int)($p['descuento'] ?? 0),
                 'subtotal' => (float)($p['subtotal'] ?? 0),

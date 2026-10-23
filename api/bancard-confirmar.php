@@ -228,9 +228,25 @@ try {
             /* Recien aca el pedido entra en la cola hacia Odoo. Un pago que no
                se concreto no tiene por que ensuciar el ERP: hasta este momento
                el pedido existe en la web y en ningun lado mas. */
+            /* Se guardan los datos del cobro junto con el estado. Odoo los
+               necesita despues para elegir el diario --credito o debito-- y
+               para escribir la referencia del pago con el mismo formato que
+               usa el equipo en el mostrador. Si no quedan guardados ahora, no
+               hay de donde sacarlos: este aviso llega una sola vez. */
+            $tipoTarjeta = '';
+            foreach (['payment_card_type', 'card_type'] as $k) {
+                if (!empty($op[$k])) { $tipoTarjeta = (string)$op[$k]; break; }
+            }
+
             db_consulta(
-                'UPDATE pedidos SET estado = ?, odoo_estado = ? WHERE id = ?',
-                ['pagado', 'pendiente', $procesoId]);
+                'UPDATE pedidos SET estado = ?, odoo_estado = ?,
+                        pago_tipo = ?, pago_aut = ?, pago_ticket = ?
+                 WHERE id = ?',
+                ['pagado', 'pendiente',
+                 mb_substr($tipoTarjeta, 0, 16),
+                 mb_substr($autoriz, 0, 16),
+                 mb_substr($ticket, 0, 24),
+                 $procesoId]);
             anotar($carpeta, 'OK · pedido ' . $pedido['numero']
                  . ' marcado pagado y encolado para Odoo');
 
