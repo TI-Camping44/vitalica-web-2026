@@ -1476,6 +1476,12 @@ p { color: var(--color-tinta); }
   background: #fff;
 }
 .carrito__resumen h2 { font-size: var(--fs-lg); }
+/* El "Editar" va en la misma línea que el título y alineado a la derecha,
+   donde cae la mirada cuando uno revisa números. Discreto a propósito: es
+   una salida por si te equivocaste, no una invitación a volver atrás. */
+.resumen-encabezado { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
+.resumen-editar { font-size: var(--fs-sm); color: var(--color-tinta-suave); text-decoration: underline; }
+.resumen-editar:hover { color: var(--color-primario-texto); }
 .resumen-linea { display: flex; justify-content: space-between; font-size: var(--fs-sm); }
 .resumen-total { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--color-linea); padding-top: var(--space-3); font-family: var(--fuente-titulo); font-weight: 800; font-size: var(--fs-lg); }
 .carrito__resumen .btn { margin-top: var(--space-1); }

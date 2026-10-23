@@ -30,6 +30,18 @@
   var cont = document.querySelector('[data-checkout]');
   if (!cont) return;
 
+  /* EL MODO DE PRUEBA SE PRENDE ANTES QUE NADA  ·  23/10/2026
+     Esta llamada parece fuera de lugar acá arriba --el valor se usa recién
+     mucho más abajo-- pero tiene que correr antes del corte por carrito
+     vacío. Si no, abrir checkout.html?bancard=1 sin productos no prende
+     nada: la función devuelve ahí nomás y la bandera nunca se guarda.
+
+     Y ese es justamente el link que se le pasa a quien prueba desde afuera.
+     Abrirlo primero, comprar después. Pedirle a alguien que cargue el
+     carrito y recién ahí edite la dirección a mano es pedirle que se
+     equivoque. */
+  var verApagados = modoPruebaBancard();
+
   // Tomamos una "foto" de los items al entrar al checkout
   var items = Carrito.itemsDetallados();
 
@@ -75,7 +87,6 @@
     } catch (e) { return /[?&]bancard=1/.test(location.search); }
   }
 
-  var verApagados = modoPruebaBancard();
   var metodos = ((VITALICA_CONFIG.pagos && VITALICA_CONFIG.pagos.metodos) || [])
     .filter(function (m) { return m && (m.activo !== false || verApagados); });
 
@@ -535,7 +546,19 @@
       '</div>' +
 
       '<aside class="carrito__resumen">' +
-        '<h2>Tu pedido</h2>' +
+        /* UNA SALIDA PARA CORREGIR EL PEDIDO  ·  23/10/2026
+           Hasta hoy, el que se equivocaba en una cantidad acá no tenía qué
+           apretar: este resumen es una foto, no se edita, y no había link
+           de vuelta al carrito. La única salida era el botón de atrás del
+           navegador, y eso es pedirle a alguien que adivine.
+
+           El carrito ya sabe hacerlo --tiene +, − y Quitar-- asi que no hay
+           nada que reinventar: alcanza con una puerta. Va al lado del
+           título porque es donde se mira cuando algo no cuadra. */
+        '<div class="resumen-encabezado">' +
+          '<h2>Tu pedido</h2>' +
+          '<a class="resumen-editar" href="carrito.html">Editar</a>' +
+        '</div>' +
         '<div data-resumen>' + resumen('gran-asuncion') + '</div>' +
 
         /* EL CUPÓN  ·  15/10/2026
