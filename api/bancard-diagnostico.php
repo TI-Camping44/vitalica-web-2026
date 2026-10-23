@@ -172,6 +172,40 @@ if ($r['ok']) {
     echo "\n";
     echo "LISTO: el servidor puede crear pagos en el vPOS de staging.\n";
     echo "Tambien quedo marcado 'Recibir creacion de pago' en la lista de test.\n";
+
+    /* --- Las otras dos operaciones ------------------------------------------
+       Ya que el pago quedo creado, se aprovecha para ejercitar la consulta y
+       la reversa. Las dos estan en la lista de test de la certificacion y no
+       hacen falta pantallas para probarlas: son llamadas nuestras.
+
+       EL ORDEN NO ES CAPRICHOSO. Primero se pregunta como quedo --tiene que
+       decir que todavia nadie pago-- y despues se revierte. Al reves estariamos
+       consultando algo ya cancelado.
+
+       Y la reversa ademas limpia: cada corrida de este diagnostico deja un
+       pago pendiente en staging, y revertirlo es lo que corresponde hacer con
+       una compra que el cliente nunca completo. Es exactamente el caso
+       "transacciones abandonadas o no culminadas por el usuario" del manual. */
+    echo "\n" . str_repeat('-', 64) . "\n";
+    echo "Las otras dos operaciones, sobre ese mismo pago\n\n";
+
+    $c = bancard_consultar($b, $procesoId);
+    linea('Consulta', $c['ok'] ? 'SUCCESS' : 'ERROR', $c['error']);
+    if (!$c['ok']) {
+        echo '    ' . substr(json_encode($c['datos'], JSON_UNESCAPED_UNICODE), 0, 220) . "\n";
+    }
+
+    $v = bancard_rollback($b, $procesoId);
+    /* PaymentNotFoundError no es una falla: el manual dice que cuando el
+       cliente no llego a pagar, esa es la respuesta correcta. */
+    $noPago = strpos($v['error'], 'PaymentNotFound') !== false;
+    linea('Reversa', $v['ok'] ? 'SUCCESS' : ($noPago ? 'OK (nadie pago)' : 'ERROR'), $v['error']);
+    if (!$v['ok'] && !$noPago) {
+        echo '    ' . substr(json_encode($v['datos'], JSON_UNESCAPED_UNICODE), 0, 220) . "\n";
+    }
+
+    echo "\nMira la lista de test del portal: con esto tendrian que tildarse\n";
+    echo "'Recibimos pedido de confirmacion del comercio' y 'Recibir rollback'.\n";
 } else {
     echo "\nRespuesta cruda de Bancard:\n";
     echo substr(json_encode($r['datos'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 0, 1200) . "\n";
