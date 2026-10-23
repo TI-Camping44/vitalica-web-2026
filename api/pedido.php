@@ -470,11 +470,37 @@ function cuerpoHtmlCliente(array $pe, array $cfg): string {
         if (!empty($cli['referencia'])) $entrega .= '<br><em>' . $e($cli['referencia']) . '</em>';
     }
 
+    /* EL DESCUENTO TENIA QUE ESTAR EN EL HTML  ·  23/10/2026
+       --------------------------------------------------------------------
+       Lo vio Facundo en un correo que le llego: decia Subtotal 490.000,
+       Envio 0 y Total 441.000. Los numeros no cerraban por 49.000, que era
+       justo el 10% del cupon.
+
+       La version en texto plano del correo si lo mostraba --y lo sigue
+       mostrando-- pero la plantilla HTML no tenia el renglon, y el HTML es lo
+       que ve cualquiera que abra el correo. Un comprobante cuyos numeros no
+       suman parece un error o, peor, parece que estamos escondiendo algo.
+
+       La fila entera se arma aca y no en la plantilla: cuando no hay cupon,
+       no queda un renglon vacio ni un "Gs. 0" que no significa nada. */
+    $filaDesc = '';
+    $desc = (int)($pe['descuento'] ?? 0);
+    if ($desc > 0) {
+        $nombreCupon = $pe['cupon'] ? ' ' . $e($pe['cupon']) : '';
+        $filaDesc =
+            '<tr>' .
+              '<td style="padding:0 0 4px;color:#1F7A3D;font-size:14px">Descuento' . $nombreCupon . '</td>' .
+              '<td style="padding:0 0 4px;text-align:right;color:#1F7A3D;font-size:14px">&minus;' .
+                $e($gs((float)$desc)) . '</td>' .
+            '</tr>';
+    }
+
     return strtr($tpl, [
         '{{NUMERO}}'   => $e($pe['numero']),
         '{{NOMBRE}}'   => $e($cli['nombre']),
         '{{FILAS}}'    => $filas,
         '{{SUBTOTAL}}' => $e($gs($pe['subtotal'])),
+        '{{FILA_DESCUENTO}}' => $filaDesc,
         '{{ENVIO}}'    => $e($gs($pe['envio'])),
         '{{TOTAL}}'    => $e($gs($pe['total'])),
         '{{ENTREGA}}'  => $entrega,
