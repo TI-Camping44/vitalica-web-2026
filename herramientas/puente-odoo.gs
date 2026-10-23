@@ -120,7 +120,10 @@ const PUENTE_PERMITIDO = {
 
   /* El asistente del boton "Registrar pago" de la factura. */
   'account.payment.register': ['create', 'action_create_payments'],
-  'account.payment':          ['search_read'],
+  /* 'write' se sumo el 23/10/2026 para escribirle al pago los datos del
+     voucher --autorizacion, boleta, marca-- que el asistente no traslada
+     porque alla los campos se llaman distinto. */
+  'account.payment':          ['search_read', 'write'],
   'sale.order.line':        ['create', 'search_read'],
   'product.product':        ['search_read', 'search_count'],
   'product.template':       ['search_read'],
@@ -1104,7 +1107,11 @@ function puenteCobrarYFacturar_(pedidoId, ped) {
     amount:        f.amount_total,
     payment_date:  hoy,
     communication: ref,
-    es_tarjeta:    true,
+    /* 'es_tarjeta' NO se manda aunque exista: es de solo lectura, lo deduce
+       Odoo del diario. El cobro PDTC/2026/00105, hecho a mano por el equipo en
+       este mismo diario, lo tiene marcado sin que nadie lo tocara. Escribir un
+       campo de solo lectura puede hacer fallar la creacion entera del pago, y
+       perder un cobro por un campo que se llena solo seria absurdo. */
     tipo_tarjeta:  puenteMarcaDeTarjeta_(ped.pagoMarca),
     x_entidad_tarjeta: 'bancard'
   };
@@ -1114,6 +1121,45 @@ function puenteCobrarYFacturar_(pedidoId, ped) {
 
   var wp = odooCall_('account.payment.register', 'create', [cobro], ctxPago);
   odooCall_('account.payment.register', 'action_create_payments', [[wp]], ctxPago);
+
+  /* LOS DATOS DEL VOUCHER SE ESCRIBEN DE NUEVO SOBRE EL PAGO  ·  23/10/2026
+     --------------------------------------------------------------------
+     En el asistente esos campos se llaman x_codigo_autorizacion_tarjeta y
+     x_nro_boleta_tarjeta; en el pago que queda creado se llaman
+     x_studio_codigo_autorizacion_tarjeta y x_studio_nro_boleta_tarjeta.
+     Nombres distintos, asi que no hay ninguna garantia de que el asistente
+     los traslade: lo mas probable es que se pierdan en el camino.
+
+     Se los vuelve a escribir sobre el pago, que es donde administracion los
+     va a buscar. Si falla, se anota y no se corta: el pago ya esta hecho y
+     la factura cobrada, y perder eso por un campo informativo seria un mal
+     negocio. */
+  try {
+    var creado = odooCall_('account.payment', 'search_read',
+      [[['ref', '=', ref]]],
+      puenteContextoVitalica_({ fields: ['id'], order: 'id desc', limit: 1 }));
+
+    if (creado && creado.length) {
+      var extra = {};
+      if (ped.pagoAut)    extra.x_studio_codigo_autorizacion_tarjeta = String(ped.pagoAut);
+      if (ped.pagoTicket) extra.x_studio_nro_boleta_tarjeta           = String(ped.pagoTicket);
+      if (ped.pagoMarca)  extra.descripcion_tipo_tarjeta              = String(ped.pagoMarca);
+      if (ped.pagoTarjeta) {
+        /* El numero enmascarado va junto a la marca: "VISA 490786******0016".
+           No es el numero de la tarjeta --son los primeros seis y los ultimos
+           cuatro-- y es lo que se usa para cotejar un cobro con su voucher. */
+        extra.descripcion_tipo_tarjeta =
+          (String(ped.pagoMarca || '') + ' ' + String(ped.pagoTarjeta)).trim();
+      }
+      if (Object.keys(extra).length) {
+        odooCall_('account.payment', 'write', [[creado[0].id], extra], ctx);
+      }
+    }
+  } catch (e) {
+    puenteAnotar_('AVISO', 'account.payment',
+      'El cobro del pedido ' + ped.numero + ' quedo hecho pero sin los datos ' +
+      'del voucher: ' + String(e.message || e), 0);
+  }
 
   var fin = odooCall_('account.move', 'read',
     [[facturaId], ['name', 'payment_state', 'amount_residual']], ctx)[0];
