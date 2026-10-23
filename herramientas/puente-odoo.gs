@@ -1867,8 +1867,12 @@ function puentePruebaEnvio() {
   for (var i = 0; i < ls.length; i++) {
     Logger.log('  ' + (ls[i].display_type ? '[' + ls[i].display_type + '] ' : '')
       + (ls[i].price_unit || 0) + '   '
-      + String(ls[i].name || '').split('
-')[0].substring(0, 52));
+      /* String.fromCharCode(10) es el salto de linea. Va asi, y no escrito
+         como texto, porque al generar este archivo la barra invertida se
+         pierde y queda un salto de linea de VERDAD adentro de las comillas:
+         eso no compila y el editor de Apps Script marca "Invalid or
+         unexpected token". Asi no hay nada que se pueda perder. */
+      + String(ls[i].name || '').split(String.fromCharCode(10))[0].substring(0, 52));
   }
 
   var esperado = 180000 + ENVIO;
