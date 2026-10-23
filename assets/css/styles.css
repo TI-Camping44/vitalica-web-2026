@@ -3053,12 +3053,31 @@ p { color: var(--color-tinta); }
    min-height para que la pagina no pegue un salto cuando el iframe termina
    de cargar y empuja todo lo de abajo. */
 .pago-iframe {
+  /* width: 100% va SI O SI. El contenedor de la confirmacion es flex en
+     columna, y ahi un bloque se encoge a su contenido: sin esto quedaba de
+     320px --el minimo-- aunque hubiera 620 disponibles, y el formulario salia
+     con barras de desplazamiento a los costados. */
+  width: 100%;
   min-width: 320px;
   max-width: 480px;
-  min-height: 420px;
   margin: var(--space-4) auto 0;
 }
-.pago-iframe iframe { width: 100%; border: 0; }
+
+/* EL ALTO LO PONEMOS NOSOTROS  ·  23/10/2026
+   Bancard no redimensiona su iframe: lo inserta con width:100% y
+   min-height:0, sin alto. Un iframe sin alto mide 150px por omision del
+   navegador, asi que el formulario aparecia recortado a un tercio y con
+   barras de desplazamiento adentro.
+
+   540px es lo que necesita el formulario completo --las dos pestañas, el
+   numero de tarjeta, vencimiento y CVC, el boton de pagar y los sellos de
+   abajo-- medido contra el formulario real de staging. */
+.pago-iframe iframe {
+  display: block;
+  width: 100%;
+  height: 540px;
+  border: 0;
+}
 
 /* El enlace de consulta, arriba del numero de pedido. Chico y verde: es una
    salida por si algo no cierra, no un paso que falte. No usa .btn a proposito
