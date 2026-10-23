@@ -1808,6 +1808,81 @@ function puentePruebaCupon() {
 }
 
 
+/**
+ * Lo mismo, pero CON ENVIO A DOMICILIO.
+ *
+ * puentePruebaPedido() usa retiro, asi que nunca toca la linea de envio: hay
+ * que probarla aparte. Esta crea un pedido a Gran Asuncion con 30.000 de
+ * flete y escribe en el registro como quedaron las lineas y el total.
+ *
+ * QUE TIENE QUE DAR: dos lineas --el producto y el envio-- y un total de
+ * 210.000, que es 180.000 + 30.000. Si el total da 180.000 la linea no se
+ * agrego; si el registro dice "No existe el producto DELIVERY VITALICA",
+ * alguien renombro el producto en Odoo.
+ *
+ * Deja el presupuesto en borrador y dice cual hay que borrar.
+ */
+function puentePruebaEnvio() {
+  var ENVIO = 30000;
+  var ped = {
+    numero: 'PRUEBA-BORRAR',
+    cliente: {
+      nombre:    'Facundo Gabriel Colman Vera',
+      email:     '',
+      telefono:  '',
+      docTipo:   'ruc',
+      documento: '4696950-0',
+      ciudad:    'Asunción',
+      direccion: 'Avenida General Santos 1234',
+      local:     ''
+    },
+    items: [{
+      codigo:      '5901330026430',
+      nombre:      'L-Glutamine Powder',
+      cantidad:    1,
+      precio_unit: 180000
+    }],
+    entrega:     'Envío a Gran Asunción',
+    entregaTipo: 'gran-asuncion',
+    pago:        'Transferencia bancaria',
+    pagoId:      'transferencia',
+    cupon:       '',
+    descuento:   0,
+    /* LO QUE SE ESTA PROBANDO. Sin esto el pedido es igual al de siempre. */
+    envio:       ENVIO
+  };
+
+  var id = puenteCrearPedidoEnOdoo_(ped);
+
+  var o = odooCall_('sale.order', 'read',
+    [[id], ['name', 'state', 'amount_untaxed', 'amount_tax', 'amount_total']],
+    puenteContextoVitalica_({}))[0];
+
+  var ls = odooCall_('sale.order.line', 'search_read',
+    [[['order_id', '=', id]]],
+    puenteContextoVitalica_({ fields: ['name', 'price_unit', 'display_type'],
+                              order: 'sequence,id' }));
+
+  Logger.log('--- LAS LINEAS ---');
+  for (var i = 0; i < ls.length; i++) {
+    Logger.log('  ' + (ls[i].display_type ? '[' + ls[i].display_type + '] ' : '')
+      + (ls[i].price_unit || 0) + '   '
+      + String(ls[i].name || '').split('
+')[0].substring(0, 52));
+  }
+
+  var esperado = 180000 + ENVIO;
+  Logger.log('');
+  Logger.log('Presupuesto: ' + o.name + '  (' + o.state + ')');
+  Logger.log('TOTAL:       ' + o.amount_total + '   (tendria que dar ' + esperado + ')');
+  Logger.log(Math.round(o.amount_total) === esperado
+    ? '>>> BIEN: el envio entro como linea y el total coincide.'
+    : '>>> MAL: revisar el registro de arriba.');
+  Logger.log('');
+  Logger.log('Presupuesto ' + o.name + ' (id ' + id + ') HAY QUE BORRARLO.');
+}
+
+
 function puentePruebaPedido() {
   var ped = {
     numero: 'PRUEBA-BORRAR',
