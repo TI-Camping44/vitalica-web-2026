@@ -102,19 +102,47 @@ function probarPuerto(string $host, int $puerto): array {
 }
 
 [$ok443,  $d443]  = probarPuerto('vpos.infonet.com.py', 443);
+[$ok2053, $d2053] = probarPuerto('vpos.infonet.com.py', 2053);
 [$ok8888, $d8888] = probarPuerto('vpos.infonet.com.py', 8888);
 linea('Puerto 443 (control)',  $ok443  ? 'ABIERTO' : 'CERRADO', $d443);
+linea('Puerto 2053 (pista)',   $ok2053 ? 'ABIERTO' : 'CERRADO', $d2053);
 linea('Puerto 8888 (staging)', $ok8888 ? 'ABIERTO' : 'CERRADO', $d8888);
 
 if (!$ok8888) {
+    /* A QUIEN HAY QUE PEDIRSELO  ·  23/10/2026
+       --------------------------------------------------------------
+       El 2053 esta ahi para contestar una sola pregunta: ¿el servidor no sale
+       por puertos raros, o es el destino el que no los atiende?
+
+       vpos.infonet.com.py esta detras de Cloudflare, y Cloudflare solo
+       atiende HTTPS en una lista corta de puertos. El 2053 esta en esa lista;
+       el 8888 no. Entonces:
+
+         2053 abre y 8888 no  -> el servidor SI sale por puertos raros. El que
+                                 no atiende es Cloudflare. Pedirselo a Bancard,
+                                 no a Hostipy.
+         ninguno de los dos   -> el servidor solo sale por 80 y 443. Es el
+                                 cortafuegos de Hostipy. Pedirselo a ellos.
+
+       Sin esta distincion se pierde un dia preguntandole al que no es. */
     echo "\n" . str_repeat('!', 64) . "\n";
-    echo "EL PUERTO 8888 ESTA CERRADO.\n";
-    echo $ok443
-        ? "El 443 abre, asi que hay internet: lo que falta es permiso de salida\n"
-          . "por el 8888. Hay que pedirselo a Hostipy; si no lo habilitan, la\n"
-          . "integracion tiene que pasar por un puente.\n"
-        : "El 443 tampoco abre: no es un tema de puertos, este servidor no sale\n"
-          . "a internet hacia ese destino.\n";
+    echo "EL PUERTO 8888 ESTA CERRADO.\n\n";
+    if (!$ok443) {
+        echo "Y el 443 tampoco abre: no es un tema de puertos, este servidor no\n"
+           . "sale a internet hacia ese destino.\n";
+    } elseif ($ok2053) {
+        echo "PERO EL 2053 SI ABRE.\n\n"
+           . "O sea que el servidor sale por puertos no estandar sin problema.\n"
+           . "El que no atiende el 8888 es el destino: vpos.infonet.com.py esta\n"
+           . "detras de Cloudflare y el 8888 no es uno de los puertos que\n"
+           . "Cloudflare atiende.\n\n"
+           . ">>> HAY QUE PREGUNTARLE A BANCARD, NO A HOSTIPY.\n";
+    } else {
+        echo "El 2053 tampoco abre, y el 443 si.\n\n"
+           . "O sea que este servidor solo sale por los puertos web de siempre.\n"
+           . "Eso es el cortafuegos de salida del servidor.\n\n"
+           . ">>> HAY QUE PEDIRSELO A HOSTIPY.\n";
+    }
     echo str_repeat('!', 64) . "\n\n";
 }
 
