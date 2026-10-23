@@ -893,6 +893,31 @@
   white-space: nowrap;
 }
 
+/* --- Y con el sabor adentro se salía igual  ·  23/10/2026 ------------------
+   El arreglo de arriba contaba "AGREGAR AL CARRITO · Gs. 200.000". Después
+   el botón empezó a decir también QUÉ se agrega, y con un sabor de nombre
+   largo --"Chocolate Dubai · 700 g"-- volvió a no entrar: 446 px de
+   contenido en 404 de botón. Esta vez no se partía en tres renglones, se
+   derramaba, porque white-space:nowrap se lo impedía.
+
+   El botón es un inline-flex, así que esos tres pedazos son columnas de una
+   misma fila. La solución no es achicar nada: es dejar que la fila se parta
+   y mandar el sabor abajo, que es el dato secundario. El precio se adelanta
+   con `order` para que quede pegado a la acción, donde se lo mira:
+
+       AGREGAR AL CARRITO | GS. 330.000
+       CHOCOLATE DUBAI · 700 G
+
+   Se mantiene nowrap: lo que no queremos es que un pedazo se corte por la
+   mitad. Partir la fila entre pedazos enteros sí. */
+[data-tema="2026"] .producto__compra .btn[data-agregar] { flex-wrap: wrap; }
+[data-tema="2026"] .producto__compra .btn[data-agregar] .btn__precio { order: 1; }
+[data-tema="2026"] .producto__compra .btn[data-agregar] .btn__variante {
+  order: 2;
+  flex-basis: 100%;
+  margin-top: 0.35em;
+}
+
 /* Abajo de 420 px no entra ni a ancho completo. Ahí el precio del botón sobra:
    la barra fija de abajo ya lo muestra al lado del botón de comprar. */
 @media (max-width: 420px) {
