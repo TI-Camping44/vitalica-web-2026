@@ -1,0 +1,204 @@
+<?php
+/* ============================================================================
+   VITALICA — api/bancard-confirmar.php  ·  BANCARD NOS AVISA COMO SALIO EL PAGO
+   ----------------------------------------------------------------------------
+   Esta es la unica pieza de toda la integracion que NO llamamos nosotros: la
+   llama Bancard. Cuando el cliente termina de cargar la tarjeta, el vPOS hace
+   un POST a esta direccion contando si el pago salio o no. Es, en palabras del
+   manual, "el unico medio por el cual el comercio tendra la certeza de que el
+   usuario completo satisfactoriamente una transaccion".
+
+   La direccion esta cargada en el portal de Bancard, en Perfil de aplicacion.
+
+   LO MAS IMPORTANTE QUE HACE ESTE ARCHIVO ES DESCONFIAR
+   ----------------------------------------------------------------------------
+   Esta URL es publica: cualquiera puede mandarle un POST diciendo "el pedido
+   1234 esta pagado". Lo unico que separa un aviso de Bancard de uno falso es
+   la firma: Bancard arma un md5 con la clave privada --que solo tenemos
+   nosotros y ellos-- y los datos de la operacion. Si el md5 no coincide, el
+   aviso no lo mando Bancard y se descarta.
+
+   Sin esa comprobacion, regalar mercaderia seria cuestion de escribir un POST.
+
+   Y LA SEGUNDA: NO ALCANZA CON QUE LA FIRMA SEA VALIDA
+   ----------------------------------------------------------------------------
+   Tambien se compara el importe contra lo que el pedido decia costar. Un aviso
+   legitimo por Gs. 1.000 no puede dar por pagado un pedido de Gs. 360.000.
+
+   QUE TIENE QUE CONTESTAR
+   ----------------------------------------------------------------------------
+   HTTP 200 con {"status":"success"} y nada mas. Si no contestamos 200 en 30
+   segundos, Bancard corta y marca la confirmacion como invalida en su traza.
+   Por eso aca adentro no se hace NADA lento: no se manda correo, no se habla
+   con Odoo, no se espera a nadie. Se anota el resultado y se contesta. Lo
+   demas lo hace despues la cola, que para eso existe.
+
+   OJO: que no contestemos 200 NO significa que la transaccion quedo denegada.
+   La plata se movio igual. Por eso existe la consulta --bancard_consultar()--
+   y por eso un pedido que quedo en el limbo se resuelve preguntando, nunca
+   suponiendo.
+   ============================================================================ */
+
+declare(strict_types=1);
+
+header('Content-Type: application/json; charset=utf-8');
+header('X-Robots-Tag: noindex, nofollow');
+
+$rutaConfig = __DIR__ . '/config.php';
+if (!file_exists($rutaConfig)) {
+    http_response_code(500);
+    echo json_encode(['status' => 'error', 'messages' => [['key' => 'NotConfigured']]]);
+    exit;
+}
+$cfg = require $rutaConfig;
+
+require_once __DIR__ . '/bancard.php';
+$b = bancard_cfg($cfg);
+
+/* --- El registro ------------------------------------------------------------
+   Archivo aparte del de pedidos: esto es dinero y conviene poder leerlo sin
+   que se mezcle con lo demas. Se anota TODO, salga bien o mal; el dia que una
+   venta no cierre, la respuesta esta aca. */
+$carpeta = $cfg['carpeta_pedidos'] ?: (__DIR__ . '/almacen');
+if (!is_dir($carpeta)) @mkdir($carpeta, 0750, true);
+
+function anotar(string $carpeta, string $texto): void {
+    @file_put_contents(
+        $carpeta . '/bancard.log',
+        '[' . date('Y-m-d H:i:s') . '] ' . $texto . "\n",
+        FILE_APPEND | LOCK_EX
+    );
+}
+
+/* --- Si alguien la abre con el navegador ------------------------------------
+   Contesta 200 y explica que espera un POST, en vez de tirar un 404.
+
+   No es cosmetica: cuando Facundo abrio esta direccion en el navegador le dio
+   "Esta pagina no existe", y una URL de confirmacion que devuelve 404 es algo
+   que Bancard bien podria tomar como no configurada. Que exista y conteste
+   cuesta tres lineas. */
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    echo json_encode([
+        'status'  => 'ready',
+        'mensaje' => 'Este endpoint recibe las confirmaciones de pago de Bancard por POST.',
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+/* --- El aviso ---------------------------------------------------------------
+   Viene como JSON en el cuerpo, no como campos de formulario. */
+$crudo  = (string)file_get_contents('php://input');
+$datos  = json_decode($crudo, true);
+$op     = is_array($datos) ? ($datos['operation'] ?? []) : [];
+
+if (!is_array($op) || !$op) {
+    anotar($carpeta, 'AVISO ILEGIBLE desde ' . ($_SERVER['REMOTE_ADDR'] ?? '?')
+         . ' · ' . substr($crudo, 0, 300));
+    http_response_code(400);
+    echo json_encode(['status' => 'error', 'messages' => [['key' => 'InvalidJsonError']]]);
+    exit;
+}
+
+$procesoId = (int)($op['shop_process_id'] ?? 0);
+$monto     = (float)($op['amount'] ?? 0);
+
+/* --- LA FIRMA ---------------------------------------------------------------
+   Antes de mirar nada mas. Si esto no da, no seguimos. */
+if (!bancard_configurado($b) || !bancard_confirmacion_valida($b, $op)) {
+    anotar($carpeta, 'FIRMA INVALIDA · pedido ' . $procesoId
+         . ' · monto ' . $monto
+         . ' · desde ' . ($_SERVER['REMOTE_ADDR'] ?? '?')
+         . ' · NO SE TOCO NADA');
+    http_response_code(401);
+    echo json_encode(['status' => 'error', 'messages' => [['key' => 'InvalidTokenError']]]);
+    exit;
+}
+
+$aprobada  = bancard_aprobada($op);
+$autoriz   = (string)($op['authorization_number'] ?? '');
+$ticket    = (string)($op['ticket_number'] ?? '');
+$codigo    = (string)($op['response_code'] ?? '');
+$detalle   = (string)($op['response_description'] ?? '');
+
+anotar($carpeta, ($aprobada ? 'APROBADA' : 'RECHAZADA')
+     . ' · pedido ' . $procesoId
+     . ' · ' . number_format($monto, 0, ',', '.')
+     . ' · cod ' . $codigo
+     . ' · aut ' . ($autoriz !== '' ? $autoriz : '-')
+     . ' · ticket ' . ($ticket !== '' ? $ticket : '-')
+     . ' · ' . $detalle);
+
+/* --- Anotarlo en el pedido --------------------------------------------------
+   TODO ESTO VA ENVUELTO EN UN try QUE SE TRAGA LOS ERRORES, a proposito.
+
+   Si la base esta caida no podemos hacer nada util, pero tampoco podemos
+   dejar de contestarle 200 a Bancard: la plata ya se movio y no contestar
+   solo agrega un problema al que ya tenemos. El aviso quedo escrito arriba en
+   bancard.log, que es papel suficiente para reconstruirlo a mano.
+
+   La referencia del pago sigue el formato que ya usa el equipo en Odoo
+   --factura/ticket/autorizacion, ver PDTC/2026/00103-- para que administracion
+   lea lo mismo que esta acostumbrada a leer. */
+try {
+    require_once __DIR__ . '/db.php';
+
+    $pedido = db_fila('SELECT id, numero, total, estado FROM pedidos WHERE id = ?', [$procesoId]);
+
+    if (!$pedido) {
+        /* Firma valida pero no conocemos el pedido. No es un error de
+           protocolo --se contesta 200 igual-- pero si algo que hay que mirar:
+           o el pago entro por otro lado, o se borro la fila. */
+        anotar($carpeta, 'SIN PEDIDO · llego una confirmacion valida para el id '
+             . $procesoId . ' y no existe esa fila. REVISAR A MANO.');
+
+    } elseif ($pedido['estado'] === 'pagado') {
+        /* Bancard puede reintentar el aviso. Que llegue dos veces no puede
+           cobrar dos veces ni pisar lo que ya quedo escrito. */
+        anotar($carpeta, 'REPETIDA · el pedido ' . $pedido['numero']
+             . ' ya estaba pagado, no se toco nada');
+
+    } else {
+        /* EL IMPORTE TIENE QUE COINCIDIR.
+           Una firma valida prueba que el aviso es de Bancard, no que sea por
+           el pedido que creemos. Se compara contra lo que el pedido decia
+           costar, con un guarani de tolerancia por el redondeo de los
+           decimales que exige la API. */
+        $esperado = (float)$pedido['total'];
+        $coincide = abs($esperado - $monto) < 1.0;
+
+        if ($aprobada && !$coincide) {
+            anotar($carpeta, 'MONTO DISTINTO · pedido ' . $pedido['numero']
+                 . ' · esperabamos ' . $esperado . ' y pagaron ' . $monto
+                 . ' · NO se marca como pagado');
+            db_consulta('UPDATE pedidos SET estado = ? WHERE id = ?',
+                        ['revisar-pago', $procesoId]);
+
+        } elseif ($aprobada) {
+            /* Recien aca el pedido entra en la cola hacia Odoo. Un pago que no
+               se concreto no tiene por que ensuciar el ERP: hasta este momento
+               el pedido existe en la web y en ningun lado mas. */
+            db_consulta(
+                'UPDATE pedidos SET estado = ?, odoo_estado = ? WHERE id = ?',
+                ['pagado', 'pendiente', $procesoId]);
+            anotar($carpeta, 'OK · pedido ' . $pedido['numero']
+                 . ' marcado pagado y encolado para Odoo');
+
+        } else {
+            /* Rechazada: se anota y no se encola. El cliente puede reintentar
+               con otra tarjeta; ese reintento nace como un pago nuevo, con su
+               propio numero de operacion. */
+            db_consulta('UPDATE pedidos SET estado = ? WHERE id = ?',
+                        ['rechazado', $procesoId]);
+            anotar($carpeta, 'RECHAZADO · pedido ' . $pedido['numero']
+                 . ' · cod ' . $codigo . ' · ' . $detalle);
+        }
+    }
+} catch (Throwable $e) {
+    anotar($carpeta, 'ERROR AL GUARDAR · pedido ' . $procesoId
+         . ' · ' . $e->getMessage()
+         . ' · el aviso quedo anotado arriba, hay que aplicarlo a mano');
+}
+
+/* --- La respuesta que espera Bancard ---------------------------------------
+   Exactamente esto, con 200. Ver manual 1.25.1, pagina 51. */
+echo json_encode(['status' => 'success']);
