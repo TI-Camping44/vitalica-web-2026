@@ -963,12 +963,24 @@ function puenteCobrarYFacturar_(pedidoId, ped) {
      se quedaria sin timbrado: valida para Odoo, invalida para la DNIT.
      Se leen del propio talonario y se escriben. */
   var tal = odooCall_('ruc.documentos.timbrados', 'read',
-    [[FACT_TALONARIO], ['name', 'fecha_final']], ctx)[0];
+    [[FACT_TALONARIO], ['name', 'fecha_final', 'suc', 'sec']], ctx)[0];
 
   var datos = {
     invoice_date:      hoy,
     talonario_factura: FACT_TALONARIO,
     timbrado:          tal.name,
+    /* LA SUCURSAL Y LA SECUENCIA TAMBIEN  ·  23/10/2026
+       Las agrego despues de que la primera prueba reventara dentro de Odoo con
+       "local variable 'cdc_suc' referenced before assignment". Ese error no es
+       del puente: es del modulo paraguayo armando el CDC, que lo construye con
+       la sucursal y la secuencia de la factura y se encuentra con que estan
+       vacias.
+
+       Es el mismo problema que el timbrado y por el mismo motivo: en la
+       pantalla las copia el evento del talonario, y un write por API no
+       dispara ningun evento. Si no estan, la factura no se puede validar. */
+    suc:               tal.suc,
+    sec:               tal.sec,
     invoice_user_id:   odooUid_(),
     team_id:           FACT_EQUIPO
   };
