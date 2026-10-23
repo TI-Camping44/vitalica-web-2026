@@ -333,6 +333,31 @@ const VITALICA_CONFIG = {
         entregas: ['retiro'],
         instrucciones: '',
         confirmarPorWhatsapp: false
+      },
+
+      /* TARJETA ONLINE — BANCARD vPOS  ·  23/10/2026
+         ------------------------------------------------------------------
+         El único medio donde la plata entra en el momento. El cliente carga
+         la tarjeta en un formulario de Bancard embebido acá mismo: los datos
+         de la tarjeta no pasan nunca por nuestro servidor.
+
+         VIENE APAGADO A PROPÓSITO. 'activo: false' hace que no aparezca en el
+         checkout aunque el código esté subido y las claves cargadas. Se
+         enciende el día que Bancard dé el pase a producción, cambiando esta
+         línea a true y poniendo 'entorno' => 'produccion' en api/config.php.
+         Encenderlo antes mostraría una forma de pago que todavía cobra contra
+         el ambiente de pruebas.
+
+         No lleva a WhatsApp: cuando el pago entra, entró. Es el único medio
+         del que podemos decir eso sin que nadie revise nada. */
+      {
+        id: 'tarjeta',
+        nombre: 'Tarjeta de crédito o débito',
+        descripcion: 'Pagás ahora, en esta misma página. Procesa Bancard.',
+        entregas: ['gran-asuncion', 'interior', 'retiro'],
+        instrucciones: '',
+        confirmarPorWhatsapp: false,
+        activo: false
       }
     ]
   },

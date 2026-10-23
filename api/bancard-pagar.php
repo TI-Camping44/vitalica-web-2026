@@ -117,7 +117,10 @@ if ($esPrueba) {
     /* String (20) y lo ve el cliente en el resumen de su tarjeta. El numero
        lindo entra justo: VIT-261021-9898 son 15 caracteres. */
     $detalle = mb_substr((string)$pedido['numero'], 0, 20);
-    $volverA = $sitio . '/checkout.html?pago=' . rawurlencode((string)$pedido['numero']);
+    /* Vuelven los dos datos porque api/bancard-estado.php pide los dos: el id
+       solo seria un autoincremental que se puede adivinar contando. */
+    $volverA = $sitio . '/checkout.html?pago=' . rawurlencode((string)$pedido['numero'])
+             . '&pedido=' . $procesoId;
 }
 
 $r = bancard_single_buy($b, $procesoId, $monto, $detalle, $volverA);

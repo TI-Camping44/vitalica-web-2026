@@ -3042,6 +3042,24 @@ p { color: var(--color-tinta); }
 .cupon__aviso--ok  { color: var(--color-exito); }
 .cupon__aviso--mal { color: var(--color-alerta); }
 
+/* El formulario de tarjeta de Bancard, embebido en el checkout.
+
+   El ancho minimo de 320px lo pide Bancard: por debajo de eso el formulario
+   se deforma. Como el checkout en celular arranca en 375px menos los 16 de
+   margen a cada lado, entra justo. El max-width de 480 es nuestro: estirado
+   a todo lo ancho de una pantalla grande queda un formulario de tarjeta de
+   un metro, que ademas no inspira confianza.
+
+   min-height para que la pagina no pegue un salto cuando el iframe termina
+   de cargar y empuja todo lo de abajo. */
+.pago-iframe {
+  min-width: 320px;
+  max-width: 480px;
+  min-height: 420px;
+  margin: var(--space-4) auto 0;
+}
+.pago-iframe iframe { width: 100%; border: 0; }
+
 /* El enlace de consulta, arriba del numero de pedido. Chico y verde: es una
    salida por si algo no cierra, no un paso que falte. No usa .btn a proposito
    --un boton grande ahi compite con el numero, que es lo que hay que mirar. */

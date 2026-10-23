@@ -47,7 +47,37 @@
   function fmt(v) { return v == null ? 'A confirmar' : Vitalica.formatearGs(v); }
 
   var envios  = VITALICA_CONFIG.envio || {};
-  var metodos = (VITALICA_CONFIG.pagos && VITALICA_CONFIG.pagos.metodos) || [];
+  /* UN MEDIO APAGADO, Y UNA PUERTA PARA PROBARLO  ·  23/10/2026
+     --------------------------------------------------------------------
+     'activo: false' esconde un medio de pago. Es distinto de borrarlo: la
+     tarjeta tiene el codigo entero escrito y las claves cargadas, pero
+     mientras no certifiquen cobra contra el AMBIENTE DE PRUEBAS. Un cliente
+     que pagara ahi creeria que pago, nosotros recibiriamos la confirmacion
+     como si fuera buena, y no se habria movido un guarani. Eso no puede
+     estar a la vista de nadie.
+
+     Pero para certificar, el equipo de Bancard entra a vitalica.com.py y
+     compra. Necesitan verlo. De ahi la puerta: con ?bancard=1 en la
+     direccion, los medios apagados aparecen. Queda guardado en la pestaña
+     para que sobreviva al viaje de ida y vuelta al formulario de pago.
+
+     Es una puerta y no un secreto: lo unico que hace es mostrar un medio que
+     cobra contra un ambiente de pruebas. Quien la encuentre no puede sacarle
+     nada. Y el dia que Bancard certifique, se pone 'activo: true' y la
+     puerta deja de tener sentido. */
+  function modoPruebaBancard() {
+    try {
+      if (/[?&]bancard=1/.test(location.search)) {
+        sessionStorage.setItem('vitalica_bancard_prueba', '1');
+        return true;
+      }
+      return sessionStorage.getItem('vitalica_bancard_prueba') === '1';
+    } catch (e) { return /[?&]bancard=1/.test(location.search); }
+  }
+
+  var verApagados = modoPruebaBancard();
+  var metodos = ((VITALICA_CONFIG.pagos && VITALICA_CONFIG.pagos.metodos) || [])
+    .filter(function (m) { return m && (m.activo !== false || verApagados); });
 
   /* Puntos de retiro PROPIOS. No son los aliados comerciales: en un local
      de un tercero se puede comprar, pero no retirar un pedido de la web.
@@ -1204,8 +1234,304 @@
   form.addEventListener('input', guardarFormulario);
   form.addEventListener('change', guardarFormulario);
 
+  /* Si el cliente vuelve de Bancard, esto se hace cargo de la pantalla y de
+     aca para abajo no se ve nada del formulario.
+
+     Va DESPUES de restaurarFormulario() a proposito: el comprobante se arma
+     leyendo el formulario, y los datos que tiene que mostrar son los que la
+     persona cargo antes de irse a pagar. */
+  vueltaDeBancard();
+
+  /* COMO SE ARMA EL PEDIDO QUE VA AL SERVIDOR  ·  23/10/2026
+     --------------------------------------------------------------------
+     Estaba escrito adentro del fetch. Se saco afuera porque ahora hay DOS
+     caminos que mandan un pedido --el de siempre y el de la tarjeta-- y dos
+     copias de esto se desincronizan el dia que alguien agregue un campo en
+     una sola. Es el mismo objeto, movido tal cual. */
+  function cuerpoDelPedido(datos, idPago) {
+    var sub0 = Carrito.subtotal();
+    var env0 = costoEnvio(datos.entrega);
+    return {
+      numero: numeroPedido,
+      nombre: datos.nombre, apellido: datos.apellido,
+      telefono: datos.telefono, email: datos.email,
+      docTipo: datos.docTipo, documento: datos.documento,
+      ciudad: datos.ciudad, direccion: datos.direccion,
+      referencia: datos.referencia, local: datos.local,
+      gimnasio: datos.gimnasio,
+      entrega: datos.entrega, entregaLabel: datos.entregaLabel,
+      /* Con cupon de gimnasio, 'entrega' ya es uno de los tres valores que
+         Odoo entiende (gimnasio / salon / domicilio). Se manda aparte y
+         explicito para que el puente no tenga que adivinar cual de los dos
+         juegos de entregas vino, y para que un pedido viejo --sin este
+         campo-- siga valiendo. */
+      entregaCupon: cuponGym ? datos.entrega : '',
+      gimnasioCupon: cuponGym ? cuponGym.gimnasio : '',
+      pago: idPago || '', pagoLabel: datos.pagoLabel,
+      subtotal: sub0, envio: env0,
+      /* Se manda el CÓDIGO, no el descuento. api/pedido.php lo vuelve a
+         evaluar con api/cupones.php sobre el subtotal que él mismo
+         calcula: si alguien edita este JavaScript y manda un descuento
+         inventado, el pedido guardado no lo tiene. El total que va acá es
+         el que vio el cliente, y sirve para comparar. */
+      cupon: cuponPuesto ? cuponPuesto.codigo : '',
+      total: (sub0 != null && env0 != null) ? sub0 - descuentoCupon(sub0) + env0 : null,
+      items: items.map(function (it) {
+        return {
+          id: it.producto.id,
+          nombre: it.producto.nombre,
+          // 'variante' es el código de barras: con eso el backend arma
+          // la línea exacta en Odoo, sin adivinar sabor ni tamaño.
+          variante: it.variante || null,
+          varianteTexto: it.varianteTexto || '',
+          cantidad: it.cantidad,
+          subtotal: it.subtotalLinea
+        };
+      })
+    };
+  }
+
+  /* ========================================================================
+     PAGO CON TARJETA — Bancard vPOS  ·  23/10/2026
+     ------------------------------------------------------------------------
+     Dos momentos separados por un viaje del cliente a Bancard:
+
+       pagarConTarjeta()  se llama al confirmar. Crea el pedido, le pide a
+                          Bancard que abra el pago y levanta su formulario.
+       vueltaDeBancard()  corre al cargar la pagina. Si el cliente vuelve de
+                          pagar, pregunta como quedo y pinta lo que toca.
+
+     LO QUE EL NAVEGADOR NUNCA DECIDE: ni el importe --lo lee el servidor de
+     la base-- ni si el pago salio bien. Volver aca no significa que se pago:
+     Bancard devuelve al cliente a la misma direccion aunque le rechacen la
+     tarjeta. Quien dice la verdad es la confirmacion firmada que le llega a
+     nuestro servidor, y eso es lo que consulta api/bancard-estado.php.
+     ======================================================================== */
+  var CLAVE_PAGO = 'vitalica_pago';
+
+  function pantallaPago(titulo, cuerpo, botones) {
+    cont.innerHTML =
+      '<div class="confirmacion">' +
+        '<h1>' + titulo + '</h1>' +
+        cuerpo +
+        (botones ? '<div class="confirmacion__acciones">' + botones + '</div>' : '') +
+      '</div>';
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  function pagarConTarjeta(datos, idPago) {
+    var boton = form.querySelector('button[type="submit"]');
+    if (boton) { boton.disabled = true; boton.textContent = 'Abriendo el pago seguro…'; }
+
+    var cuerpo = cuerpoDelPedido(datos, idPago);
+
+    /* 1) El pedido primero. Hace falta su id: es el numero de operacion que
+          Bancard va a usar, y tiene que apuntar a una fila que ya existe.
+
+          Este fetch SI espera la respuesta, al reves del camino normal, donde
+          es deliberadamente opcional y silencioso. Aca no hay nada que seguir
+          sin el id. */
+    fetch('api/pedido.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cuerpo)
+    })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d || !d.ok || !d.pedidoId) {
+        /* Sin id no se puede cobrar: seria cobrar sin un pedido al que
+           atribuirle la plata. Se devuelve al formulario con el carrito
+           intacto. */
+        throw new Error('No se pudo registrar el pedido.');
+      }
+
+      /* Para la vuelta: con esto se rearma el mismo comprobante de siempre. */
+      try {
+        sessionStorage.setItem(CLAVE_PAGO, JSON.stringify({
+          numero: d.numero || numeroPedido, pedido: d.pedidoId
+        }));
+      } catch (e) { /* sin sessionStorage igual funciona: los datos tambien
+                       viajan en la direccion de vuelta */ }
+
+      return fetch('api/bancard-pagar.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pedido: d.pedidoId })
+      }).then(function (r) { return r.json(); });
+    })
+    .then(function (b) {
+      if (!b || !b.ok || !b.process_id) {
+        throw new Error('Bancard no pudo abrir el pago.');
+      }
+
+      pantallaPago(
+        'Pagá con tu tarjeta',
+        '<p class="confirmacion__intro">Pedido ' + numeroPedido +
+          '. Cargá los datos de tu tarjeta en el formulario de Bancard.</p>' +
+        '<div id="iframe-container" class="pago-iframe"></div>' +
+        '<p class="texto-apagado confirmacion__ayuda">Procesa Bancard. Los datos de tu ' +
+          'tarjeta no pasan por Vitalica ni quedan guardados acá.</p>',
+        '<button type="button" class="btn btn--contorno btn--grande" data-cancelar-pago>' +
+          'Volver y elegir otra forma de pago</button>'
+      );
+
+      var volver = cont.querySelector('[data-cancelar-pago]');
+      if (volver) {
+        /* Recargar y no "deshacer": el carrito sigue lleno y el formulario
+           vuelve solo desde sessionStorage, asi que la persona encuentra todo
+           como lo dejo. */
+        volver.addEventListener('click', function () { location.reload(); });
+      }
+
+      /* 2) El javascript del iframe lo sirve Bancard, y la direccion cambia
+            entre staging y produccion. La manda el servidor para no tenerla
+            escrita en dos lados. */
+      var sc = document.createElement('script');
+      sc.src = b.iframe_js;
+      sc.onload = function () {
+        try {
+          Bancard.Checkout.createForm('iframe-container', b.process_id, {
+            'form-background-color': '#ffffff',
+            'button-background-color': '#e2621b',
+            'button-text-color': '#ffffff',
+            'button-border-color': '#e2621b',
+            'input-background-color': '#ffffff',
+            'input-text-color': '#11131a'
+          });
+        } catch (e) {
+          pantallaPago('No pudimos abrir el pago',
+            '<p class="confirmacion__intro">Tu carrito está intacto. Probá de nuevo o ' +
+            'elegí otra forma de pago.</p>',
+            '<a class="btn btn--primario btn--grande" href="checkout.html">Volver al pedido</a>');
+        }
+      };
+      sc.onerror = function () {
+        pantallaPago('No pudimos abrir el pago',
+          '<p class="confirmacion__intro">No se pudo cargar el formulario de Bancard. ' +
+          'Tu carrito está intacto.</p>',
+          '<a class="btn btn--primario btn--grande" href="checkout.html">Volver al pedido</a>');
+      };
+      document.head.appendChild(sc);
+    })
+    .catch(function (err) {
+      if (boton) { boton.disabled = false; repintarConfirmar(); }
+      pantallaPago('No pudimos abrir el pago',
+        '<p class="confirmacion__intro">' + (err && err.message ? err.message : 'Algo falló') +
+        ' Tu carrito está intacto: podés intentar de nuevo o elegir otra forma de pago.</p>',
+        '<a class="btn btn--primario btn--grande" href="checkout.html">Volver al pedido</a>');
+    });
+  }
+
+  /* --- La vuelta -----------------------------------------------------------
+     Devuelve true si se hizo cargo de la pantalla. */
+  function vueltaDeBancard() {
+    var q = new URLSearchParams(location.search);
+    var numero = q.get('pago');
+    var id = parseInt(q.get('pedido') || '0', 10);
+
+    if (!numero && !id) {
+      /* Puede que la direccion haya perdido los parametros. Si quedo algo
+         guardado de un pago que arrancamos, se usa eso. */
+      try {
+        var g = JSON.parse(sessionStorage.getItem(CLAVE_PAGO) || 'null');
+        if (!g) return false;
+        numero = g.numero; id = g.pedido;
+      } catch (e) { return false; }
+    }
+    if (!numero || !id) return false;
+
+    pantallaPago('Estamos confirmando tu pago',
+      '<p class="confirmacion__intro">Un momento, le estamos preguntando a Bancard ' +
+      'cómo salió. No cierres esta página.</p>', '');
+
+    var intentos = 0;
+
+    function preguntar() {
+      intentos++;
+      fetch('api/bancard-estado.php?pedido=' + encodeURIComponent(id) +
+            '&numero=' + encodeURIComponent(numero), { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || !d.ok) throw new Error('no');
+
+        if (d.estado === 'pagado') {
+          try { sessionStorage.removeItem(CLAVE_PAGO); } catch (e) {}
+          /* El numero del pedido pagado pisa al que se genero al cargar la
+             pagina: el comprobante tiene que decir el de la compra, no uno
+             nuevo. */
+          numeroPedido = numero;
+          limpiarDireccion();
+          /* Y de aca en adelante es el camino de siempre: arma el mismo
+             comprobante, con los mismos items y el mismo PDF. */
+          enviarPedido('ya-pagado');
+          return;
+        }
+
+        if (d.estado === 'rechazado') {
+          try { sessionStorage.removeItem(CLAVE_PAGO); } catch (e) {}
+          limpiarDireccion();
+          pantallaPago('El pago no se pudo completar',
+            '<p class="confirmacion__intro">Tu tarjeta fue rechazada y <strong>no se te ' +
+            'cobró nada</strong>. Tu carrito sigue como estaba: podés intentar con otra ' +
+            'tarjeta o elegir otra forma de pago.</p>',
+            '<a class="btn btn--primario btn--grande" href="checkout.html">Volver al pedido</a>');
+          return;
+        }
+
+        if (d.estado === 'revisando') {
+          try { sessionStorage.removeItem(CLAVE_PAGO); } catch (e) {}
+          limpiarDireccion();
+          pantallaPago('Estamos revisando tu pago',
+            '<p class="confirmacion__intro">Tu pedido es el <strong>' + numero + '</strong>. ' +
+            'Hubo una diferencia que queremos revisar antes de confirmarlo. Te vamos a ' +
+            'escribir hoy mismo.</p>' +
+            '<p class="texto-apagado confirmacion__ayuda">Guardá ese número.</p>', '');
+          return;
+        }
+
+        /* 'esperando': el aviso de Bancard puede tardar unos segundos. Se
+           vuelve a preguntar unas pocas veces y despues se le dice la verdad,
+           que es que no sabemos todavia. Nunca se da por bueno. */
+        if (intentos < 6) { setTimeout(preguntar, 2000); return; }
+
+        pantallaPago('Tu pago está en camino',
+          '<p class="confirmacion__intro">Tu pedido es el <strong>' + numero + '</strong>. ' +
+          'Todavía no recibimos la confirmación de Bancard. Si el pago salió, te llega el ' +
+          'correo en unos minutos; si no, no se te cobró nada.</p>' +
+          '<p class="texto-apagado confirmacion__ayuda">Ante la duda, escribinos con ese ' +
+          'número y lo verificamos.</p>',
+          '<a class="btn btn--contorno btn--grande" href="' + urlConsulta({ numero: numero }) +
+            '" target="_blank" rel="noopener">Consultar por WhatsApp</a>');
+      })
+      .catch(function () {
+        if (intentos < 6) { setTimeout(preguntar, 2000); return; }
+        pantallaPago('No pudimos verificar tu pago',
+          '<p class="confirmacion__intro">Tu pedido es el <strong>' + numero + '</strong>. ' +
+          'Escribinos con ese número y lo revisamos.</p>',
+          '<a class="btn btn--contorno btn--grande" href="' + urlConsulta({ numero: numero }) +
+            '" target="_blank" rel="noopener">Consultar por WhatsApp</a>');
+      });
+    }
+
+    preguntar();
+    return true;
+  }
+
+  /* Saca ?pago= y ?pedido= de la barra de direcciones. Si la persona recarga,
+     no queremos que vuelva a entrar por este camino con un pago ya resuelto. */
+  function limpiarDireccion() {
+    try {
+      if (window.history && history.replaceState) {
+        history.replaceState({}, '', location.pathname);
+      }
+    } catch (e) {}
+  }
+
   // ---- Enviar pedido ----
-  function enviarPedido() {
+  /* 'modo' vale '' en una compra normal y 'ya-pagado' cuando el cliente
+     vuelve de Bancard con el pago aprobado. En ese caso el pedido ya esta
+     guardado y avisado: lo unico que falta es pintarle el comprobante. */
+  function enviarPedido(modo) {
     function val(n) {
       var el = form.querySelector('[name="' + n + '"]');
       return el ? el.value.trim() : '';
@@ -1238,6 +1564,24 @@
       pagoLabel: mPago ? mPago.nombre : ''
     };
 
+    /* --- EL CAMINO DE LA TARJETA SE BIFURCA ACA  ·  23/10/2026 -------------
+       Con cualquier otro medio, de aca para abajo el pedido se da por hecho:
+       se avisa al equipo, se vacia el carrito y se pinta el comprobante. Con
+       tarjeta no se puede, porque todavia no hay plata.
+
+       Entonces este camino se corta y empieza otro: crear el pedido en el
+       servidor, pedirle a Bancard que abra el pago y levantar su formulario
+       aca mismo. El carrito NO se toca: si la tarjeta sale rechazada, el
+       cliente tiene que poder reintentar sin armar todo de nuevo. Ahi es
+       donde se pierden las ventas.
+
+       'ya-pagado' es la vuelta: el pedido existe, el pago entro y recien
+       entonces seguimos por el camino de siempre. */
+    if (idPago === 'tarjeta' && modo !== 'ya-pagado') {
+      pagarConTarjeta(datos, idPago);
+      return;
+    }
+
     /* Lead: el pedido se mandó. Es el evento que mide de verdad, y el que
        marketing excluye de las campañas de adquisición. Va acá y no en el
        botón: acá ya está todo validado y el pedido existe.
@@ -1246,7 +1590,7 @@
        más abajo: con `var` eso no rompe —quedan undefined— pero el evento
        habría salido con valor 0 y nadie lo habría notado hasta ver los
        informes de Meta en blanco. */
-    if (window.VitalicaCookies && VitalicaCookies.evento) {
+    if (modo !== 'ya-pagado' && window.VitalicaCookies && VitalicaCookies.evento) {
       var subLead = Carrito.subtotal();
       var envLead = costoEnvio(entrega);
       VitalicaCookies.evento('Lead', {
@@ -1275,53 +1619,17 @@
 
        keepalive: true hace que el pedido llegue aunque la página cambie
        inmediatamente después. */
+    /* Volviendo de Bancard el pedido ya se guardo antes de mandar al cliente
+       al formulario. Mandarlo de nuevo lo duplicaria. */
     try {
-      var sub0 = Carrito.subtotal();
-      var env0 = costoEnvio(entrega);
+      if (modo === 'ya-pagado') throw 0;
       fetch('api/pedido.php', {
         method: 'POST',
         keepalive: true,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          numero: numeroPedido,
-          nombre: datos.nombre, apellido: datos.apellido,
-          telefono: datos.telefono, email: datos.email,
-          docTipo: datos.docTipo, documento: datos.documento,
-          ciudad: datos.ciudad, direccion: datos.direccion,
-          referencia: datos.referencia, local: datos.local,
-          gimnasio: datos.gimnasio,
-          entrega: datos.entrega, entregaLabel: datos.entregaLabel,
-          /* Con cupon de gimnasio, 'entrega' ya es uno de los tres valores que
-             Odoo entiende (gimnasio / salon / domicilio). Se manda aparte y
-             explicito para que el puente no tenga que adivinar cual de los dos
-             juegos de entregas vino, y para que un pedido viejo --sin este
-             campo-- siga valiendo. */
-          entregaCupon: cuponGym ? datos.entrega : '',
-          gimnasioCupon: cuponGym ? cuponGym.gimnasio : '',
-          pago: idPago || '', pagoLabel: datos.pagoLabel,
-          subtotal: sub0, envio: env0,
-          /* Se manda el CÓDIGO, no el descuento. api/pedido.php lo vuelve a
-             evaluar con api/cupones.php sobre el subtotal que él mismo
-             calcula: si alguien edita este JavaScript y manda un descuento
-             inventado, el pedido guardado no lo tiene. El total que va acá es
-             el que vio el cliente, y sirve para comparar. */
-          cupon: cuponPuesto ? cuponPuesto.codigo : '',
-          total: (sub0 != null && env0 != null) ? sub0 - descuentoCupon(sub0) + env0 : null,
-          items: items.map(function (it) {
-            return {
-              id: it.producto.id,
-              nombre: it.producto.nombre,
-              // 'variante' es el código de barras: con eso el backend arma
-              // la línea exacta en Odoo, sin adivinar sabor ni tamaño.
-              variante: it.variante || null,
-              varianteTexto: it.varianteTexto || '',
-              cantidad: it.cantidad,
-              subtotal: it.subtotalLinea
-            };
-          })
-        })
+        body: JSON.stringify(cuerpoDelPedido(datos, idPago))
       }).catch(function () { /* sin backend: seguimos por WhatsApp */ });
-    } catch (e) { /* navegador sin fetch: idem */ }
+    } catch (e) { /* navegador sin fetch, o vuelta de Bancard: idem */ }
 
     // Analítica: registramos el pedido enviado (si GA4 está cargado)
     if (typeof gtag === 'function') {
@@ -1346,7 +1654,9 @@
        Se abre ANTES de vaciar el carrito: si el navegador bloquea la ventana
        emergente, el cliente todavia tiene su pedido y el enlace de respaldo
        que aparece en la pantalla de gracias. */
-    var conWhatsapp = pagoNecesitaWhatsapp();
+    /* Volviendo de Bancard nunca se abre WhatsApp: el pago ya entro y no hay
+       nada que coordinar. */
+    var conWhatsapp = (modo === 'ya-pagado') ? false : pagoNecesitaWhatsapp();
     if (conWhatsapp) window.open(url, '_blank', 'noopener');
 
     var env = costoEnvio(entrega);
@@ -1392,9 +1702,11 @@
            WhatsApp que el sitio no abrio, o peor, piensa que fallo. */
         '<h1>' + (conWhatsapp ? '¡Pedido enviado!' : '¡Pedido confirmado!') + '</h1>' +
         '<p class="confirmacion__intro">Gracias, ' + datos.nombre + '. ' +
-          (conWhatsapp
-            ? 'Te abrimos WhatsApp con tu pedido listo para mandar.'
-            : 'Ya lo tenemos. En caso de ser necesario te escribimos para coordinar.') + '</p>' +
+          (modo === 'ya-pagado'
+            ? 'Tu pago fue aprobado y ya estamos preparando tu pedido.'
+            : conWhatsapp
+              ? 'Te abrimos WhatsApp con tu pedido listo para mandar.'
+              : 'Ya lo tenemos. En caso de ser necesario te escribimos para coordinar.') + '</p>' +
         /* LA CONSULTA VA ARRIBA DEL NUMERO, CHICA Y VERDE  ·  21/10/2026
            --------------------------------------------------------------
            Lo pidio Facundo. Estaba abajo del todo, del mismo tamaño que
@@ -1455,13 +1767,23 @@
            tomado y se paga al retirarlo. Dejar la misma frase en los dos casos
            le diria a quien va a pasar a buscarlo que todavia falta una charla
            que no existe. */
+        /* PAGANDO CON TARJETA ESTA NOTA SE DA VUELTA  ·  23/10/2026
+           --------------------------------------------------------------
+           Las dos frases de abajo terminan en "todavía no se cobró nada", que
+           es cierto con transferencia y en el mostrador. Decirselo a alguien
+           que acaba de pagar con la tarjeta seria lo contrario de la verdad, y
+           del peor tipo: lo mandaria a mirar el resumen pensando que algo
+           fallo. */
         '<p class="comprobante-nota">' +
-          '<strong>Esto no es un comprobante de pago.</strong> ' +
-          (conWhatsapp
-            ? 'Tu pedido queda confirmado cuando hablemos y acordemos el pago. ' +
-              'Todavía no se cobró nada.'
-            : 'Tu pedido quedó tomado y, en caso de ser necesario, te escribimos para ' +
-              'coordinar. Pagás al retirarlo: todavía no se cobró nada.') +
+          (modo === 'ya-pagado'
+            ? '<strong>Tu pago fue aprobado.</strong> Lo procesó Bancard y el importe ya ' +
+              'quedó debitado. La factura te llega por correo.'
+            : '<strong>Esto no es un comprobante de pago.</strong> ' +
+              (conWhatsapp
+                ? 'Tu pedido queda confirmado cuando hablemos y acordemos el pago. ' +
+                  'Todavía no se cobró nada.'
+                : 'Tu pedido quedó tomado y, en caso de ser necesario, te escribimos para ' +
+                  'coordinar. Pagás al retirarlo: todavía no se cobró nada.')) +
         '</p>' +
 
         '<div class="confirmacion__acciones">' +
