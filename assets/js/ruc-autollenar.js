@@ -36,6 +36,11 @@
 
   var ESPERA = 500;   // ms después de la última tecla
 
+  /* La marca con la que un campo dice "esto lo llené yo, no la persona".
+     Va acá arriba y no adentro, porque cuidar() la usa al arrancar, antes
+     de que se ejecute el cuerpo de la función. */
+  var MARCA = 'vitalicaAutollenado';
+
   /* Una razón social no se parte en nombre y apellido. "SERPICO S.R.L." con
      Nombre=SERPICO y Apellido=S.R.L. se ve mal y es incorrecto; el nombre de
      una persona sí se parte, y de hecho el checkout ya lo hace así con los
@@ -69,6 +74,12 @@
     var temporiz = null;
     var ultimo   = '';     // el último RUC consultado, para no repetir
     var aviso    = null;
+
+    /* Cada destino queda vigilado desde el arranque: si la persona lo edita
+       a mano, deja de considerarse nuestro. Ver poner() más abajo. */
+    for (var k in destinos) {
+      if (Object.prototype.hasOwnProperty.call(destinos, k)) cuidar(destinos[k]);
+    }
 
     function quitarAviso() {
       if (aviso && aviso.parentNode) aviso.parentNode.removeChild(aviso);
@@ -105,16 +116,57 @@
       if (ancla.parentNode) ancla.parentNode.insertBefore(aviso, ancla.nextSibling);
     }
 
-    /* Solo rellena lo vacío. Y dispara 'input' porque algunos formularios
-       escuchan ese evento para habilitar el botón de enviar: un campo lleno
-       por código que no avisa es un campo que el formulario sigue creyendo
-       vacío. */
+    /* Solo rellena lo vacío... Y LO QUE LLENÓ ÉL MISMO  ·  29/10/2026
+       ------------------------------------------------------------------
+       "No pisar lo que la persona escribió" es la regla correcta, pero así
+       sola no distinguía lo que escribió la persona de lo que había puesto
+       este mismo código un segundo antes. Y eso mezclaba dos fichas:
+
+         se escribe el RUC 80142159  -> Nombre = "VITALICA EAS"
+         se corrige a 4696950        -> Nombre no se pisa, Apellido sí
+         queda "VITALICA EAS" + "Gabriel Colman Vera"
+
+       Dos personas en una misma ficha, camino a una factura. Corregir un
+       número mal tipeado no es raro: es lo más normal del mundo.
+
+       Ahora cada campo que se llena solo queda marcado. Un campo marcado se
+       puede volver a escribir; uno que tocó la persona, nunca. Y si la
+       persona edita a mano un campo que habíamos llenado, la marca se cae:
+       a partir de ahí es suyo.
+
+       Se dispara 'input' porque algunos formularios escuchan ese evento para
+       habilitar el botón de enviar: un campo lleno por código que no avisa
+       es un campo que el formulario sigue creyendo vacío. */
     function poner(campo, valor) {
-      if (!campo || !valor) return false;
-      if (String(campo.value || '').trim() !== '') return false;
-      campo.value = valor;
+      if (!campo) return false;
+      var lleno = String(campo.value || '').trim() !== '';
+      if (lleno && campo.dataset[MARCA] !== '1') return false;   // lo escribió la persona
+
+      /* UN VALOR VACÍO BORRA, NO SE IGNORA. Antes un valor vacío salía por
+         la puerta de atrás y el campo se quedaba con el dato del documento
+         ANTERIOR. Así es como "VITALICA EAS" terminaba con el apellido de
+         Facundo: la ficha de la empresa no trae apellido, y el que estaba
+         no se iba. Si la ficha nueva no tiene ese dato, lo correcto es que
+         el campo quede vacío, no que mienta. */
+      var v = String(valor == null ? '' : valor);
+      if (v === '' && !lleno) return false;    // ya estaba vacío, nada que hacer
+
+      campo.value = v;
+      if (v === '') delete campo.dataset[MARCA];
+      else campo.dataset[MARCA] = '1';
       campo.dispatchEvent(new Event('input', { bubbles: true }));
       return true;
+    }
+
+    /* Si la persona corrige a mano algo que habíamos puesto, deja de ser
+       nuestro y no se vuelve a tocar. Se engancha una sola vez por campo. */
+    function cuidar(campo) {
+      if (!campo || campo.dataset[MARCA + 'Vigilado'] === '1') return;
+      campo.dataset[MARCA + 'Vigilado'] = '1';
+      campo.addEventListener('input', function (ev) {
+        if (!ev.isTrusted) return;          // el evento que disparamos nosotros no cuenta
+        delete campo.dataset[MARCA];
+      });
     }
 
     function consultar(ruc) {
@@ -139,7 +191,11 @@
             poner(destinos.nombre,   corte === -1 ? entero : entero.slice(0, corte));
             poner(destinos.apellido, corte === -1 ? ''     : entero.slice(corte + 1).trim());
           } else {
+            /* Una razón social entra entera en el primer campo. El apellido
+               se vacía: si quedara el del documento anterior, la ficha sería
+               de dos personas distintas. */
             poner(destinos.nombre, d.nombre);
+            poner(destinos.apellido, '');
           }
 
           poner(destinos.ciudad,    d.ciudad);
