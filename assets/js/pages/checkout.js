@@ -756,9 +756,19 @@
 
     /* Si alguien pega "80142159-4" en el cuadro del número --copiado de su
        constancia-- se reparte solo en vez de rebotar. */
+    /* CAMBIAR EL NÚMERO BORRA EL DÍGITO  ·  29/10/2026
+       Sin esto quedaba el dígito anterior: se escribía 80142159, aparecía el
+       4, se corregía el número a 4696950 y el 4 se quedaba ahí, armando
+       "4696950-4", que no es el documento de nadie. Lo vi en una captura de
+       la prueba, no en el código.
+
+       El dígito depende del número: si el número cambió, el dígito que había
+       dejó de corresponderle, incluso si lo escribió la persona a mano. Se
+       vacía y se vuelve a calcular al salir del campo. */
     num.addEventListener('input', function () {
       var m = /^(\d{5,10})-(\d)$/.exec(num.value.trim());
       if (m && sel.value === 'ruc') { num.value = m[1]; dv.value = m[2]; }
+      else { dv.value = ''; }
       componer();
     });
     num.addEventListener('blur', completarDigito);
