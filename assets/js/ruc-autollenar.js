@@ -229,7 +229,19 @@
          que tiene RUC y elige "Cédula" por costumbre encuentra sus datos
          igual. */
       if (!FORMA_RUC.test(valor) && !FORMA_CI.test(valor)) {
-        ultimo = ''; quitarAviso(); return;
+        /* BORRAR EL DOCUMENTO BORRA LO QUE TRAJO  ·  29/10/2026
+           Facundo vació el campo y el nombre se quedó. Y tiene razón en que
+           está mal: esos datos no los escribió él, vinieron de ese documento.
+           Sin el documento no hay de dónde salgan, y un nombre sin documento
+           que lo respalde es peor que un campo vacío.
+
+           Solo se borra lo que llenamos nosotros: lo que escribió la persona
+           no se toca ni acá ni en ningún lado (ver poner()). */
+        ultimo = ''; quitarAviso();
+        for (var d in destinos) {
+          if (Object.prototype.hasOwnProperty.call(destinos, d)) poner(destinos[d], '');
+        }
+        return;
       }
       if (valor === ultimo) return;        // ya lo preguntamos
 
