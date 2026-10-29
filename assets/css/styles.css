@@ -5132,6 +5132,11 @@ body.con-visor { overflow: hidden; }
   font-size: var(--fs-xs);
   line-height: 1.5;
 }
+/* La ayuda que va ARRIBA del control, no debajo. La usa el documento, que
+   desde el 29/10/2026 abre el bloque de datos: ahí la frase tiene que
+   leerse ANTES de escribir ("si ya nos compraste, completamos lo de abajo"),
+   porque es la que explica para qué conviene empezar por ese campo. */
+.campo__ayuda--arriba { margin: 2px 0 8px; }
 
 /* Dos controles que son UN dato: el tipo de documento y el número.
    Van en la misma fila porque elegir "RUC" y escribirlo son un solo gesto;

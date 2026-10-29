@@ -488,6 +488,42 @@
         '<div class="form-bloque" data-paso="datos">' +
           '<h2>1 · Tus datos</h2>' +
           '<p class="form-bloque__nota">No hace falta crear una cuenta. Con estos datos te contactamos para cerrar el pedido.</p>' +
+          /* CÉDULA O RUC · 13/10/2026, Y VA PRIMERO DESDE EL 29/10/2026
+             ----------------------------------------------------------------
+             Va fuera de la grilla porque son dos controles que forman un solo
+             dato y no entran en media columna.
+
+             OBLIGATORIO desde el 15/10/2026. Nació opcional —"quien no pide
+             factura no tiene por qué dejarlo"— y eso estaba mal: toda venta
+             lleva factura, así que el dato se terminaba pidiendo igual por
+             WhatsApp, después, cuando la persona ya se fue. Preguntarlo acá,
+             cuando está escribiendo sus datos, cuesta menos que perseguirla.
+
+             POR QUÉ AHORA ES EL PRIMER CAMPO Y NO EL ÚLTIMO
+             Desde que el formulario se autocompleta por RUC, este campo dejó
+             de ser un costo: para quien ya es cliente es el campo que le
+             ahorra los otros cuatro. Pero estaba AL FINAL, así que nadie
+             llegaba a enterarse: se escribían nombre, apellido, teléfono y
+             correo a mano, y recién después aparecía el campo que los habría
+             traído solos. El orden anulaba la función.
+
+             Ahora abre el bloque. Quien ya compró escribe su documento y ve
+             llenarse el resto; quien es nuevo llena un campo más arriba y
+             sigue igual que antes. */
+          '<div class="campo" style="margin-bottom:var(--space-4)">' +
+            '<label for="c-documento">Cédula o RUC</label>' +
+            '<p class="campo__ayuda campo__ayuda--arriba">Si ya nos compraste, escribilo y completamos lo de abajo.</p>' +
+            '<div class="campo-doble">' +
+              '<select id="c-doc-tipo" name="docTipo" aria-label="Tipo de documento" required>' +
+                '<option value="">— Elegí —</option>' +
+                '<option value="ci">Cédula</option>' +
+                '<option value="ruc">RUC</option>' +
+              '</select>' +
+              '<input id="c-documento" name="documento" type="text" inputmode="numeric" ' +
+                     'placeholder="1234567" required>' +
+            '</div>' +
+            '<span class="campo__ayuda" data-ayuda-doc>Si facturás con RUC, elegí RUC y escribilo con el guión.</span>' +
+          '</div>' +
           '<div class="campos-grid">' +
             campo('Nombre', 'nombre', 'text', true) +
             campo('Apellido', 'apellido', 'text', true) +
@@ -499,32 +535,6 @@
                de tener cuenta: sin correo, ese pedido queda huérfano y la
                persona no lo ve nunca más. */
             campo('Email', 'email', 'email', true) +
-          '</div>' +
-          /* CÉDULA O RUC · 13/10/2026
-             Va fuera de la grilla porque son dos controles que forman un solo
-             dato y no entran en media columna.
-
-             OBLIGATORIO desde el 15/10/2026. Nació opcional —"quien no pide
-             factura no tiene por qué dejarlo"— y eso estaba mal: toda venta
-             lleva factura, así que el dato se terminaba pidiendo igual por
-             WhatsApp, después, cuando la persona ya se fue. Preguntarlo acá,
-             cuando está escribiendo sus datos, cuesta menos que perseguirla.
-
-             Y desde que el formulario se autocompleta por RUC, este campo
-             dejó de ser un costo: para quien ya es cliente es el campo que le
-             ahorra los otros cuatro. */
-          '<div class="campo" style="margin-top:var(--space-3)">' +
-            '<label for="c-documento">Cédula o RUC</label>' +
-            '<div class="campo-doble">' +
-              '<select id="c-doc-tipo" name="docTipo" aria-label="Tipo de documento" required>' +
-                '<option value="">— Elegí —</option>' +
-                '<option value="ci">Cédula</option>' +
-                '<option value="ruc">RUC</option>' +
-              '</select>' +
-              '<input id="c-documento" name="documento" type="text" inputmode="numeric" ' +
-                     'placeholder="1234567" required>' +
-            '</div>' +
-            '<span class="campo__ayuda" data-ayuda-doc>Si facturás con RUC, elegí RUC y escribilo con el guión.</span>' +
           '</div>' +
         '</div>' +
 
@@ -652,6 +662,42 @@
     }
     sel.addEventListener('change', ajustar);
     ajustar();
+
+    /* EL DÍGITO VERIFICADOR SE CALCULA, NO SE CONSULTA  ·  29/10/2026
+       --------------------------------------------------------------------
+       Facundo preguntó si se podía traerlo de la DNIT. No hace falta: el
+       dígito del RUC paraguayo sale de una cuenta sobre el número base
+       --módulo 11, pesos de 2 a 11 de derecha a izquierda-- así que se
+       resuelve acá, sin internet, sin APIKEY y sin que nadie espere.
+
+       Verificado contra tres RUC que ya conocemos: 80142159-4 (Vitalica),
+       4696950-0 (Facundo) y 44444401-7 (el contacto innominado de Odoo).
+       Los tres dan.
+
+       SE COMPLETA, NO SE IMPONE. Si la persona escribió su guión y su
+       dígito, no se le toca nada: podría tener una constancia vieja o un
+       caso que esta cuenta no contemple, y pelearle al campo mientras
+       escribe es la forma más rápida de que abandone. Solo se agrega
+       cuando eligió RUC, escribió el número pelado y se fue del campo. */
+    function digitoVerificador(base) {
+      var total = 0, k = 2;
+      for (var i = base.length - 1; i >= 0; i--) {
+        if (k > 11) k = 2;
+        total += parseInt(base.charAt(i), 10) * k;
+        k++;
+      }
+      var r = total % 11;
+      return (r === 0 || r === 1) ? 0 : 11 - r;
+    }
+
+    inp.addEventListener('blur', function () {
+      if (sel.value !== 'ruc') return;
+      var v = inp.value.trim();
+      if (!/^\d{5,10}$/.test(v)) return;      // vacío, con guión o con basura: no se toca
+      inp.value = v + '-' + digitoVerificador(v);
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      if (ayu) ayu.textContent = 'Le agregamos el dígito verificador. Si no coincide con tu constancia, corregilo.';
+    });
   })();
 
   /* SI EL RUC YA ES CLIENTE, SE COMPLETA SOLO  ·  15/10/2026
