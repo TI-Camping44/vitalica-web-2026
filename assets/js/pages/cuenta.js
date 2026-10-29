@@ -769,12 +769,40 @@
     } catch (e) { /* si Google cambia su interfaz, queda el formulario normal */ }
   }
 
+  /* VOLVER DE DONDE SE VINO  ·  29/10/2026
+     ------------------------------------------------------------------------
+     Facundo: "probe ingresar y me llevo a mis datos y no a la pantalla donde
+     estaba, probe google y lo mismo".
+
+     Tenia razon y era un agujero de esta pagina, no del checkout. Los
+     enlaces del zocalo traen ?volver=checkout; si entro bien, se vuelve ahi.
+     Sin esto, alguien a mitad de una compra entra, aterriza en su perfil, y
+     tiene que darse cuenta solo de que para seguir comprando hay que navegar
+     de nuevo al carrito. La mayoria no se da cuenta: abandona.
+
+     El formulario del checkout no se pierde --se guarda en sessionStorage
+     desde el 21/10-- asi que al volver esta todo como lo dejo, ahora ademas
+     con los datos de la cuenta.
+
+     Solo se aceptan destinos de la propia web, escritos a mano en esta
+     lista. Un 'volver' que admita cualquier direccion es una puerta para
+     mandar gente a otro sitio desde un enlace que parece nuestro. */
+  var DESTINOS_VOLVER = { checkout: 'checkout.html', carrito: 'carrito.html' };
+
+  function volverSiCorresponde() {
+    var v = new URLSearchParams(location.search).get('volver') || '';
+    var destino = DESTINOS_VOLVER[v];
+    if (destino && yo) { location.href = destino; return true; }
+    return false;
+  }
+
   function entrarConGoogle(respuesta) {
     if (!respuesta || !respuesta.credential) return;
     mostrarError('');
     pedir({ accion: 'google', credential: respuesta.credential }).then(function (r) {
       if (!r.ok) { mostrarError(r.error || 'No se pudo entrar con Google.'); return; }
       yo = r.cliente || null;
+      if (volverSiCorresponde()) return;
       pintar();
     });
   }
@@ -944,6 +972,12 @@
       }
 
       yo = r.cliente || null;
+      /* Solo al ENTRAR o REGISTRARSE se vuelve. Guardar el perfil o pedir
+         cuenta mayorista son cosas que se hacen estando en esta pagina: si
+         ahi tambien se volviera, la persona perderia de vista que su cambio
+         se guardo. */
+      if ((datos.accion === 'ingreso' || datos.accion === 'registro')
+          && volverSiCorresponde()) return;
       pintar();
       if (datos.accion === 'perfil') avisar('Datos guardados.');
       /* El bloque ya cambió solo a "estamos revisando", pero el aviso de
