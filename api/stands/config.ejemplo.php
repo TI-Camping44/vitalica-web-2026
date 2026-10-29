@@ -31,35 +31,38 @@ return [
     'clave'   => '',
   ],
 
-  /* --- n8n: de dónde sale el catálogo -------------------------------------
-     El flujo "Catálogo del gym" ya calcula stock, lotes y precios por
-     almacén. stand.php no repite esa lógica: le pregunta a n8n.
+  /* --- De dónde sale el stock -------------------------------------------
+     Ya no se le pregunta a n8n en cada escaneo. El puente de Apps Script
+     sincroniza el stock de los 18 almacenes de Vitalica cada 15 minutos y
+     api/datos.php lo deja en un archivo JSON, fuera de public_html.
 
-     'url'      el webhook de producción del flujo (no el de "test", que solo
-                responde mientras el editor está abierto).
-     'cabecera' y 'token': la autenticación por cabecera del webhook
-                (Header Auth en n8n). Sin token, el webhook queda abierto a
-                cualquiera que adivine la dirección.
-     'segundos' cuánto se espera a n8n antes de rendirse. */
-  'n8n' => [
-    'url'      => '',
-    'cabecera' => 'X-Vitalica-Token',
-    'token'    => '',
-    'segundos' => 12,
+     Vacío = la ruta de siempre, al lado de los pedidos de la web:
+     api/almacen/datos-stock-stands.json
+
+     Solo hace falta completarlo si la carpeta de pedidos se movió de lugar;
+     en ese caso tiene que ser la MISMA que 'carpeta_pedidos' de
+     api/config.php, más /datos-stock-stands.json. */
+  'stock' => [
+    'archivo' => '',
   ],
 
   /* --- Caché del catálogo --------------------------------------------------
-     Cada escaneo del QR NO va hasta n8n y Odoo: se guarda la respuesta un
-     rato. El stock de un stand no cambia cada segundo, y pedido.php vuelve
-     a verificarlo antes de cobrar, así que unos segundos de atraso acá no
-     hacen vender lo que no hay.
+     El archivo del sync tiene una fecha. Estos dos números deciden qué
+     hacemos según lo vieja que sea, y están medidos contra los 15 minutos
+     del puente:
 
-     'vigente'  segundos en que la copia se usa sin preguntar.
-     'respaldo' si n8n no contesta, hasta cuántos segundos de vieja se acepta
-                la copia, marcada como desactualizada. Pasado eso, error. */
+     'vigente'  hasta acá el dato se da por bueno y nada se avisa. En 1200
+                (20 min) un sync salteado todavía no molesta a nadie.
+     'respaldo' hasta acá se muestra igual, marcado como desactualizado.
+                Pasado eso NO se muestra nada: 7200 (2 horas) sin sincronizar
+                significa que el puente está caído, y ofrecer stock de hace
+                dos horas es vender lo que puede no estar.
+
+     Nunca se contesta con un catálogo vacío cuando no sabemos. Un cliente
+     parado frente a un estante lleno leyendo "no hay nada" se va. */
   'cache' => [
-    'vigente'  => 90,
-    'respaldo' => 900,
+    'vigente'  => 1200,
+    'respaldo' => 7200,
   ],
 
   // El huso del gimnasio, para decidir si está abierto.

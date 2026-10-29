@@ -13,18 +13,26 @@
        misma respuesta, para que no se pueda averiguar qué cupones existieron.
      · Fuera del horario: el catálogo va igual, con  abierto = false.
      · Solo productos con disponible > 0 en el almacén de ese gym, con
-       disponible = cantidad − reservado. Eso lo calcula n8n; acá se vuelve a
-       filtrar por las dudas (ver stands_normalizar_catalogo).
+       disponible = cantidad − reservado. Eso ya lo calcula el puente al
+       sincronizar; acá se vuelve a filtrar por las dudas (ver
+       stands_normalizar_catalogo).
 
    LO QUE NO SALE NUNCA AL NAVEGADOR: ids de almacén y ubicación, el WhatsApp
-   del recepcionista, credenciales. El socio ve nombre, dirección y ciudad.
+   del recepcionista, credenciales. El cliente ve nombre, dirección y ciudad.
 
-   SI n8n NO CONTESTA
-     · Con una copia de hace menos de 15 minutos: se muestra esa, marcada
-       desactualizado = true. pedido.php revisa el stock de nuevo antes de
-       cobrar, así que no se vende lo que no hay.
-     · Sin copia: 503. Nunca un catálogo vacío, que el socio leería como
-       "no hay nada" cuando en realidad no sabemos.
+   DE DÓNDE SALE EL CATÁLOGO  ·  29/10/2026
+   El puente de Apps Script sincroniza el stock de todos los almacenes cada
+   15 minutos y api/datos.php lo deja en un archivo. Acá se lee ese archivo;
+   no se sale a ningún lado, así que un escaneo no espera a nadie.
+
+   SI EL SYNC ESTÁ ATRASADO
+     · Hasta 20 minutos: se muestra y no se dice nada.
+     · Hasta 2 horas: se muestra marcado desactualizado = true. El pedido
+       revisa el stock de nuevo antes de cobrar, así que no se vende lo que
+       no hay.
+     · Más viejo, o el almacén no está en el archivo: 503. Nunca un catálogo
+       vacío, que el cliente leería como "no hay nada" cuando en realidad no
+       sabemos.
    ============================================================================ */
 
 declare(strict_types=1);

@@ -217,6 +217,95 @@ case 'cupones': {
 }
 
 /* --------------------------------------------------------------------------
+   STOCK POR ALMACÉN, PARA LOS STANDS DE GIMNASIO  ·  29/10/2026
+   --------------------------------------------------------------------------
+   Lo que hay en el estante de cada gimnasio. Lo lee api/stands/stand.php
+   cuando alguien escanea el QR del stand.
+
+   NO VA A UN .js PÚBLICO, por el mismo motivo que los cupones: publicar el
+   stock de cada local es contarle a la competencia qué vendemos, dónde y
+   cuánto nos queda. El navegador recibe solo el catálogo del stand que
+   escaneó, y eso lo decide el servidor.
+
+   UN ALMACÉN SIN PRODUCTOS SE GUARDA IGUAL, y es la decisión que sostiene
+   todo lo demás. Del otro lado hacen falta tres respuestas distintas:
+
+       está y tiene productos  → se muestra el catálogo
+       está y viene vacío      → "sin stock", y es verdad: lo sabemos
+       no está                 → no sabemos, y no se muestra nada
+
+   Si los almacenes vacíos no se guardaran, los dos últimos casos serían
+   indistinguibles y le diríamos "no hay nada" a alguien parado frente a un
+   estante lleno.
+   -------------------------------------------------------------------------- */
+case 'stock-stands': {
+    $almacenes = [];
+    $conStock  = 0;
+
+    foreach ($datos as $a) {
+        if (!is_array($a)) continue;
+        $aid = (int)($a['almacen_id'] ?? 0);
+        if ($aid <= 0) continue;
+
+        $filas = [];
+        foreach ((array)($a['productos'] ?? []) as $p) {
+            if (!is_array($p)) continue;
+
+            $pid    = (int)($p['producto_id'] ?? 0);
+            $nombre = trim(mb_substr((string)($p['producto'] ?? ''), 0, 160));
+            $disp   = (int)($p['disponible'] ?? 0);
+            $precio = (int)($p['precio'] ?? 0);
+            if ($pid <= 0 || $nombre === '' || $disp <= 0) continue;
+
+            /* Un precio en 0 o en 1 Gs es una carga a medias en Odoo, igual
+               que en el sync de precios. No se muestra: un producto sin
+               precio en un stand es una venta que alguien tiene que arreglar
+               a mano después. */
+            if ($precio <= 1) continue;
+
+            /* El código de barras es la llave con la que la página del stand
+               cruza contra el catálogo de la web.
+
+               O ES UN CÓDIGO ENTERO O NO ES NADA. Limpiar los no-dígitos y
+               quedarse con lo que sobra convierte "ABC-123" en "123", y un
+               pedazo de código puede coincidir con el producto equivocado:
+               el stand mostraría la foto y el nombre de otra cosa. Un EAN
+               tiene entre 8 y 14 dígitos; lo que no entre en ese rango se
+               guarda sin código y cae al nombre de Odoo, que es feo pero
+               cierto. */
+            $bc = preg_replace('/\D/', '', (string)($p['barcode'] ?? ''));
+            if (!preg_match('/^\d{8,14}$/', $bc)) $bc = '';
+
+            $filas[] = ['id' => $pid, 'n' => $nombre, 'b' => $bc,
+                        'p' => $precio, 'd' => $disp];
+            $conStock++;
+        }
+
+        $almacenes[$aid] = [
+            'almacen'   => trim(mb_substr((string)($a['almacen'] ?? ''), 0, 120)),
+            'productos' => $filas,
+        ];
+    }
+
+    /* Vitalica tiene 18 almacenes. Si llegan menos de 5 es una lectura
+       cortada, no un inventario vacío: mejor quedarse con la copia anterior,
+       que stand.php va a marcar como desactualizada, que pisarla con una
+       lista a medias y apagar stands que sí tienen mercadería. */
+    if (count($almacenes) < 5) {
+        datos_responder(['ok' => false, 'error' => 'Vinieron solo ' . count($almacenes)
+            . ' almacenes. No se guarda: parece una lectura incompleta.'], 400);
+    }
+
+    $json = json_encode(['generado' => date('c'), 'almacenes' => $almacenes],
+                        JSON_UNESCAPED_UNICODE);
+    if (!datos_guardar($carpeta . '/datos-stock-stands.json', $json)) {
+        datos_responder(['ok' => false, 'error' => 'No se pudo escribir'], 500);
+    }
+    datos_responder(['ok' => true, 'almacenes' => count($almacenes),
+                     'guardados' => $conStock]);
+}
+
+/* --------------------------------------------------------------------------
    PRECIOS PÚBLICOS Y STOCK: el único que termina en un .js dentro de
    public_html, porque lo carga el navegador en cada página.
    -------------------------------------------------------------------------- */

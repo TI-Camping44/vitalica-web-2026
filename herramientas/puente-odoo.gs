@@ -125,6 +125,23 @@ const PUENTE_PERMITIDO = {
      porque alla los campos se llaman distinto. */
   'account.payment':          ['search_read', 'write'],
   'sale.order.line':        ['create', 'search_read'],
+  /* EL STOCK DE CADA GIMNASIO  ·  29/10/2026
+     ------------------------------------------------------------------------
+     Para los stands: la pagina del QR muestra SOLO lo que hay en el almacen
+     de ese gimnasio, y para saberlo hay que leer las existencias por
+     ubicacion. El sync de precios no sirve: trae qty_available, que es el
+     total de la empresa, y mostraria en Luque un producto que esta en
+     Lambare.
+
+     SOLO LEER, Y ES IMPORTANTE QUE SIGA ASI. Escribir un stock.quant es
+     hacer un ajuste de inventario: cambia las existencias sin dejar un
+     movimiento que explique por que. Eso se hace en Odoo, con una persona
+     que responde por el numero, nunca desde la web.
+
+     stock.warehouse tambien solo lectura: se usa para saber que ubicacion
+     raiz tiene cada almacen y buscar los quants adentro. */
+  'stock.quant':            ['search_read'],
+  'stock.warehouse':        ['search_read'],
   'product.product':        ['search_read', 'search_count'],
   'product.template':       ['search_read'],
   'product.pricelist':      ['search_read'],
@@ -2000,6 +2017,159 @@ function puenteSyncCupones() {
   for (var m = 0; m < filas.length; m++) {
     Logger.log('  ' + filas[m].codigo + '  ->  ' + filas[m].gimnasio);
   }
+}
+
+/* --------------------------------------------------------------------------
+   5 · El stock de cada almacen, para los stands de gimnasio
+   --------------------------------------------------------------------------
+   El cliente escanea el QR del stand y tiene que ver SOLO lo que hay en ese
+   gimnasio. El sync de precios no alcanza: trae qty_available, que es el
+   total de Vitalica, y ofreceria en Luque algo que esta en Lambare. Vender
+   lo que no esta en el estante es peor que no ofrecerlo.
+
+   SE TRAEN LOS 18 ALMACENES, NO LOS 14 DE GIMNASIO.
+   --------------------------------------------------------------------------
+   Podria filtrar por nombre --los de gimnasio empiezan con "Gimnasio"-- o
+   llevar una lista de ids en una propiedad del script. Las dos envejecen: la
+   primera se rompe el dia que alguien cargue "GTC Luque" sin el prefijo, la
+   segunda el dia que abran un gimnasio y nadie se acuerde de esta lista.
+
+   Son dieciocho almacenes. Traerlos todos cuesta lo mismo y no hay nada que
+   mantener: QUIEN ES UN STAND LO DECIDE LA TABLA stands DE LA WEB, por su
+   almacen_id. Si manana hay un gimnasio nuevo, su stock ya esta sincronizado
+   antes de que exista el stand.
+
+   UNA LLAMADA POR ALMACEN, a proposito. stock.quant tiene warehouse_id, pero
+   es un campo calculado y filtrar por el no es confiable en todas las
+   versiones. Preguntar "que hay debajo de la ubicacion raiz de este almacen"
+   es inequivoco, y dieciocho llamadas cada quince minutos no le pesan a nadie.
+
+   El disponible es cantidad MENOS reservado: lo reservado ya tiene duenho,
+   esta esperando que alguien lo venga a buscar.
+   -------------------------------------------------------------------------- */
+function puenteSyncStockStands() {
+  var t0 = Date.now();
+
+  var almacenes = odooCall_('stock.warehouse', 'search_read',
+    [[['company_id', '=', PUENTE_EMPRESA]]],
+    puenteContextoVitalica_({ fields: ['id', 'name', 'code', 'view_location_id'], limit: 100 }));
+
+  if (!almacenes.length) throw new Error('Odoo no devolvio ningun almacen de Vitalica.');
+
+  var porAlmacen = {};   // almacen_id -> { producto_id: disponible }
+  var idsProducto = {};
+  var nombreAlmacen = {};
+
+  for (var i = 0; i < almacenes.length; i++) {
+    var a = almacenes[i];
+    var raiz = Array.isArray(a.view_location_id) ? a.view_location_id[0] : 0;
+    if (!raiz) continue;
+    nombreAlmacen[a.id] = String(a.name || '');
+
+    /* usage = internal deja afuera las ubicaciones de transito, de cliente y
+       de perdida, que tambien cuelgan del arbol y no son mercaderia en el
+       estante. */
+    var quants = odooCall_('stock.quant', 'search_read',
+      [[['location_id', 'child_of', raiz],
+        ['location_id.usage', '=', 'internal']]],
+      puenteContextoVitalica_({
+        fields: ['product_id', 'quantity', 'reserved_quantity'], limit: 5000 }));
+
+    var acum = {};
+    for (var j = 0; j < quants.length; j++) {
+      var q = quants[j];
+      var pid = Array.isArray(q.product_id) ? q.product_id[0] : 0;
+      if (!pid) continue;
+      var disp = (Number(q.quantity) || 0) - (Number(q.reserved_quantity) || 0);
+      acum[pid] = (acum[pid] || 0) + disp;
+      idsProducto[pid] = true;
+    }
+
+    /* El almacen entra en la lista AUNQUE NO TENGA NADA, y eso no es un
+       descuido. Del otro lado, stand.php distingue "este almacen esta
+       sincronizado y no tiene stock" de "de este almacen no se nada": lo
+       primero se le muestra al cliente como "sin stock", lo segundo es un
+       error y no se muestra un catalogo vacio. Si los almacenes vacios no
+       viajaran, los dos casos serian el mismo. */
+    porAlmacen[a.id] = acum;
+  }
+
+  /* Los datos del producto, en UNA sola llamada para todos los almacenes.
+     El codigo de barras es la llave con la que la web cruza el producto de
+     Odoo contra su propio catalogo --el mismo odoo-mapeo.json que usa el
+     sync de precios-- y asi el stand muestra la foto y el nombre lindo en
+     vez de un renglon pelado. */
+  var ids = Object.keys(idsProducto).map(Number);
+  var datosProd = {};
+  if (ids.length) {
+    var prods = odooCall_('product.product', 'search_read',
+      [[['id', 'in', ids]]],
+      puenteContextoVitalica_({
+        fields: ['id', 'name', 'barcode', 'list_price'], limit: 5000 }));
+    for (var k = 0; k < prods.length; k++) {
+      datosProd[prods[k].id] = {
+        nombre:  String(prods[k].name || ''),
+        barcode: String(prods[k].barcode || ''),
+        precio:  Math.round(Number(prods[k].list_price) || 0)
+      };
+    }
+  }
+
+  /* Se arma la lista final. Solo disponible > 0: lo que no hay no se manda,
+     y asi el archivo que viaja es la decima parte. */
+  var almacenesSalida = [];
+  var conStock = 0;
+  for (var aid in porAlmacen) {
+    var filas = [];
+    for (var p in porAlmacen[aid]) {
+      var d = Math.floor(porAlmacen[aid][p] + 1e-9);
+      if (d <= 0) continue;
+      var info = datosProd[p];
+      if (!info || !info.nombre) continue;
+      filas.push({
+        producto_id: Number(p),
+        producto:    info.nombre,
+        barcode:     info.barcode,
+        precio:      info.precio,
+        disponible:  d
+      });
+      conStock++;
+    }
+    almacenesSalida.push({
+      almacen_id: Number(aid),
+      almacen:    nombreAlmacen[aid] || '',
+      productos:  filas
+    });
+  }
+
+  var res = puenteMandarDatos_('stock-stands', almacenesSalida);
+
+  puenteAnotar_('SYNC', 'stock stands',
+                almacenesSalida.length + ' almacenes, ' + conStock + ' con stock',
+                Date.now() - t0);
+  Logger.log('Almacenes sincronizados: ' + almacenesSalida.length);
+  for (var m = 0; m < almacenesSalida.length; m++) {
+    Logger.log('  ' + almacenesSalida[m].almacen + ': ' +
+               almacenesSalida[m].productos.length + ' productos con stock');
+  }
+}
+
+/**
+ * Instala el disparador del stock de stands. Correr UNA sola vez.
+ *
+ * Cada 15 minutos, y aparte del sync diario de las 4 AM. Son dos ritmos
+ * distintos porque miden cosas distintas: un precio cambia cuando alguien lo
+ * cambia, el stock de un stand cambia cada vez que alguien compra. Quince
+ * minutos es el atraso maximo con el que un cliente puede ver algo que ya no
+ * esta; el pedido vuelve a verificar antes de cobrar, asi que no se vende.
+ */
+function puenteCrearDisparadorStock() {
+  var ya = ScriptApp.getProjectTriggers();
+  for (var i = 0; i < ya.length; i++) {
+    if (ya[i].getHandlerFunction() === 'puenteSyncStockStands') ScriptApp.deleteTrigger(ya[i]);
+  }
+  ScriptApp.newTrigger('puenteSyncStockStands').timeBased().everyMinutes(15).create();
+  Logger.log('Listo: el stock de los stands se sincroniza cada 15 minutos.');
 }
 
 /* --------------------------------------------------------------------------

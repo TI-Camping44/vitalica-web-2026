@@ -15,7 +15,11 @@
    TABLAS
      stands            un renglón por stand: cupón del QR, almacén, gimnasio...
      stands_horarios   las franjas de apertura de cada stand (ver base.php)
-     stands_cache      la última respuesta de n8n por stand
+
+   stands_cache ya no se crea  ·  29/10/2026. Guardaba la última respuesta de
+   n8n por stand. Ahora el stock lo sincroniza el puente a un archivo y ese
+   archivo ES la caché, así que la tabla quedó sin nadie que la escriba ni la
+   lea. Si existe de antes, queda ahí: borrarla no urge y no estorba.
 
    Además carga el STAND DE PRUEBA (RMLAM2026) si todavía no existe. Su
    horario NO se carga: no lo tenemos, y uno inventado haría creer que el
@@ -41,7 +45,7 @@ function stands_esquema_sql(string $motor): array
             almacen_id         INTEGER      NOT NULL,   -- stock.warehouse
             ubicacion_id       INTEGER      NOT NULL,   -- stock.location del stand
             gimnasio_id        INTEGER      NOT NULL,   -- x_gimnasios
-            nombre             VARCHAR(120) NOT NULL,   -- el que ve el socio
+            nombre             VARCHAR(120) NOT NULL,   -- el que ve el cliente
             direccion          VARCHAR(200) NOT NULL DEFAULT '',
             ciudad_id          INTEGER      NOT NULL DEFAULT 0, -- reference_geo_id
             ciudad             VARCHAR(80)  NOT NULL DEFAULT '',
@@ -58,12 +62,6 @@ function stands_esquema_sql(string $motor): array
             FOREIGN KEY (stand_id) REFERENCES stands(id) ON DELETE CASCADE
         )$fin",
 
-        'stands_cache' => "CREATE TABLE IF NOT EXISTS stands_cache (
-            stand_id $ref       NOT NULL PRIMARY KEY,
-            datos    $largo     NOT NULL,
-            guardado VARCHAR(19) NOT NULL,
-            FOREIGN KEY (stand_id) REFERENCES stands(id) ON DELETE CASCADE
-        )$fin",
     ];
 }
 

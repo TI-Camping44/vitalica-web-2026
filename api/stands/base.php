@@ -2,7 +2,7 @@
 /* ============================================================================
    VITALICA — api/stands/base.php  ·  LO QUE COMPARTEN LOS ENDPOINTS DE STANDS
    ----------------------------------------------------------------------------
-   Configuración, conexión a la base, horario, llamada a n8n, caché y log.
+   Configuración, conexión a la base, horario, lectura del stock y log.
 
    POR QUÉ NO SE REUSA api/db.php
    ------------------------------
@@ -33,7 +33,7 @@ function stands_config(): array
 
     $cfg = $leido + [
         'db'           => [],
-        'n8n'          => [],
+        'stock'        => [],
         'cache'        => [],
         'zona_horaria' => 'America/Asuncion',
     ];
@@ -43,8 +43,12 @@ function stands_config(): array
     if (!$cfg['db']) {
         $cfg['db'] = ['motor' => 'sqlite', 'archivo' => __DIR__ . '/almacen/stands.sqlite'];
     }
-    $cfg['n8n']   += ['url' => '', 'cabecera' => 'X-Vitalica-Token', 'token' => '', 'segundos' => 12];
-    $cfg['cache'] += ['vigente' => 90, 'respaldo' => 900];
+    $cfg['stock'] += ['archivo' => ''];
+    /* El puente sincroniza cada 15 minutos. 'vigente' es a partir de cuándo
+       se avisa que el dato viene atrasado, y 'respaldo' cuándo se deja de
+       mostrar: 20 minutos tolera un sync salteado, 2 horas significa que el
+       puente está caído y ya no sabemos qué hay en el estante. */
+    $cfg['cache'] += ['vigente' => 1200, 'respaldo' => 7200];
 
     return $cfg;
 }
@@ -207,74 +211,115 @@ function stands_horario(int $standId, ?DateTimeImmutable $ahora = null): array
 }
 
 /* ---------------------------------------------------------------------------
-   Catálogo: n8n + caché
+   Catálogo: el stock que sincroniza el puente
+   ---------------------------------------------------------------------------
+   ACÁ ESTABA n8n, Y SE FUE  ·  29/10/2026
+   ---------------------------------------------------------------------------
+   El diseño de octubre pedía el catálogo a un webhook de n8n en cada escaneo
+   del QR. Ahora el stock lo sincroniza el puente de Apps Script cada quince
+   minutos y lo deja en un archivo. stand.php lo lee de ahí.
+
+   Por qué cambió, y no es por gusto:
+
+     · Un escaneo ya no espera a nadie. Antes, la primera lectura después de
+       que venciera la caché se iba a n8n y de ahí a Odoo: segundos con el
+       cliente parado frente al estante mirando una pantalla en blanco.
+     · Una pieza menos que puede estar caída. n8n era un servicio más que
+       tenía que estar vivo en el momento exacto en que alguien escanea.
+     · Es el mismo camino que el resto de la web. Precios, clientes y cupones
+       ya viajan así: el puente lee Odoo y empuja a api/datos.php. No había
+       motivo para que los stands tuvieran su propio mecanismo.
+
+   LO QUE SE CONSERVA de aquel diseño: el normalizador de abajo, que sabe leer
+   quants casi crudos de Odoo, y la idea de que una copia vieja es mejor que
+   nada mientras se diga que es vieja.
    --------------------------------------------------------------------------- */
 
-/**
- * Pregunta a n8n el catálogo del almacén del stand y lo devuelve normalizado.
- * Lanza excepción si n8n no contesta o contesta algo que no se entiende:
- * un catálogo vacío por error NO es lo mismo que un stand sin stock.
- */
-function stands_catalogo_n8n(array $stand): array
+/** Dónde dejó el archivo api/datos.php. */
+function stands_archivo_stock(): string
 {
-    $n = stands_config()['n8n'];
-    if ((string)$n['url'] === '') throw new RuntimeException('Falta n8n.url en stands/config.php');
-
-    $cuerpo = json_encode([
-        'cupon'        => $stand['cupon'],
-        'almacen_id'   => (int)$stand['almacen_id'],
-        'ubicacion_id' => (int)$stand['ubicacion_id'],
-        'gimnasio_id'  => (int)$stand['gimnasio_id'],
-    ]);
-
-    $cab = ['Content-Type: application/json', 'Accept: application/json'];
-    if ((string)$n['token'] !== '') $cab[] = $n['cabecera'] . ': ' . $n['token'];
-
-    $ch = curl_init((string)$n['url']);
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST           => true,
-        CURLOPT_POSTFIELDS     => $cuerpo,
-        CURLOPT_HTTPHEADER     => $cab,
-        CURLOPT_TIMEOUT        => (int)$n['segundos'],
-        CURLOPT_CONNECTTIMEOUT => 5,
-    ]);
-    $resp   = curl_exec($ch);
-    $codigo = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $err    = curl_error($ch);
-    curl_close($ch);
-
-    if ($resp === false) throw new RuntimeException('Sin conexión a n8n: ' . $err);
-    if ($codigo < 200 || $codigo >= 300) {
-        throw new RuntimeException("n8n respondió HTTP $codigo: " . substr((string)$resp, 0, 300));
-    }
-
-    $data = json_decode((string)$resp, true);
-    if (!is_array($data)) throw new RuntimeException('n8n respondió algo que no es JSON');
-
-    /* n8n a veces envuelve: { "catalogo": [...] }, { "productos": [...] }, o
-       la lista sola. Si el flujo trae su propio error, se respeta. */
-    if (isset($data['error']) && $data['error']) {
-        throw new RuntimeException('n8n: ' . (is_string($data['error']) ? $data['error'] : json_encode($data['error'])));
-    }
-    $lista = $data;
-    foreach (['catalogo', 'productos', 'items', 'data'] as $k) {
-        if (isset($data[$k]) && is_array($data[$k])) { $lista = $data[$k]; break; }
-    }
-    if ($lista !== [] && array_keys($lista) !== range(0, count($lista) - 1)) {
-        throw new RuntimeException('n8n respondió un objeto sin lista de productos');
-    }
-
-    return stands_normalizar_catalogo($lista);
+    $c = stands_config();
+    $ruta = (string)($c['stock']['archivo'] ?? '');
+    if ($ruta !== '') return $ruta;
+    /* Por omisión, al lado de los pedidos de la web: la misma carpeta fuera
+       de public_html donde datos.php deja los otros syncs. */
+    return dirname(__DIR__) . '/almacen/datos-stock-stands.json';
 }
 
 /**
- * Lleva la respuesta de n8n a la forma que ve el socio:
+ * Lee el archivo del sync.
+ * Devuelve ['almacenes' => [id => ['almacen'=>…, 'productos'=>[…]]], 'generado' => epoch]
+ * Lanza excepción si no está o no se entiende: eso NO es "no hay stock".
+ */
+function stands_stock_sincronizado(): array
+{
+    static $cache = null;
+    if ($cache !== null) return $cache;
+
+    $ruta = stands_archivo_stock();
+    $txt  = @file_get_contents($ruta);
+    if ($txt === false || $txt === '') {
+        throw new RuntimeException('No se pudo leer el stock sincronizado: ' . $ruta);
+    }
+
+    $d = json_decode($txt, true);
+    if (!is_array($d) || !isset($d['almacenes']) || !is_array($d['almacenes'])) {
+        throw new RuntimeException('El archivo de stock no tiene la forma esperada.');
+    }
+
+    $gen = isset($d['generado']) ? strtotime((string)$d['generado']) : false;
+    $cache = ['almacenes' => $d['almacenes'], 'generado' => $gen ?: 0];
+    return $cache;
+}
+
+/**
+ * El catálogo del stand.
+ * Devuelve ['productos' => [...], 'actualizado' => 'Y-m-d H:i:s', 'desactualizado' => bool]
+ *
+ * LAS TRES RESPUESTAS QUE NO SON LA MISMA, que es de lo que se trata todo esto:
+ *
+ *   el almacén está en el archivo, con productos  → el catálogo
+ *   el almacén está, y viene vacío                → [] y es verdad: lo sabemos
+ *   el almacén NO está                            → excepción, no sabemos
+ *
+ * El tercero NO puede contestarse con una lista vacía. El cliente leería "no
+ * hay nada" parado frente a un estante lleno, y se iría.
+ */
+function stands_catalogo(array $stand): array
+{
+    $c   = stands_config()['cache'];
+    $aid = (int)$stand['almacen_id'];
+
+    $stock = stands_stock_sincronizado();           // tira si no se puede leer
+
+    if (!array_key_exists((string)$aid, $stock['almacenes'])
+        && !array_key_exists($aid, $stock['almacenes'])) {
+        throw new RuntimeException("El almacén $aid no está en el stock sincronizado.");
+    }
+    $fila = $stock['almacenes'][(string)$aid] ?? $stock['almacenes'][$aid];
+
+    $edad = $stock['generado'] > 0 ? time() - $stock['generado'] : PHP_INT_MAX;
+
+    /* Más viejo que el respaldo: el puente dejó de sincronizar hace rato y no
+       sabemos qué hay. Mismo criterio que antes con n8n. */
+    if ($edad > (int)$c['respaldo']) {
+        throw new RuntimeException('El stock sincronizado tiene ' . $edad . ' segundos.');
+    }
+
+    return [
+        'productos'      => stands_normalizar_catalogo((array)($fila['productos'] ?? [])),
+        'actualizado'    => $stock['generado'] > 0 ? gmdate('Y-m-d H:i:s', $stock['generado']) : '',
+        'desactualizado' => $edad > (int)$c['vigente'],
+    ];
+}
+
+/**
+ * Lleva el stock sincronizado a la forma que ve el cliente:
  *   producto_id, producto, presentacion, precio (Gs, IVA incluido), disponible
  *
- * Acepta los nombres en castellano o los de Odoo (product_id, quantity,
- * reserved_quantity...), porque el flujo puede devolver los quants casi
- * crudos. Si llegan varias filas del mismo producto (una por lote), se suman.
+ * Acepta los nombres cortos del archivo del sync (id, n, b, p, d), los
+ * castellanos y los de Odoo (product_id, quantity, reserved_quantity...).
+ * Si llegan varias filas del mismo producto (una por lote), se suman.
  * Solo quedan los que tienen disponible mayor a cero.
  */
 function stands_normalizar_catalogo(array $lista): array
@@ -289,13 +334,13 @@ function stands_normalizar_catalogo(array $lista): array
         if (!is_array($f)) continue;
 
         $id     = $pick($f, ['producto_id', 'product_id', 'id']);
-        $nombre = $pick($f, ['producto', 'nombre', 'product_name', 'name']);
+        $nombre = $pick($f, ['producto', 'nombre', 'product_name', 'name', 'n']);
         // Many2one de Odoo: [id, "nombre"]
         if (is_array($id)) { $nombre = $nombre ?? ($id[1] ?? null); $id = $id[0] ?? null; }
         $id = (int)$id;
 
-        $precio = $pick($f, ['precio', 'precio_unitario', 'price', 'list_price']);
-        $disp   = $pick($f, ['disponible', 'available', 'disponible_qty']);
+        $precio = $pick($f, ['precio', 'precio_unitario', 'price', 'list_price', 'p']);
+        $disp   = $pick($f, ['disponible', 'available', 'disponible_qty', 'd']);
         if ($disp === null) {
             $cant = $pick($f, ['cantidad', 'quantity']);
             $res  = $pick($f, ['reservado', 'reserved_quantity']) ?? 0;
@@ -312,6 +357,11 @@ function stands_normalizar_catalogo(array $lista): array
                 'producto_id'  => $id,
                 'producto'     => trim((string)$nombre),
                 'presentacion' => trim((string)($pick($f, ['presentacion', 'variante', 'presentation']) ?? '')),
+                /* El codigo de barras viaja hasta el navegador porque es la
+                   llave con la que stand.html cruza contra el catalogo de la
+                   web y saca la foto y el nombre lindo. No es un dato
+                   sensible: esta impreso en el frente del envase. */
+                'barcode'      => preg_replace('/\D/', '', (string)($pick($f, ['barcode', 'b', 'codigo']) ?? '')),
                 'precio'       => (int)round((float)$precio),
                 'disponible'   => 0.0,
             ];
@@ -326,47 +376,4 @@ function stands_normalizar_catalogo(array $lista): array
     }
     usort($salida, fn($a, $b) => strcmp($a['producto'] . $a['presentacion'], $b['producto'] . $b['presentacion']));
     return $salida;
-}
-
-/**
- * El catálogo del stand, desde la caché si está fresca y si no desde n8n.
- * Devuelve ['productos' => [...], 'actualizado' => 'Y-m-d H:i:s UTC', 'desactualizado' => bool]
- * Lanza excepción solo si no hay ni n8n ni copia aceptable.
- */
-function stands_catalogo(array $stand): array
-{
-    $c   = stands_config()['cache'];
-    $id  = (int)$stand['id'];
-    $fila = stands_fila('SELECT datos, guardado FROM stands_cache WHERE stand_id = ?', [$id]);
-    $edad = $fila ? time() - strtotime($fila['guardado'] . ' UTC') : PHP_INT_MAX;
-
-    if ($fila && $edad <= (int)$c['vigente']) {
-        return ['productos' => json_decode($fila['datos'], true) ?: [], 'actualizado' => $fila['guardado'], 'desactualizado' => false];
-    }
-
-    try {
-        $productos = stands_catalogo_n8n($stand);
-    } catch (Throwable $e) {
-        stands_log('n8n', "stand {$stand['cupon']}: " . $e->getMessage());
-        if ($fila && $edad <= (int)$c['respaldo']) {
-            return ['productos' => json_decode($fila['datos'], true) ?: [], 'actualizado' => $fila['guardado'], 'desactualizado' => true];
-        }
-        throw $e;
-    }
-
-    $ahora = stands_ahora_utc();
-    try {
-        $pdo = stands_db();
-        $pdo->beginTransaction();
-        stands_consulta('DELETE FROM stands_cache WHERE stand_id = ?', [$id]);
-        stands_consulta('INSERT INTO stands_cache (stand_id, datos, guardado) VALUES (?, ?, ?)',
-            [$id, json_encode($productos, JSON_UNESCAPED_UNICODE), $ahora]);
-        $pdo->commit();
-    } catch (Throwable $e) {
-        // No guardar la caché no es motivo para no mostrar el catálogo.
-        if (stands_db()->inTransaction()) stands_db()->rollBack();
-        stands_log('cache', $e->getMessage());
-    }
-
-    return ['productos' => $productos, 'actualizado' => $ahora, 'desactualizado' => false];
 }
