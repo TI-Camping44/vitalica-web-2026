@@ -1209,12 +1209,40 @@
       form.querySelectorAll('input[name], select[name], textarea[name]').forEach(function (e) {
         if (e.type === 'radio') { if (e.checked) d[e.name] = e.value; }
         else if (e.type === 'checkbox') { d[e.name] = e.checked ? 1 : 0; }
-        else if (e.type !== 'hidden' || e.name === 'local') { d[e.name] = e.value; }
+        /* Los ocultos no se guardan, con dos excepciones que SI son datos
+           que la persona eligió: el local de retiro y el documento.
+
+           'documento' pasó a ser oculto el 29/10/2026, cuando el campo se
+           partió en número y dígito verificador. Y al quedar afuera de esta
+           línea, dejó de guardarse: al volver a la pestaña el nombre seguía
+           ahí --ese sí se guardaba-- pero el documento aparecía vacío. Eso
+           es justo lo que Facundo veía en el celular, y lo que hacía que
+           borrar el campo no limpiara nada: ya estaba vacío. */
+        else if (e.type !== 'hidden' || e.name === 'local' || e.name === 'documento') { d[e.name] = e.value; }
       });
       /* El cupon se guarda por su CODIGO, no el descuento: al volver se vuelve
          a preguntar al servidor. Si entre medio vencio o alguien lo apago, no
          queremos revivir un descuento que ya no corresponde. */
       d.__cupon = cuponPuesto ? cuponPuesto.codigo : '';
+
+      /* QUE CAMPOS LLENO EL SISTEMA, NO LA PERSONA  ·  29/10/2026
+         ------------------------------------------------------------------
+         Sin esto, lo guardado volvia indistinguible de lo tecleado y el
+         autollenado --que tiene prohibido pisar lo que escribio la persona--
+         no podia corregirlo ni borrarlo nunca mas.
+
+         Asi se veia: en el celular, con la pestania abierta de ayer, Facundo
+         borraba el RUC y su apellido seguia ahi. No venia de la busqueda:
+         venia de la memoria del navegador, restaurado como si lo hubiera
+         escrito el.
+
+         assets/js/ruc-autollenar.js marca cada campo que llena. Acá se
+         guardan esos nombres para volver a marcarlos al restaurar. */
+      var auto = [];
+      form.querySelectorAll('[data-vitalica-autollenado="1"]').forEach(function (e) {
+        if (e.name) auto.push(e.name);
+      });
+      d.__auto = auto;
       sessionStorage.setItem(CLAVE_FORM, JSON.stringify(d));
     } catch (e) { /* sin sessionStorage el checkout sigue andando igual */ }
   }
@@ -1247,6 +1275,22 @@
         campos[0].value = d[k];
       }
     });
+
+    /* Se vuelven a marcar los que habia llenado el sistema. Sin esto, al
+       restaurar pasarian por escritos a mano y quedarian intocables. */
+    (d.__auto || []).forEach(function (nombre) {
+      var e = form.querySelector('[name="' + nombre + '"]');
+      if (e) e.dataset.vitalicaAutollenado = '1';
+    });
+
+    /* El documento vive en un campo oculto; los dos cuadros que se ven son
+       otros. Este aviso es el que los vuelve a llenar --lo escucha
+       documentoVivo()-- y sin él la persona vería su nombre restaurado
+       arriba de un documento en blanco. */
+    var docOculto = form.querySelector('[name="documento"]');
+    if (docOculto && docOculto.value) {
+      docOculto.dispatchEvent(new Event('change', { bubbles: true }));
+    }
 
     /* Que el resto de la pantalla se entere: los campos de direccion, los
        medios de pago y el resumen dependen de la entrega elegida. */

@@ -49,6 +49,34 @@
      cargadas en Odoo, que no siempre usan los puntos. */
   var SENIAS_EMPRESA = /\b(S\.?\s?A\.?|S\.?R\.?L\.?|E\.?A\.?S\.?|SOCIEDAD|COOPERATIVA|COOP|LTDA|LIMITADA|S\.?\s?A\.?\s?E\.?C\.?A\.?|EMPRESA|INDUSTRIAL|COMERCIAL|FABRICA|AGROPEC)\b/i;
 
+
+  /* DÓNDE TERMINA EL NOMBRE Y EMPIEZA EL APELLIDO  ·  29/10/2026
+     ------------------------------------------------------------------------
+     Odoo guarda el nombre entero en un solo campo y acá hay dos. Antes se
+     cortaba en el PRIMER espacio, y con eso "Facundo Gabriel Colman Vera"
+     quedaba como Nombre "Facundo" y Apellido "Gabriel Colman Vera". Está mal:
+     Gabriel es su segundo nombre, no parte del apellido.
+
+     La regla que corresponde acá: EN PARAGUAY CASI TODOS LLEVAN DOS
+     APELLIDOS --el del padre y el de la madre-- así que los dos últimos
+     pedazos son el apellido y lo de adelante es el nombre.
+
+       Facundo Gabriel Colman Vera  ->  "Facundo Gabriel" / "Colman Vera"
+       Juan Perez Gonzalez          ->  "Juan"            / "Perez Gonzalez"
+       Juan Perez                   ->  "Juan"            / "Perez"
+
+     DE TRES PEDAZOS NO SE PUEDE ESTAR SEGURO: "Maria Jose Gonzalez" puede
+     ser (Maria Jose)(Gonzalez) o (Maria)(Jose Gonzalez). Se elige la segunda
+     porque dos apellidos es lo habitual en Paraguay, pero es una apuesta.
+     Por eso importa lo otro que se arregló el mismo día: si la persona lo
+     corrige a mano, su corrección queda y no se vuelve a pisar. */
+  function partirNombre(entero) {
+    var p = String(entero || '').trim().split(/\s+/).filter(Boolean);
+    if (p.length === 0) return ['', ''];
+    if (p.length === 1) return [p[0], ''];
+    if (p.length === 2) return [p[0], p[1]];
+    return [p.slice(0, p.length - 2).join(' '), p.slice(-2).join(' ')];
+  }
   function esEmpresa(nombre) {
     return SENIAS_EMPRESA.test(String(nombre || ''));
   }
@@ -186,10 +214,9 @@
              se parte, salvo que sea una empresa: ahí entra entero en el
              primero y el apellido queda para el contacto. */
           if (destinos.apellido && !esEmpresa(d.nombre)) {
-            var entero = String(d.nombre || '').trim();
-            var corte  = entero.indexOf(' ');
-            poner(destinos.nombre,   corte === -1 ? entero : entero.slice(0, corte));
-            poner(destinos.apellido, corte === -1 ? ''     : entero.slice(corte + 1).trim());
+            var partido = partirNombre(d.nombre);
+            poner(destinos.nombre,   partido[0]);
+            poner(destinos.apellido, partido[1]);
           } else {
             /* Una razón social entra entera en el primer campo. El apellido
                se vacía: si quedara el del documento anterior, la ficha sería
