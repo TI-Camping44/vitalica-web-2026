@@ -511,18 +511,33 @@
              llenarse el resto; quien es nuevo llena un campo más arriba y
              sigue igual que antes. */
           '<div class="campo" style="margin-bottom:var(--space-4)">' +
-            '<label for="c-documento">Cédula o RUC</label>' +
+            '<label for="c-doc-numero">Cédula o RUC</label>' +
             '<p class="campo__ayuda campo__ayuda--arriba">Si ya nos compraste, escribilo y completamos lo de abajo.</p>' +
-            '<div class="campo-doble">' +
+            /* TRES CONTROLES QUE SON UN SOLO DATO  ·  29/10/2026
+               El tipo, el número y el dígito verificador en su propio
+               cuadrito. Antes el dígito iba pegado al número con un guión
+               que en el celular no se podía escribir, porque el teclado
+               numérico no lo tiene.
+
+               EL CAMPO QUE VIAJA ES EL OCULTO. Los tres de arriba son lo
+               que la persona ve y toca; 'documento' guarda el valor
+               armado --80142159-4-- y es el que leen el cupón, el pedido y
+               todo lo demás. Así nada de eso se entera de que el campo se
+               partió en dos. */
+            '<div class="campo-doble campo-doble--doc">' +
               '<select id="c-doc-tipo" name="docTipo" aria-label="Tipo de documento" required>' +
                 '<option value="">— Elegí —</option>' +
                 '<option value="ci">Cédula</option>' +
                 '<option value="ruc">RUC</option>' +
               '</select>' +
-              '<input id="c-documento" name="documento" type="text" inputmode="numeric" ' +
-                     'placeholder="1234567" required>' +
+              '<input id="c-doc-numero" type="text" inputmode="numeric" ' +
+                     'placeholder="1234567" aria-label="Número de documento" required>' +
+              '<input id="c-doc-dv" type="text" inputmode="numeric" maxlength="1" ' +
+                     'placeholder="DV" aria-label="Dígito verificador" ' +
+                     'title="Dígito verificador" disabled>' +
             '</div>' +
-            '<span class="campo__ayuda" data-ayuda-doc>Si facturás con RUC, elegí RUC y escribilo con el guión.</span>' +
+            '<input id="c-documento" name="documento" type="hidden">' +
+            '<span class="campo__ayuda" data-ayuda-doc>Si facturás con RUC, elegí RUC arriba.</span>' +
           '</div>' +
           '<div class="campos-grid">' +
             campo('Nombre', 'nombre', 'text', true) +
@@ -635,64 +650,33 @@
     });
   }
 
-  /* El placeholder y la ayuda del documento cambian al elegir CI o RUC: un
-     RUC lleva guión y una cédula no, y avisarlo recién en el error llega
-     tarde. */
+  /* EL DOCUMENTO: TRES CONTROLES, UN SOLO DATO  ·  29/10/2026
+     ------------------------------------------------------------------------
+     La persona ve el tipo, el número y el dígito verificador en su propio
+     cuadrito. Lo que viaja es un campo oculto llamado 'documento' con el
+     valor armado --"80142159-4" o "4696950"--, que es el que leen el cupón,
+     el autollenado por RUC, el pedido y todo lo demás. Nada de eso se entera
+     de que el campo se partió.
+
+     POR QUÉ SE PARTIÓ: el dígito iba pegado al número con un guión, y en el
+     celular el teclado numérico no tiene guión. En un teléfono no se podía
+     escribir un RUC. Partirlo lo resuelve sin obligar a nadie a cambiar de
+     teclado para escribir ocho números.
+
+     CON CÉDULA EL DÍGITO SE BLOQUEA Y SE VACÍA. Una cédula no lo lleva, y un
+     cuadrito habilitado al lado es una pregunta que no tiene respuesta: el
+     que escriba algo ahí va a terminar con un documento que no es el suyo. */
   (function documentoVivo() {
     var sel = form && form.querySelector('[name="docTipo"]');
-    var inp = form && form.querySelector('[name="documento"]');
+    var num = form && form.querySelector('#c-doc-numero');
+    var dv  = form && form.querySelector('#c-doc-dv');
+    var oculto = form && form.querySelector('[name="documento"]');
     var ayu = form && form.querySelector('[data-ayuda-doc]');
-    if (!sel || !inp) return;
-    /* El patrón acompaña a la elección. Sin esto, alguien elige RUC, escribe
-       4696950 sin guión, manda, y el rechazo llega del servidor cuando ya
-       cerró la pestaña. Con el patrón el navegador lo frena en el momento y le
-       dice qué falta, en su idioma y al lado del campo. */
-    /* EN EL CELULAR NO HAY GUIÓN EN EL TECLADO  ·  29/10/2026
-       --------------------------------------------------------------------
-       El campo tiene inputmode="numeric", que en un teléfono abre el teclado
-       de números: no tiene guión. Y el patrón de RUC lo exigía. Resultado:
-       en un celular no se podía escribir un RUC. Lo encontró Facundo
-       probando.
+    if (!sel || !num || !dv || !oculto) return;
 
-       El arreglo no es cambiar el teclado --un teclado completo para
-       escribir ocho números es peor-- sino que el guión DEJE DE HACER
-       FALTA. El patrón ahora lo acepta opcional, y al salir del campo lo
-       agregamos nosotros junto con el dígito verificador, que de todos
-       modos ya calculábamos.
-
-       Quien escriba el guión en una computadora sigue pudiendo. */
-    function ajustar() {
-      var ruc = sel.value === 'ruc';
-      inp.placeholder = ruc ? '80012345' : '1234567';
-      inp.pattern = ruc ? '\\d{5,10}(-\\d)?' : '\\d{5,10}';
-      inp.title = ruc
-        ? 'Escribí solo los números del RUC: nosotros le agregamos el dígito'
-        : 'La cédula va sin puntos ni guión: 1234567';
-      if (ayu) {
-        ayu.textContent = ruc
-          ? 'Escribí solo los números: el dígito verificador lo agregamos nosotros.'
-          : 'Si facturás con RUC, elegí RUC arriba.';
-      }
-    }
-    sel.addEventListener('change', ajustar);
-    ajustar();
-
-    /* EL DÍGITO VERIFICADOR SE CALCULA, NO SE CONSULTA  ·  29/10/2026
-       --------------------------------------------------------------------
-       Facundo preguntó si se podía traerlo de la DNIT. No hace falta: el
-       dígito del RUC paraguayo sale de una cuenta sobre el número base
-       --módulo 11, pesos de 2 a 11 de derecha a izquierda-- así que se
-       resuelve acá, sin internet, sin APIKEY y sin que nadie espere.
-
-       Verificado contra tres RUC que ya conocemos: 80142159-4 (Vitalica),
-       4696950-0 (Facundo) y 44444401-7 (el contacto innominado de Odoo).
-       Los tres dan.
-
-       SE COMPLETA, NO SE IMPONE. Si la persona escribió su guión y su
-       dígito, no se le toca nada: podría tener una constancia vieja o un
-       caso que esta cuenta no contemple, y pelearle al campo mientras
-       escribe es la forma más rápida de que abandone. Solo se agrega
-       cuando eligió RUC, escribió el número pelado y se fue del campo. */
+    /* El dígito verificador del RUC paraguayo: módulo 11, pesos de 2 a 11 de
+       derecha a izquierda. Verificado contra 80142159-4, 4696950-0 y
+       44444401-7. No consulta nada: es una cuenta sobre el propio número. */
     function digitoVerificador(base) {
       var total = 0, k = 2;
       for (var i = base.length - 1; i >= 0; i--) {
@@ -704,14 +688,88 @@
       return (r === 0 || r === 1) ? 0 : 11 - r;
     }
 
-    inp.addEventListener('blur', function () {
+    /* Arma el valor que viaja y avisa al resto del formulario. El evento es
+       necesario: el autollenado por RUC escucha 'input' sobre este campo. */
+    function componer() {
+      var n = num.value.replace(/\D/g, '');
+      var antes = oculto.value;
+      oculto.value = (sel.value === 'ruc' && n !== '' && dv.value !== '')
+        ? n + '-' + dv.value.replace(/\D/g, '')
+        : n;
+      if (oculto.value !== antes) {
+        oculto.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }
+
+    /* El camino inverso: algo de afuera --la cuenta del cliente-- escribió el
+       documento entero en el campo oculto. Se reparte en los dos cuadritos
+       para que la persona vea lo mismo que se va a mandar. */
+    function repartir() {
+      var v = String(oculto.value || '').trim();
+      var m = /^(\d{5,10})-(\d)$/.exec(v);
+      if (m) {
+        num.value = m[1];
+        dv.value  = m[2];
+        if (sel.value !== 'ruc') { sel.value = 'ruc'; }
+      } else if (/^\d{5,10}$/.test(v)) {
+        num.value = v;
+        dv.value  = '';
+      }
+      ajustar();
+    }
+
+    function ajustar() {
+      var ruc = sel.value === 'ruc';
+
+      num.placeholder = ruc ? '80012345' : '1234567';
+      /* Doble barra: esto es una cadena, no una expresión regular. Con una
+         sola, JavaScript se come la barra y el patrón queda "d{5,10}", que
+         no valida nada y deja pasar cualquier cosa. */
+      num.pattern = '\\d{5,10}';
+      num.title = ruc
+        ? 'El número del RUC, sin el dígito verificador'
+        : 'La cédula va sin puntos ni guión: 1234567';
+
+      dv.disabled = !ruc;
+      dv.required = ruc;
+      if (!ruc) dv.value = '';
+
+      if (ayu) {
+        ayu.textContent = ruc
+          ? 'El dígito verificador lo completamos nosotros; si no coincide con tu constancia, corregilo.'
+          : 'Si facturás con RUC, elegí RUC arriba.';
+      }
+      componer();
+    }
+
+    /* Al terminar de escribir el número, si es RUC y el dígito está vacío, se
+       calcula. No se pisa un dígito ya escrito: la constancia manda sobre
+       nuestra cuenta, y pelearle al campo mientras alguien escribe es la
+       forma más rápida de que abandone. */
+    function completarDigito() {
       if (sel.value !== 'ruc') return;
-      var v = inp.value.trim();
-      if (!/^\d{5,10}$/.test(v)) return;      // vacío, con guión o con basura: no se toca
-      inp.value = v + '-' + digitoVerificador(v);
-      inp.dispatchEvent(new Event('input', { bubbles: true }));
-      if (ayu) ayu.textContent = 'Le agregamos el dígito verificador. Si no coincide con tu constancia, corregilo.';
+      var n = num.value.replace(/\D/g, '');
+      if (!/^\d{5,10}$/.test(n) || dv.value !== '') return;
+      dv.value = String(digitoVerificador(n));
+      componer();
+    }
+
+    /* Si alguien pega "80142159-4" en el cuadro del número --copiado de su
+       constancia-- se reparte solo en vez de rebotar. */
+    num.addEventListener('input', function () {
+      var m = /^(\d{5,10})-(\d)$/.exec(num.value.trim());
+      if (m && sel.value === 'ruc') { num.value = m[1]; dv.value = m[2]; }
+      componer();
     });
+    num.addEventListener('blur', completarDigito);
+    dv.addEventListener('input', componer);
+    sel.addEventListener('change', function () { ajustar(); completarDigito(); });
+
+    /* Cuando el documento llega de afuera (la cuenta del cliente), el oculto
+       cambia sin que nadie toque los cuadritos. 'change' lo dispara poner(). */
+    oculto.addEventListener('change', repartir);
+
+    repartir();
   })();
 
   /* SI EL RUC YA ES CLIENTE, SE COMPLETA SOLO  ·  15/10/2026
@@ -850,7 +908,16 @@
 
     function poner(nombre, valor) {
       var campo = form.querySelector('[name="' + nombre + '"]');
-      if (campo && !campo.value.trim() && valor) campo.value = valor;
+      if (campo && !campo.value.trim() && valor) {
+        campo.value = valor;
+        /* 'documento' es un campo oculto desde el 29/10/2026: lo que se ve
+           son el número y el dígito verificador por separado. Sin este aviso
+           la cuenta le escribiría el documento al oculto y los dos cuadritos
+           quedarían vacíos, como si no hubiera pasado nada. */
+        if (nombre === 'documento') {
+          campo.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
     }
     function textoSeguro(t) {
       return String(t == null ? '' : t)

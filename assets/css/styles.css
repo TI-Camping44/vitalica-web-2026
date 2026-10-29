@@ -5150,10 +5150,30 @@ body.con-visor { overflow: hidden; }
 }
 .campo-doble > * { min-width: 0; }
 
+/* El documento son TRES: tipo, número y dígito verificador · 29/10/2026
+   El dígito va en su propio cuadrito, angosto, a la derecha del número —un
+   solo carácter no necesita más—. Con cédula queda deshabilitado y vacío:
+   una cédula no lleva dígito, y un cuadro habilitado al lado es una pregunta
+   sin respuesta. */
+.campo-doble--doc { grid-template-columns: minmax(104px, auto) 1fr 56px; }
+.campo-doble--doc #c-doc-dv { text-align: center; font-weight: 700; }
+.campo-doble--doc #c-doc-dv:disabled {
+  background: #F2F4F7;
+  color: var(--color-tinta-suave);
+  cursor: not-allowed;
+}
+
 @media (max-width: 420px) {
   /* En un celular angosto, el select al 100 % deja el número demasiado corto
      para leerlo mientras se escribe. Mejor uno debajo del otro. */
   .campo-doble { grid-template-columns: 1fr; }
+
+  /* El documento no se apila del todo: el tipo pasa a su propio renglón,
+     pero el número y el dígito verificador SIGUEN JUNTOS. Separarlos haría
+     parecer que el dígito es otra pregunta, cuando es la última cifra del
+     mismo número. */
+  .campo-doble--doc { grid-template-columns: 1fr 56px; }
+  .campo-doble--doc > select { grid-column: 1 / -1; }
 }
 
 .cuenta__error {
