@@ -647,17 +647,31 @@
        4696950 sin guión, manda, y el rechazo llega del servidor cuando ya
        cerró la pestaña. Con el patrón el navegador lo frena en el momento y le
        dice qué falta, en su idioma y al lado del campo. */
+    /* EN EL CELULAR NO HAY GUIÓN EN EL TECLADO  ·  29/10/2026
+       --------------------------------------------------------------------
+       El campo tiene inputmode="numeric", que en un teléfono abre el teclado
+       de números: no tiene guión. Y el patrón de RUC lo exigía. Resultado:
+       en un celular no se podía escribir un RUC. Lo encontró Facundo
+       probando.
+
+       El arreglo no es cambiar el teclado --un teclado completo para
+       escribir ocho números es peor-- sino que el guión DEJE DE HACER
+       FALTA. El patrón ahora lo acepta opcional, y al salir del campo lo
+       agregamos nosotros junto con el dígito verificador, que de todos
+       modos ya calculábamos.
+
+       Quien escriba el guión en una computadora sigue pudiendo. */
     function ajustar() {
       var ruc = sel.value === 'ruc';
-      inp.placeholder = ruc ? '80012345-6' : '1234567';
-      inp.pattern = ruc ? '\\d{5,10}-\\d' : '\\d{5,10}';
+      inp.placeholder = ruc ? '80012345' : '1234567';
+      inp.pattern = ruc ? '\\d{5,10}(-\\d)?' : '\\d{5,10}';
       inp.title = ruc
-        ? 'El RUC va con guión y dígito verificador: 80012345-6'
+        ? 'Escribí solo los números del RUC: nosotros le agregamos el dígito'
         : 'La cédula va sin puntos ni guión: 1234567';
       if (ayu) {
         ayu.textContent = ruc
-          ? 'Con el guión y el dígito verificador, como figura en tu constancia.'
-          : 'Si facturás con RUC, elegí RUC y escribilo con el guión.';
+          ? 'Escribí solo los números: el dígito verificador lo agregamos nosotros.'
+          : 'Si facturás con RUC, elegí RUC arriba.';
       }
     }
     sel.addEventListener('change', ajustar);

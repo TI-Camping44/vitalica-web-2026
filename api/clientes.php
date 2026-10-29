@@ -127,6 +127,17 @@ function clientes_documento(string $tipo, string $numero): array
     $n = preg_replace('/[^0-9\-]/', '', $numero) ?? '';
 
     if ($tipo === 'ci') {
+        /* UNA CÉDULA CON GUIÓN ES UN RUC MAL UBICADO  ·  29/10/2026
+           -------------------------------------------------------------
+           Acá decía str_replace('-', '') a secas, y eso convertía
+           "4696950-0" en "46969500": ocho dígitos que no son de nadie,
+           aceptados sin chistar y escritos después en una factura.
+
+           Para una persona física el RUC es su cédula más el dígito
+           verificador, así que alguien que elige "Cédula" y escribe su
+           RUC completo está dando el número correcto con un dígito de
+           más. Se le saca ese dígito en vez de pegárselo al número. */
+        if (preg_match('/^(\d{5,9})-\d$/', $n, $m)) $n = $m[1];
         $n = str_replace('-', '', $n);
         if (!preg_match('/^\d{5,9}$/', $n)) {
             return ['error' => 'Esa cédula no parece válida. Son solo números, sin puntos.'];
@@ -134,10 +145,47 @@ function clientes_documento(string $tipo, string $numero): array
         return ['tipo' => 'ci', 'numero' => $n];
     }
 
+    /* UN RUC SIN GUIÓN NO ES UN ERROR  ·  29/10/2026
+       -----------------------------------------------------------------
+       En el celular el campo abre el teclado numérico, que no tiene guión,
+       así que le pedimos a la gente que escriba solo los números y el
+       dígito se lo agrega el checkout.
+
+       Acá se repite esa cuenta en vez de rechazar. No es desconfiar del
+       navegador: es que si el JavaScript no corrió --conexión cortada a
+       medias, un bloqueador, un teléfono viejo-- el servidor estaría
+       rechazando justo lo que el formulario le pidió escribir. Un error
+       que contradice la instrucción que acabamos de dar es el peor tipo
+       de error.
+
+       El dígito del RUC paraguayo sale de una cuenta sobre el número base
+       (módulo 11, pesos de 2 a 11 de derecha a izquierda). Verificada
+       contra 80142159-4, 4696950-0 y 44444401-7.
+
+       Si vino CON guión se respeta tal cual, incluso si el dígito no es el
+       que calcularíamos: la constancia manda sobre nuestra cuenta. */
+    if (preg_match('/^(\d{5,10})$/', $n)) {
+        $n .= '-' . clientes_dv_ruc($n);
+    }
+
     if (!preg_match('/^(\d{5,10})-(\d)$/', $n)) {
-        return ['error' => 'Escribí el RUC con el guión y el dígito verificador, como 80012345-6.'];
+        return ['error' => 'Ese RUC no parece válido. Son solo números, por ejemplo 80012345.'];
     }
     return ['tipo' => 'ruc', 'numero' => $n];
+}
+
+/** El dígito verificador de un RUC paraguayo, a partir del número base. */
+function clientes_dv_ruc(string $base): int
+{
+    $total = 0;
+    $k = 2;
+    for ($i = strlen($base) - 1; $i >= 0; $i--) {
+        if ($k > 11) $k = 2;
+        $total += ((int)$base[$i]) * $k;
+        $k++;
+    }
+    $r = $total % 11;
+    return ($r === 0 || $r === 1) ? 0 : 11 - $r;
 }
 
 /**
