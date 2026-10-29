@@ -1465,8 +1465,6 @@ p { color: var(--color-tinta); }
 .carrito-item__subtotal { grid-area: sub; font-family: var(--fuente-titulo); font-weight: 800; min-width: 90px; text-align: right; }
 
 .carrito__resumen {
-  position: sticky;
-  top: 96px;
   border: 1px solid var(--color-linea);
   border-radius: var(--radio-lg);
   padding: var(--space-5);
@@ -1509,6 +1507,9 @@ p { color: var(--color-tinta); }
    ========================================================================== */
 .checkout { display: grid; grid-template-columns: 1fr 360px; gap: var(--space-6); align-items: start; }
 .checkout__form { display: flex; flex-direction: column; gap: var(--space-5); }
+/* La columna de la derecha: el cupón arriba, el pedido abajo. El sticky vive
+   acá y no en el aside, para que las dos piezas se peguen juntas. */
+.checkout__lateral { display: flex; flex-direction: column; gap: var(--space-4); position: sticky; top: 96px; }
 
 .form-bloque { border: 1px solid var(--color-linea); border-radius: var(--radio-lg); padding: var(--space-5); }
 .form-bloque h2 { font-size: var(--fs-md); margin-bottom: var(--space-2); }
@@ -1615,12 +1616,14 @@ p { color: var(--color-tinta); }
   .checkout { grid-template-columns: 1fr; }
   .checkout .carrito__resumen { position: static; }
 
-  .checkout__form { display: contents; }
+  .checkout__form,
+  .checkout__lateral                { display: contents; }
   .checkout [data-paso="datos"]     { order: 1; }
-  .checkout .carrito__resumen       { order: 2; }
-  .checkout [data-paso="entrega"]   { order: 3; }
-  .checkout [data-paso="pago"]      { order: 4; }
-  .checkout [data-paso="confirmar"] { order: 5; }
+  .checkout .cupon                  { order: 2; }
+  .checkout .carrito__resumen       { order: 3; }
+  .checkout [data-paso="entrega"]   { order: 4; }
+  .checkout [data-paso="pago"]      { order: 5; }
+  .checkout [data-paso="confirmar"] { order: 6; }
 }
 @media (max-width: 480px) {
   .campos-grid { grid-template-columns: 1fr; }
@@ -3038,22 +3041,40 @@ p { color: var(--color-tinta); }
    --------------------------------------------------------------------------- */
 .resumen-linea--cupon span:last-child { color: var(--color-exito); font-weight: 700; }
 
+/* EL CUPÓN, QUE AHORA TIENE QUE LLAMAR LA ATENCIÓN  ·  29/10/2026
+   Era un renglón más al pie del resumen y nadie lo encontraba. Lo pidió
+   Diego: un cupón que no se ve es un convenio con un gimnasio que no se usa.
+
+   El color es el naranja de la marca --los mismos tres tokens que ya usa
+   todo el sitio-- y no uno nuevo: sobre el blanco del resumen, el bloque
+   naranja es lo único de color en esa columna, así que se va solo al ojo sin
+   competirle a nada. */
 .cupon {
-  margin-top: var(--space-4);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--color-linea);
+  border: 1px solid var(--color-primario);
+  border-radius: var(--radio-lg);
+  background: var(--color-primario-tinte);
+  padding: var(--space-4);
 }
 .cupon__label {
   display: block;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  margin-bottom: 6px;
+  font-family: var(--fuente-titulo);
+  font-size: var(--fs-md);
+  font-weight: 800;
+  color: var(--color-primario-texto);
+  margin-bottom: 2px;
+}
+.cupon__ayuda {
+  margin: 0 0 10px;
+  font-size: var(--fs-xs);
+  color: var(--color-tinta-suave);
+  line-height: 1.4;
 }
 .cupon__fila { display: flex; gap: 8px; }
 .cupon__fila input {
   flex: 1;
   min-width: 0;          /* sin esto el input desborda la columna en pantallas chicas */
   padding: 10px 12px;
+  background: #fff;      /* el bloque es naranja: el campo tiene que verse campo */
   border: 1px solid var(--color-linea);
   border-radius: var(--radio-sm);
   font: inherit;
@@ -3068,7 +3089,7 @@ p { color: var(--color-tinta); }
   padding: 10px 16px;
   border: 0;
   border-radius: var(--radio-sm);
-  background: #24262B;
+  background: var(--color-primario);
   color: #fff;
   font-weight: 700;
   font-size: var(--fs-sm);

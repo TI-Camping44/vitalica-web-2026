@@ -555,6 +555,41 @@
         '</div>' +
       '</div>' +
 
+      /* LA COLUMNA DE LA DERECHA  ·  29/10/2026
+         Antes era solo el resumen. Ahora tiene dos piezas --el cupón arriba,
+         el pedido abajo-- y necesitan un envoltorio para apilarse y pegarse
+         juntas al hacer scroll. En el teléfono este envoltorio desaparece
+         (display: contents) para que el CSS pueda intercalar sus dos piezas
+         entre los pasos del formulario. */
+      '<div class="checkout__lateral">' +
+
+        /* EL CUPÓN, EN SU PROPIA SECCIÓN Y PINTADO  ·  29/10/2026
+           ------------------------------------------------------------------
+           Estaba adentro del resumen, debajo del total, por un motivo bueno:
+           es lo único que cambia el número y conviene verlo cambiar mientras
+           se escribe. Pero ahí abajo nadie lo veía. Diego pidió que llame la
+           atención, y tiene razón: un cupón que no se encuentra es un
+           convenio con un gimnasio que no se usa.
+
+           Ahora es una sección aparte, ARRIBA del pedido, con el naranja de
+           la marca. Sigue pegado al total --está justo encima-- así que no
+           se pierde lo que se había ganado.
+
+           Es un <div> y no un <input> suelto dentro del <form>: si fuera un
+           campo más, apretar Enter para aplicar el cupón mandaría el pedido
+           entero. Por eso el botón es type="button" y el campo no tiene
+           name: no viaja con el formulario, lo lee el código. */
+        '<div class="cupon" data-cupon>' +
+          '<label for="c-cupon" class="cupon__label">¿Tenés un cupón?</label>' +
+          '<p class="cupon__ayuda">Si sos de un gimnasio con convenio, escribí el código del cartel.</p>' +
+          '<div class="cupon__fila">' +
+            '<input id="c-cupon" type="text" autocomplete="off" spellcheck="false" ' +
+                   'maxlength="32" placeholder="Código" data-cupon-codigo>' +
+            '<button type="button" class="cupon__btn" data-cupon-aplicar>Aplicar</button>' +
+          '</div>' +
+          '<p class="cupon__aviso" data-cupon-aviso role="status"></p>' +
+        '</div>' +
+
       '<aside class="carrito__resumen">' +
         /* UNA SALIDA PARA CORREGIR EL PEDIDO  ·  23/10/2026
            Hasta hoy, el que se equivocaba en una cantidad acá no tenía qué
@@ -571,27 +606,9 @@
         '</div>' +
         '<div data-resumen>' + resumen('gran-asuncion') + '</div>' +
 
-        /* EL CUPÓN  ·  15/10/2026
-           Va acá, pegado al total, y no arriba con los datos personales:
-           es lo único del formulario que cambia el número, y la persona
-           tiene que ver cómo cambia mientras lo escribe.
-
-           Es un <div> y no un <input> suelto dentro del <form>: si fuera un
-           campo más, apretar Enter para aplicar el cupón mandaría el pedido
-           entero. Por eso el botón es type="button" y el campo no tiene
-           name: no viaja con el formulario, lo lee el código. */
-        '<div class="cupon" data-cupon>' +
-          '<label for="c-cupon" class="cupon__label">¿Tenés un cupón?</label>' +
-          '<div class="cupon__fila">' +
-            '<input id="c-cupon" type="text" autocomplete="off" spellcheck="false" ' +
-                   'maxlength="32" placeholder="Código" data-cupon-codigo>' +
-            '<button type="button" class="cupon__btn" data-cupon-aplicar>Aplicar</button>' +
-          '</div>' +
-          '<p class="cupon__aviso" data-cupon-aviso role="status"></p>' +
-        '</div>' +
-
         '<p class="carrito__nota">El precio final se confirma por WhatsApp. Pedido <strong>' + numeroPedido + '</strong>.</p>' +
       '</aside>' +
+      '</div>' +
     '</form>';
 
   var form       = document.getElementById('form-checkout');
