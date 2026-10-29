@@ -5397,6 +5397,24 @@ body.con-visor { overflow: hidden; }
 }
 .checkout__quien strong { color: var(--color-tinta); }
 .checkout__quien a { color: var(--color-primario-texto); font-weight: 600; margin-left: 6px; }
+/* "No soy yo" pasó a ser un botón el 29/10/2026, porque ya no lleva a otra
+   página: cierra la sesión ahí mismo. Se lo deja con cara de enlace --es una
+   salida discreta, no una accion que haya que destacar-- pero siendo un
+   <button> lo anuncian bien los lectores de pantalla y no promete una
+   navegacion que no va a pasar. */
+.checkout__salir {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-primario-texto);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.checkout__salir:hover { color: var(--color-tinta); }
+.checkout__salir:disabled { opacity: .5; cursor: default; }
 
 /* --------------------------------------------------------------------------
    EL MENÚ DE LA CUENTA en el encabezado

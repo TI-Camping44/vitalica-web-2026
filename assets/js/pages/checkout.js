@@ -888,14 +888,20 @@
     return [p.slice(0, p.length - 2).join(' '), p.slice(-2).join(' ')];
   }
 
+  var googleIdGuardado = '';
+
   (function prellenarDesdeLaCuenta() {
     if (typeof fetch !== 'function') return;
 
     fetch('api/cuenta.php?accion=yo', { credentials: 'same-origin' })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
+        /* Se guarda para poder volver a dibujar el zocalo si la persona
+           aprieta "No soy yo": en ese momento ya no hay otra consulta de
+           donde sacarlo. */
+        googleIdGuardado = (d && d.googleId) || '';
         if (d && d.ok && d.cliente) usarCliente(d.cliente);
-        else mostrarAcceso(d && d.googleId);
+        else mostrarAcceso(googleIdGuardado);
       })
       .catch(function () { /* sin PHP o sin red: el formulario queda vacio */ });
 
@@ -955,11 +961,57 @@
            ofrecerEntregaEnGimnasio(). */
         if (c.gimnasio) ofrecerEntregaEnGimnasio(c.gimnasio);
 
+        /* "NO SOY YO" CIERRA SESION ACA MISMO  ·  29/10/2026
+           ------------------------------------------------------------------
+           Antes era un enlace a cuenta.html. Facundo: "al darle a no soy yo
+           me lleva a mis datos en vez de alguna ventana para cerrar sesion".
+
+           Tiene razon: quien aprieta eso esta diciendo "esta no es mi cuenta,
+           quiero comprar como otro". Mandarlo a SU perfil es lo contrario de
+           lo que pidio, y encima lo saca del pedido.
+
+           Ahora sale, se le borran los campos que habia traido la cuenta --y
+           solo esos: lo que haya escrito queda-- y vuelve el zocalo por si
+           quiere entrar con otra. Todo sin moverse del checkout. */
         var aviso = document.createElement('p');
         aviso.className = 'checkout__quien';
-        aviso.innerHTML = 'Comprando como <strong>' + textoSeguro(c.nombre) + '</strong>. ' +
-                          '<a href="cuenta.html">No soy yo</a>';
-      form.insertBefore(aviso, form.firstChild);
+        aviso.innerHTML = 'Comprando como <strong>' + textoSeguro(c.nombre) + '</strong>. ';
+
+        var salir = document.createElement('button');
+        salir.type = 'button';
+        salir.className = 'checkout__salir';
+        salir.textContent = 'No soy yo';
+        salir.addEventListener('click', function () {
+          salir.disabled = true;
+          fetch('api/cuenta.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ accion: 'salir' })
+          })
+          .then(function () {
+            form.querySelectorAll('[data-vitalica-autollenado="1"]').forEach(function (e) {
+              e.value = '';
+              delete e.dataset.vitalicaAutollenado;
+              e.dispatchEvent(new Event('input', { bubbles: true }));
+            });
+            /* El documento son TRES controles y el que viaja es el oculto.
+               Vaciar solo el oculto no alcanza: los dos cuadros visibles
+               siguen con el numero y, al recalcularse, lo vuelven a poner.
+               Hay que apagar los tres. */
+            var num = form.querySelector('#c-doc-numero');
+            var dv  = form.querySelector('#c-doc-dv');
+            if (num) { num.value = ''; num.dispatchEvent(new Event('input', { bubbles: true })); }
+            if (dv) dv.value = '';
+            var sel = form.querySelector('[name="docTipo"]');
+            if (sel) { sel.value = ''; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+            if (aviso.parentNode) aviso.parentNode.removeChild(aviso);
+            mostrarAcceso(googleIdGuardado);
+          })
+          .catch(function () { salir.disabled = false; });
+        });
+        aviso.appendChild(salir);
+        form.insertBefore(aviso, form.firstChild);
 
       var zocalo = form.querySelector('[data-acceso]');
       if (zocalo) zocalo.hidden = true;
@@ -969,6 +1021,21 @@
       var campo = form.querySelector('[name="' + nombre + '"]');
       if (campo && !campo.value.trim() && valor) {
         campo.value = valor;
+        /* Se marca igual que lo que llena el autollenado por RUC. Sirve para
+           dos cosas: que al cambiar de documento se pueda corregir, y que al
+           apretar "No soy yo" se borre esto y NO lo que escribio la persona.
+
+           Y SE VIGILA: si la persona corrige a mano un campo que trajo la
+           cuenta, deja de ser nuestro. Sin esto, alguien que cambiaba el
+           telefono y despues apretaba "No soy yo" perdia su correccion
+           junto con lo de la cuenta. Lo encontre probando. */
+        campo.dataset.vitalicaAutollenado = '1';
+        if (campo.dataset.vitalicaVigilado !== '1') {
+          campo.dataset.vitalicaVigilado = '1';
+          campo.addEventListener('input', function (ev) {
+            if (ev.isTrusted) delete campo.dataset.vitalicaAutollenado;
+          });
+        }
         /* 'documento' es un campo oculto desde el 29/10/2026: lo que se ve
            son el número y el dígito verificador por separado. Sin este aviso
            la cuenta le escribiría el documento al oculto y los dos cuadritos
