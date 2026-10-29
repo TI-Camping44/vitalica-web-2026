@@ -133,15 +133,23 @@ if ($gimnasio !== '') {
         'gym'       => true,
         'gimnasio'  => $gimnasio,
         'entregas'  => [
+            /* "Lo retirás del gym" y no "lo dejamos en el gimnasio" · 29/10/2026
+               Dice quién hace qué. La frase anterior contaba lo que hacemos
+               nosotros; esta le dice a la persona lo que tiene que hacer ella,
+               que es ir a buscarlo. Pedido de marketing. */
             ['valor' => 'gimnasio', 'texto' => 'En mi gimnasio (' . $gimnasio . ')',
-             'detalle' => 'Lo dejamos en el gimnasio · sin costo de envío', 'costo' => 0],
+             'detalle' => 'Lo retirás del gym · sin costo de envío', 'costo' => 0],
             ['valor' => 'salon',    'texto' => 'Retiro en Casa Central',
              /* "cuando te avisamos" era una promesa: compromete a escribir en
                 todos los retiros. Si alguien pasa y nadie le escribio, el
                 sitio quedo debiendo algo. Ver el mismo cambio en checkout.js. */
              'detalle' => 'Pasás a buscarlo por Casa Central', 'costo' => 0],
+            /* "Lo llevamos a donde estés" y no "Delivery Punto a Punto"
+               · 29/10/2026. Punto a Punto es el nombre del proveedor del
+               flete: le dice algo a logística y nada al cliente, que lo que
+               quiere saber es si se lo llevan. Pedido de marketing. */
             ['valor' => 'domicilio','texto' => 'A mi dirección',
-             'detalle' => 'Delivery Punto a Punto', 'costo' => $pap],
+             'detalle' => 'Lo llevamos a donde estés', 'costo' => $pap],
         ],
     ]);
 }
