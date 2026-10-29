@@ -485,6 +485,17 @@
     '<form class="checkout" id="form-checkout" novalidate>' +
       '<div class="checkout__form">' +
 
+        /* EL ZOCALO DE ACCESO  ·  29/10/2026
+           Arranca oculto y lo enciende prellenarDesdeLaCuenta() solo si NO
+           hay sesion. Al reves --mostrarlo y esconderlo-- parpadearia en
+           cada carga para quien ya entro, que es justo a quien no le sirve. */
+        '<div class="acceso" data-acceso hidden>' +
+          '<span class="acceso__texto">¿Ya tenés cuenta?</span>' +
+          '<a class="acceso__link" href="cuenta.html">Ingresar</a>' +
+          '<a class="acceso__link" href="cuenta.html?crear=1">Registrarme</a>' +
+          '<div class="acceso__google" data-acceso-google></div>' +
+        '</div>' +
+
         '<div class="form-bloque" data-paso="datos">' +
           '<h2>1 · Tus datos</h2>' +
           '<p class="form-bloque__nota">No hace falta crear una cuenta. Con estos datos te contactamos para cerrar el pedido.</p>' +
@@ -851,14 +862,41 @@
 
      Y si falla, no pasa nada: el formulario esta vacio, como siempre.
      ------------------------------------------------------------------ */
+  /* Donde termina el nombre y empieza el apellido. La misma regla que
+     assets/js/ruc-autollenar.js: en Paraguay casi todos llevan dos
+     apellidos, asi que los dos ultimos pedazos son el apellido.
+
+         Facundo Gabriel Colman Vera -> "Facundo Gabriel" / "Colman Vera"
+         Juan Perez                  -> "Juan"            / "Perez"
+
+     De tres pedazos no se puede estar seguro y se eligen dos apellidos,
+     que es lo habitual aca. Si sale mal, la persona lo corrige y su
+     correccion no se vuelve a pisar. */
+  function partirNombreCompleto(entero) {
+    var p = String(entero || '').trim().split(/\s+/).filter(Boolean);
+    if (p.length === 0) return ['', ''];
+    if (p.length === 1) return [p[0], ''];
+    if (p.length === 2) return [p[0], p[1]];
+    return [p.slice(0, p.length - 2).join(' '), p.slice(-2).join(' ')];
+  }
+
   (function prellenarDesdeLaCuenta() {
     if (typeof fetch !== 'function') return;
 
     fetch('api/cuenta.php?accion=yo', { credentials: 'same-origin' })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
-        var c = d && d.ok && d.cliente;
-        if (!c) return;
+        if (d && d.ok && d.cliente) usarCliente(d.cliente);
+        else mostrarAcceso(d && d.googleId);
+      })
+      .catch(function () { /* sin PHP o sin red: el formulario queda vacio */ });
+
+    /* LLENAR EL FORMULARIO CON LOS DATOS DE LA CUENTA.
+       Esta en una funcion y no adentro del .then porque la usan DOS caminos:
+       el de siempre --ya habia sesion al abrir la pagina-- y el nuevo, cuando
+       alguien entra con Google desde el zocalo sin salir del checkout. */
+    function usarCliente(c) {
+      if (!c) return;
 
         /* El telefono se guarda como 595981123456. Al formulario va en el
            formato que la persona reconoce como suyo. */
@@ -869,21 +907,22 @@
 
         /* La cuenta guarda "Nombre y apellido" en un solo campo, porque eso
            es lo que entrega Google y lo que la gente escribe de corrido. El
-           checkout los tiene separados. Sin partirlo, "Facundo Colman"
-           entraba entero en Nombre y Apellido quedaba vacio.
+           checkout los tiene separados.
 
-           Se corta en el PRIMER espacio y el resto va a apellido: asi
-           "Maria Jose Gonzalez Paredes" queda Maria / Jose Gonzalez Paredes.
-           No es perfecto -nadie puede adivinar donde termina un nombre
-           compuesto- pero lo que queda es corregible de un toque, y lo
-           importante es que el apellido NO quede vacio. */
-        var entero = String(c.nombre || '').trim();
-        var corte = entero.indexOf(' ');
-        var soloNombre = corte === -1 ? entero : entero.slice(0, corte);
-        var soloApellido = corte === -1 ? '' : entero.slice(corte + 1).trim();
+           EL CORTE CAMBIO EL 29/10/2026. Antes se partia en el PRIMER
+           espacio, y "Facundo Gabriel Colman Vera" quedaba como Nombre
+           "Facundo" / Apellido "Gabriel Colman Vera". Gabriel es su segundo
+           nombre, no parte del apellido.
 
-        poner('nombre', soloNombre);
-        poner('apellido', soloApellido);
+           Ahora los DOS ULTIMOS pedazos son el apellido, que es como se
+           arman los nombres en Paraguay: el apellido del padre y el de la
+           madre. Es la misma regla que usa assets/js/ruc-autollenar.js
+           cuando el nombre llega por el RUC; estaban dando resultados
+           distintos para la misma persona segun por donde entrara. */
+        var partido = partirNombreCompleto(c.nombre);
+
+        poner('nombre', partido[0]);
+        poner('apellido', partido[1]);
         poner('telefono', tel);
         poner('email', c.email);
 
@@ -912,9 +951,11 @@
         aviso.className = 'checkout__quien';
         aviso.innerHTML = 'Comprando como <strong>' + textoSeguro(c.nombre) + '</strong>. ' +
                           '<a href="cuenta.html">No soy yo</a>';
-        form.insertBefore(aviso, form.firstChild);
-      })
-      .catch(function () { /* sin PHP o sin red: el formulario queda vacio */ });
+      form.insertBefore(aviso, form.firstChild);
+
+      var zocalo = form.querySelector('[data-acceso]');
+      if (zocalo) zocalo.hidden = true;
+    }
 
     function poner(nombre, valor) {
       var campo = form.querySelector('[name="' + nombre + '"]');
@@ -932,6 +973,77 @@
     function textoSeguro(t) {
       return String(t == null ? '' : t)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    /* EL ZOCALO DE ACCESO  ·  29/10/2026
+       ----------------------------------------------------------------------
+       Pedido de Facundo, al estilo del de Clasipar: un renglon chico arriba
+       de "Tus datos" con Ingresar, Registrarme y entrar con Google.
+
+       POR QUE ARRIBA Y CHICO: quien ya tiene cuenta se ahorra escribir cinco
+       campos, pero quien no la tiene no tiene por que sentir que le piden
+       una. Por eso es un renglon y no una tarjeta, y por eso dice "¿Ya tenés
+       cuenta?" en vez de "Inicia sesion para continuar": comprar sin cuenta
+       sigue siendo el camino principal.
+
+       IR A LA CUENTA NO PIERDE EL PEDIDO. Los dos links salen del checkout,
+       pero el formulario se guarda en sessionStorage desde el 21/10/2026 y
+       se restaura al volver. Eso ya estaba resuelto.
+
+       CON GOOGLE NO SE SALE DE LA PAGINA, que es mejor todavia: se entra ahi
+       mismo y usarCliente() completa el formulario con los datos de la
+       cuenta. Lo que la persona ya haya escrito no se pisa. */
+    function mostrarAcceso(googleId) {
+      var caja = form.querySelector('[data-acceso]');
+      if (!caja) return;
+      caja.hidden = false;
+
+      var hueco = caja.querySelector('[data-acceso-google]');
+      if (!hueco || !googleId) return;
+
+      /* El script de Google se carga RECIEN ACA y solo si hace falta: si no
+         hay sesion y Google esta configurado. No se le cuenta a Google que
+         alguien abrio el checkout cuando no vamos a usar su boton. */
+      function pintar() {
+        try {
+          window.google.accounts.id.initialize({
+            client_id: googleId,
+            callback: function (resp) {
+              if (!resp || !resp.credential) return;
+              fetch('api/cuenta.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({ accion: 'google', credential: resp.credential })
+              })
+              .then(function (r) { return r.ok ? r.json() : null; })
+              .then(function (r) {
+                if (r && r.ok && r.cliente) usarCliente(r.cliente);
+              })
+              .catch(function () { /* queda el formulario como estaba */ });
+            },
+            /* Sin la ventanita que aparece sola arriba a la derecha: en medio
+               de una compra, tapar el formulario es lo ultimo que queremos. */
+            auto_select: false,
+            cancel_on_tap_outside: true
+          });
+          window.google.accounts.id.renderButton(hueco, {
+            theme: 'outline', size: 'medium', shape: 'pill',
+            text: 'continue_with', locale: 'es'
+          });
+        } catch (e) { /* si Google cambia su interfaz, quedan los dos links */ }
+      }
+
+      if (window.google && window.google.accounts && window.google.accounts.id) {
+        pintar();
+        return;
+      }
+      var sc = document.createElement('script');
+      sc.src = 'https://accounts.google.com/gsi/client';
+      sc.async = true;
+      sc.defer = true;
+      sc.onload = pintar;
+      document.head.appendChild(sc);
     }
   })();
 

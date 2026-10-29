@@ -1511,6 +1511,38 @@ p { color: var(--color-tinta); }
    acá y no en el aside, para que las dos piezas se peguen juntas. */
 .checkout__lateral { display: flex; flex-direction: column; gap: var(--space-4); position: sticky; top: 96px; }
 
+/* EL ZOCALO DE ACCESO DEL CHECKOUT  ·  29/10/2026
+   Un renglon, no una tarjeta. Quien ya tiene cuenta se ahorra escribir cinco
+   campos; quien no la tiene no tiene por que sentir que le estan pidiendo
+   una. Por eso no lleva borde ni fondo: es una ayuda al costado del camino,
+   no un paso del formulario. */
+.acceso {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  padding: 0 var(--space-1);
+  margin-bottom: calc(var(--space-5) * -1 + var(--space-3));
+}
+.acceso[hidden] { display: none; }
+.acceso__texto { font-size: var(--fs-sm); color: var(--color-tinta-suave); }
+.acceso__link {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--color-primario-texto);
+  text-decoration: underline;
+}
+.acceso__link:hover { color: var(--color-tinta); }
+/* El boton lo dibuja Google en un iframe y no se le puede dar estilo. Se lo
+   deja a su tamanio y se lo empuja al final del renglon, para que no pelee
+   con los dos links por el primer lugar. */
+.acceso__google { margin-left: auto; }
+@media (max-width: 560px) {
+  /* En el telefono el boton de Google pasa a su propio renglon: al lado de
+     los links entra apretado y los parte en dos lineas. */
+  .acceso__google { margin-left: 0; width: 100%; }
+}
+
 .form-bloque { border: 1px solid var(--color-linea); border-radius: var(--radio-lg); padding: var(--space-5); }
 .form-bloque h2 { font-size: var(--fs-md); margin-bottom: var(--space-2); }
 .form-bloque__nota { font-size: var(--fs-sm); color: var(--color-tinta-suave); margin-bottom: var(--space-4); }
