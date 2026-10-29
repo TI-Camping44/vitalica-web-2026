@@ -430,7 +430,7 @@
 
   // ---- Render del formulario + resumen ----
   var htmlPagos = metodos.length
-    ? '<div class="form-bloque">' +
+    ? '<div class="form-bloque" data-paso="pago">' +
         '<h2>3 · Cómo querés pagar</h2>' +
         '<p class="form-bloque__nota">No se cobra nada en la web. Esto le sirve al asesor para tener todo listo cuando te escriba.</p>' +
         '<div class="opciones">' +
@@ -472,10 +472,20 @@
   }
 
   cont.innerHTML =
+    /* data-paso MARCA CADA BLOQUE POR NOMBRE  ·  29/10/2026
+       En el telefono el orden no es el del HTML: el resumen con el total y
+       el cupon sube al segundo lugar (ver styles.css, "EL ORDEN EN EL
+       TELEFONO"). Ese reordenamiento lo hace el CSS con `order`, y necesita
+       poder nombrar cada bloque.
+
+       Se marcan con data-paso y no se cuentan con :nth-child a proposito: el
+       bloque de pagos no siempre existe --si no hay ningun medio activo no
+       se dibuja-- y contar posiciones haria que el dia que eso pase el orden
+       se corra solo y en silencio. */
     '<form class="checkout" id="form-checkout" novalidate>' +
       '<div class="checkout__form">' +
 
-        '<div class="form-bloque">' +
+        '<div class="form-bloque" data-paso="datos">' +
           '<h2>1 · Tus datos</h2>' +
           '<p class="form-bloque__nota">No hace falta crear una cuenta. Con estos datos te contactamos para cerrar el pedido.</p>' +
           '<div class="campos-grid">' +
@@ -518,7 +528,7 @@
           '</div>' +
         '</div>' +
 
-        '<div class="form-bloque">' +
+        '<div class="form-bloque" data-paso="entrega">' +
           '<h2>2 · Entrega</h2>' +
           '<div class="opciones">' +
             opcionEntrega('gran-asuncion', 'Gran Asunción', 'Asunción y alrededores · 24–48 h hábiles', true) +
@@ -539,7 +549,7 @@
 
         htmlPagos +
 
-        '<div class="form-bloque" data-confirmar>' +
+        '<div class="form-bloque" data-paso="confirmar" data-confirmar>' +
           '<h2>' + (metodos.length ? '4' : '3') + ' · Confirmá tu pedido</h2>' +
           '<div data-confirmar-cuerpo>' + bloqueConfirmar() + '</div>' +
         '</div>' +

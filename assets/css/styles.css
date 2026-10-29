@@ -1586,9 +1586,41 @@ p { color: var(--color-tinta); }
 }
 .confirmacion__acciones { display: flex; gap: var(--space-3); flex-wrap: wrap; justify-content: center; }
 
+/* --- EL ORDEN EN EL TELÉFONO  ·  29/10/2026 -------------------------------
+   En una pantalla ancha el resumen va al costado: mientras la persona llena
+   el formulario ve el total ahí al lado, y el cupón está pegado a ese número
+   porque es lo único que lo cambia.
+
+   En el teléfono no hay costado. La columna se apila y el resumen cae AL
+   FINAL, detrás de todo. Medido en un teléfono de 375 px: la página mide
+   4422 px y el total aparece recién a los 2562, DESPUÉS del botón de
+   confirmar. O sea que la persona llena cinco campos, elige entrega, elige
+   forma de pago y recién entonces se entera de cuánto tiene que pagar. Y el
+   cupón, que es justamente lo que podría abaratarlo, está enterrado en el
+   mismo lugar.
+
+   Acá el resumen sube al segundo puesto: datos, cuánto es y el cupón,
+   entrega, y después el resto. El cupón sigue pegado al total, que era el
+   motivo de ponerlo ahí, pero ahora los dos se ven antes de decidir.
+
+   CÓMO: `display: contents` en el envoltorio del formulario hace que sus
+   bloques pasen a ser hijos directos de la grilla, y recién ahí `order`
+   puede intercalar el resumen entre ellos. Sin eso el resumen solo podría ir
+   entero arriba o entero abajo, porque es hermano del envoltorio y no de los
+   bloques.
+
+   Los números de los títulos NO se tocan: el resumen no lleva número, así
+   que la cuenta que lee la persona sigue siendo 1, 2, 3, 4. */
 @media (max-width: 820px) {
   .checkout { grid-template-columns: 1fr; }
   .checkout .carrito__resumen { position: static; }
+
+  .checkout__form { display: contents; }
+  .checkout [data-paso="datos"]     { order: 1; }
+  .checkout .carrito__resumen       { order: 2; }
+  .checkout [data-paso="entrega"]   { order: 3; }
+  .checkout [data-paso="pago"]      { order: 4; }
+  .checkout [data-paso="confirmar"] { order: 5; }
 }
 @media (max-width: 480px) {
   .campos-grid { grid-template-columns: 1fr; }
