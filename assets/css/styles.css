@@ -1512,35 +1512,50 @@ p { color: var(--color-tinta); }
 .checkout__lateral { display: flex; flex-direction: column; gap: var(--space-4); position: sticky; top: 96px; }
 
 /* EL ZOCALO DE ACCESO DEL CHECKOUT  ·  29/10/2026
-   Un renglon, no una tarjeta. Quien ya tiene cuenta se ahorra escribir cinco
-   campos; quien no la tiene no tiene por que sentir que le estan pidiendo
-   una. Por eso no lleva borde ni fondo: es una ayuda al costado del camino,
-   no un paso del formulario. */
+   ---------------------------------------------------------------------------
+   Copiado del de Clasipar, que es lo que pidio Facundo: icono chico y la
+   palabra al lado, en gris oscuro. Sin borde, sin fondo, sin subrayado y sin
+   color de marca.
+
+   La primera version los hizo links naranjas subrayados y la segunda chips
+   con borde. Las dos se veian como un boton mas peleandole la atencion al
+   formulario. Esto no es un paso de la compra: es un atajo para quien ya
+   tiene cuenta, y tiene que leerse como un atajo.
+
+   Comprar sin cuenta sigue siendo el camino principal: por eso el texto de
+   la izquierda es una pregunta y no una instruccion. */
 .acceso {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
+  gap: var(--space-2) var(--space-4);
   padding: 0 var(--space-1);
   margin-bottom: calc(var(--space-5) * -1 + var(--space-3));
 }
 .acceso[hidden] { display: none; }
 .acceso__texto { font-size: var(--fs-sm); color: var(--color-tinta-suave); }
-.acceso__link {
+.acceso__botones { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-4); }
+
+.acceso__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: var(--fs-sm);
-  font-weight: 700;
-  color: var(--color-primario-texto);
-  text-decoration: underline;
+  font-weight: 600;
+  color: var(--color-tinta);
+  text-decoration: none;
 }
-.acceso__link:hover { color: var(--color-tinta); }
-/* El boton lo dibuja Google en un iframe y no se le puede dar estilo. Se lo
-   deja a su tamanio y se lo empuja al final del renglon, para que no pelee
-   con los dos links por el primer lugar. */
-.acceso__google { margin-left: auto; }
+.acceso__chip:hover { color: var(--color-primario-texto); }
+.acceso__chip svg { flex: none; opacity: .75; }
+
+/* El boton lo dibuja Google en un iframe y no se le puede dar estilo. Lo
+   unico que se puede hacer es pedirle el tamanio mas chico y dejarlo al
+   final del renglon, para que no compita con los dos atajos de al lado. */
+.acceso__google { display: inline-flex; align-items: center; }
 @media (max-width: 560px) {
-  /* En el telefono el boton de Google pasa a su propio renglon: al lado de
-     los links entra apretado y los parte en dos lineas. */
-  .acceso__google { margin-left: 0; width: 100%; }
+  /* En el telefono el renglon se parte: la pregunta arriba, los tres abajo. */
+  .acceso { gap: 6px var(--space-4); }
+  .acceso__texto { width: 100%; }
 }
 
 .form-bloque { border: 1px solid var(--color-linea); border-radius: var(--radio-lg); padding: var(--space-5); }
