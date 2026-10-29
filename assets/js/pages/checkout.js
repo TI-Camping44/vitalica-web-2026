@@ -1258,6 +1258,30 @@
     catch (e) { d = null; }
     if (!d) return;
 
+    /* LO GUARDADO POR UNA VERSIÓN VIEJA SE TIRA  ·  29/10/2026
+       ------------------------------------------------------------------
+       Hasta la 192 no se guardaba __auto, que es lo que dice qué campos
+       llenó el sistema. Sin esa lista, lo restaurado vuelve pareciendo
+       escrito a mano y queda intocable para siempre.
+
+       En la práctica: alguien con la pestaña abierta de antes del cambio
+       sigue viendo "Facundo" / "Gabriel Colman Vera" --el corte viejo del
+       nombre-- y nada lo corrige, porque corregirlo sería pisar lo que
+       parece haber escrito la persona. Le pasó a Facundo en su
+       computadora, y le va a pasar a cualquier cliente con una pestaña de
+       ayer.
+
+       No se tira TODO: se tiran solo los cuatro campos que el autollenado
+       deduce del documento. Lo demás --el documento, el teléfono, el
+       correo, la entrega-- lo escribió la persona y se conserva. Y como el
+       documento sobrevive, el autollenado vuelve a correr al abrir la
+       página y los rehace bien, con el corte de nombre corregido. La
+       persona no pierde nada y no tiene que cerrar ninguna pestaña. */
+    if (!d.__auto) {
+      ['nombre', 'apellido', 'ciudad', 'direccion'].forEach(function (k) { delete d[k]; });
+      d.__auto = [];
+    }
+
     Object.keys(d).forEach(function (k) {
       if (k.slice(0, 2) === '__') return;
       var campos = form.querySelectorAll('[name="' + k + '"]');
@@ -1290,6 +1314,13 @@
     var docOculto = form.querySelector('[name="documento"]');
     if (docOculto && docOculto.value) {
       docOculto.dispatchEvent(new Event('change', { bubbles: true }));
+      /* Y este otro despierta al autollenado por RUC, que escucha 'input'.
+         Hace falta porque el autollenado se engancha ANTES de que esto
+         corra: cuando él miró, el documento todavía estaba vacío. Sin este
+         aviso, una sesión restaurada a la que le faltan el nombre y el
+         apellido --las guardadas por una versión vieja, ver arriba-- se
+         quedaría con esos campos en blanco teniendo el documento cargado. */
+      docOculto.dispatchEvent(new Event('input', { bubbles: true }));
     }
 
     /* Que el resto de la pantalla se entere: los campos de direccion, los
