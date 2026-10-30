@@ -166,7 +166,13 @@ $odoo = [];
 if ($dentro) {
     try {
         require_once __DIR__ . '/db.php';
-        foreach (db_filas('SELECT numero, odoo_estado, odoo_id, odoo_nota, factura, factura_cdc
+        /* Los datos del cobro con tarjeta viajan en la misma consulta  ·  30/10/2026
+           Autorizacion, boleta, marca y tipo. Son los cuatro numeros con los
+           que se cruza un cobro contra la liquidacion de Bancard, y hasta hoy
+           estaban guardados pero no se veian en ninguna pantalla: salian solo
+           en los correos. Quien concilia los buscaba justo aca. */
+        foreach (db_filas('SELECT numero, odoo_estado, odoo_id, odoo_nota, factura, factura_cdc,
+                                  pago_tipo, pago_aut, pago_ticket, pago_marca, pago_tarjeta
                              FROM pedidos') as $f) {
             $odoo[(string)$f['numero']] = $f;
         }
@@ -407,6 +413,23 @@ function telWa(string $t): string {
   .factura__cdc{display:block;font-family:ui-monospace,Consolas,monospace;
                 font-size:11.5px;color:var(--tinta);word-break:break-all;margin-top:3px}
   .factura__ayuda{display:block;font-size:11.5px;color:var(--suave);margin-top:3px}
+
+  /* EL COBRO CON TARJETA. Verde, y acá sí corresponde: es plata que entró.
+     Mismo criterio que el correo de conciliación, que usa el mismo verde.
+
+     Los números van en monoespaciada y con botón de copiar porque su único
+     uso es cruzarlos contra la liquidación de Bancard: nadie los lee, los
+     copia. Un 0 y una O a ojo en una tipografía normal cuestan una tarde. */
+  .cobro{margin-top:8px;padding:9px 12px;border-radius:9px;
+         background:var(--verde-bg);border:1px solid rgba(31,157,87,.25);
+         font-size:13px;line-height:1.6;color:var(--verde)}
+  .cobro strong{display:block;font-size:13.5px}
+  .cobro__linea{display:block;color:var(--tinta)}
+  .cobro__eti{display:inline-block;min-width:88px;color:var(--suave);font-size:11.5px}
+  .cobro code{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;
+              background:#fff;padding:1px 6px;border-radius:5px;
+              border:1px solid var(--linea);color:var(--tinta)}
+  .cobro__ayuda{display:block;font-size:11.5px;color:var(--suave);margin-top:5px}
 
   .dato{margin-bottom:12px;line-height:1.65}
   .dato strong{display:block}
@@ -679,6 +702,55 @@ function telWa(string $t): string {
                     <span class="factura__ayuda">CDC · con este código el cliente
                       descarga su factura en el portal de la DNIT</span>
                   <?php endif; ?>
+                </div>
+              <?php endif; ?>
+
+              <?php
+                /* EL COBRO CON TARJETA  ·  30/10/2026
+                   ----------------------------------------------------------
+                   Estos cuatro datos ya se guardaban pero no se veian en
+                   ninguna pantalla: salian unicamente en los correos. Quien
+                   concilia los venia a buscar aca y no estaban.
+
+                   LO QUE MARCA UNA TARJETA ES LA AUTORIZACION. La tabla no
+                   guarda el medio de pago, y de todas formas eso diria lo que
+                   el cliente ELIGIO, no lo que de verdad se cobro. pago_aut lo
+                   llena unicamente api/bancard-confirmar.php y solo cuando
+                   Bancard aprobo: tenerlo ES haber cobrado.
+
+                   El CDC y la factura se muestran arriba a proposito, en su
+                   propio bloque: una cosa es que la plata entro y otra que el
+                   comprobante salio. Un cobro sin factura al lado se ve de
+                   lejos, que es justamente lo que queremos. */
+                $aut = trim((string)($fac['pago_aut'] ?? ''));
+                if ($aut !== ''):
+                  $marca   = trim(((string)($fac['pago_marca'] ?? '')) . ' ' . ((string)($fac['pago_tarjeta'] ?? '')));
+                  $tipoPag = (string)($fac['pago_tipo'] ?? '');
+                  $comoSeLlama = ['credit' => 'crédito', 'debit' => 'débito',
+                                  'account_debit' => 'débito en cuenta'][$tipoPag] ?? ($tipoPag ?: '—');
+                  /* El diario de Odoo donde cae, para que administracion no
+                     tenga que acordarse del mapeo. */
+                  $diario = $tipoPag === 'debit' ? 'Diario de Tarjetas de Débito'
+                                                 : 'Diario de Tarjetas de Crédito';
+              ?>
+                <div class="cobro">
+                  <strong>Cobrado con tarjeta<?= $fNum === '' ? ' · todavía sin factura' : '' ?></strong>
+                  <span class="cobro__linea"><?= h($marca ?: 'tarjeta') ?> · <?= h($comoSeLlama) ?></span>
+                  <span class="cobro__linea">
+                    <span class="cobro__eti">Autorización</span>
+                    <code><?= h($aut) ?></code>
+                    <button class="copiar" type="button" data-copiar="<?= h($aut) ?>">copiar</button>
+                  </span>
+                  <?php $tk = trim((string)($fac['pago_ticket'] ?? '')); if ($tk !== ''): ?>
+                    <span class="cobro__linea">
+                      <span class="cobro__eti">Boleta</span>
+                      <code><?= h($tk) ?></code>
+                      <button class="copiar" type="button" data-copiar="<?= h($tk) ?>">copiar</button>
+                    </span>
+                  <?php endif; ?>
+                  <span class="cobro__ayuda">En Odoo cae en el <?= h($diario) ?>.
+                    Bancard liquida después y neto de comisión: el depósito no
+                    coincide con la suma de los cobros.</span>
                 </div>
               <?php endif; ?>
             </div>
