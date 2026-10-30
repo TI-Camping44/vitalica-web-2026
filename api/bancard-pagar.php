@@ -152,8 +152,19 @@ if (!$r['ok'] || $r['process_id'] === '') {
        llega solo que no se pudo. Los mensajes de Bancard nombran claves y
        operaciones: no son para mostrarle a un cliente. */
     $carpeta = $cfg['carpeta_pedidos'] ?: (__DIR__ . '/almacen');
+    /* HORA DE ASUNCION  ·  30/10/2026
+       Esto decia date() y el servidor corre en UTC. api/bancard-confirmar.php
+       ya se habia corregido, asi que el MISMO archivo quedaba escrito con dos
+       relojes distintos: una linea de las 15:33 aparecia como 18:33 al lado de
+       otra de las 14:23 que si era la hora de aca. Para reconstruir un cobro
+       eso es peor que no tener la hora. */
+    try {
+        $cuando = (new DateTimeImmutable('now', new DateTimeZone('America/Asuncion')))->format('Y-m-d H:i:s');
+    } catch (Throwable $e) {
+        $cuando = date('Y-m-d H:i:s');
+    }
     @file_put_contents($carpeta . '/bancard.log',
-        '[' . date('Y-m-d H:i:s') . '] NO SE PUDO ABRIR EL PAGO · operacion '
+        '[' . $cuando . '] NO SE PUDO ABRIR EL PAGO · operacion '
         . $procesoId . ' · ' . $monto . ' · ' . $r['error'] . "\n",
         FILE_APPEND | LOCK_EX);
 
