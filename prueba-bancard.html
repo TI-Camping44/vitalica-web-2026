@@ -1,0 +1,81 @@
+<!doctype html>
+<!--
+  ============================================================================
+  VITALICA — prueba-bancard.html  ·  DONDE CAE UN COBRO DE PRUEBA
+  ----------------------------------------------------------------------------
+  A esta página vuelve Bancard después de un cobro de prueba de Gs. 1.000
+  (api/bancard-pagar.php, modo prueba). Antes no existía: el que probaba
+  terminaba en un 404 justo después de que le salieran mil guaraníes de la
+  tarjeta, que es el peor momento para ver una página de error.
+
+  NO ES PARA CLIENTES. No está enlazada desde ningún lado y no debería
+  aparecer en buscadores; de ahí el noindex.
+
+  SIN ARCHIVOS EXTERNOS, A PROPÓSITO. Si algo del sitio estuviera roto, esta
+  página tiene que seguir explicándose sola.
+
+  OJO: que diga "volviste" NO significa que el cobro salió bien. Bancard
+  devuelve al cliente acá tanto si aprobó como si rechazó. Lo único que
+  prueba de verdad que la cadena funciona es el correo de confirmación.
+  ============================================================================
+-->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Prueba de cobro · Vitalica</title>
+<style>
+  :root { --tinta:#16191D; --gris:#565C66; --borde:#E3E5E9; --naranja:#E8621D; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#F5F6F8; color:var(--tinta);
+         font-family: Arial, Helvetica, sans-serif; line-height:1.6;
+         display:flex; justify-content:center; padding:32px 16px; }
+  .caja { background:#fff; border-radius:12px; max-width:560px; width:100%;
+          padding:32px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .sub { color:var(--gris); font-size:13px; margin:0 0 24px; }
+  ol { padding-left:20px; margin:0; }
+  li { margin-bottom:14px; }
+  code { background:#F2F3F5; padding:2px 6px; border-radius:4px; font-size:13px; }
+  .nota { border-left:3px solid var(--naranja); background:#FFF7F2;
+          padding:12px 14px; border-radius:0 8px 8px 0; margin:24px 0 0;
+          font-size:14px; }
+  .pie { margin-top:24px; border-top:1px solid var(--borde); padding-top:16px;
+         font-size:12px; color:var(--gris); }
+  a { color:var(--naranja); }
+</style>
+</head>
+<body>
+  <div class="caja">
+    <h1>Volviste de Bancard</h1>
+    <p class="sub">Esta pantalla es sólo para probar el cobro. No es parte de la tienda.</p>
+
+    <div class="nota">
+      <strong>Que hayas llegado acá no quiere decir que el cobro salió bien.</strong>
+      Bancard te devuelve a esta página tanto si aprobó como si rechazó. Lo que
+      de verdad prueba que funciona es el correo.
+    </div>
+
+    <p style="margin:24px 0 10px"><strong>Qué mirar ahora, en este orden:</strong></p>
+    <ol>
+      <li><strong>El correo.</strong> Tiene que llegar uno con asunto
+          <em>"Cobro válido para un pedido que no existe"</em>. Suena mal pero
+          es la buena noticia: significa que Bancard golpeó nuestro servidor y
+          que la firma era válida. Un cobro de prueba no tiene pedido asociado,
+          por eso avisa eso.</li>
+      <li><strong>El portal de Bancard</strong>, en Traza de actividad: ahí
+          tiene que figurar la operación de Gs. 1.000.</li>
+      <li><strong><code>bancard.log</code></strong>, en la carpeta de datos del
+          servidor: queda escrita la línea con la autorización y la boleta.</li>
+    </ol>
+
+    <div class="pie">
+      Si no llegó ningún correo, la URL de confirmación del portal no está
+      llegando al servidor, y eso hay que resolverlo <em>antes</em> de cobrarle
+      a un cliente.<br><br>
+      <a href="index.html">Volver al sitio</a>
+    </div>
+  </div>
+</body>
+</html>

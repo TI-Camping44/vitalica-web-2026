@@ -60,11 +60,33 @@ $esPrueba = !empty($entrada['prueba']) || isset($_GET['prueba']);
 $sitio = 'https://' . ($_SERVER['HTTP_HOST'] ?? 'vitalica.com.py');
 
 if ($esPrueba) {
-    /* --- Modo prueba, solo en staging --------------------------------------- */
+    /* --- Modo prueba ---------------------------------------------------------
+       En staging entra cualquiera: ahi no hay plata de por medio.
+
+       EN PRODUCCION HACE FALTA LA CLAVE  ·  30/10/2026
+       ----------------------------------------------------------------------
+       Antes esto estaba cerrado en produccion, y el motivo era bueno: una
+       puerta que cobra sin pedido no puede quedar abierta a cualquiera.
+
+       Pero dejo sin forma de probar lo unico que NO se puede probar de otra
+       manera: que las claves de produccion anden y que Bancard de verdad
+       golpee nuestra URL de confirmacion. La alternativa era cobrarse a uno
+       mismo un pedido entero --360.000 en la primera prueba-- y eso termina
+       en que no se prueba.
+
+       Con la clave, el cobro de prueba es de Gs. 1.000 y lo dispara solo
+       quien tiene el config.php del servidor. Es la misma clave que protege
+       api/bancard-diagnostico.php: una sola cosa que cuidar, no dos.
+
+       Y el riesgo de que se filtre es chico y al reves de lo habitual: quien
+       la use se estaria cobrando a si mismo Gs. 1.000 a favor de Vitalica. */
     if ($b['entorno'] !== 'staging') {
-        http_response_code(403);
-        echo json_encode(['ok' => false, 'error' => 'prueba_solo_en_staging']);
-        exit;
+        $clave = (string)($entrada['clave'] ?? $_GET['clave'] ?? '');
+        if ($b['diagnostico_clave'] === '' || !hash_equals($b['diagnostico_clave'], $clave)) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'prueba_necesita_clave']);
+            exit;
+        }
     }
     /* El numero de operacion sale del reloj: Bancard rechaza uno repetido y
        aca no hay fila de pedido de donde sacarlo. Los ids reales son chicos

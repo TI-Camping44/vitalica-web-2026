@@ -287,8 +287,19 @@ try {
         anotar($carpeta, 'SIN PEDIDO · llego una confirmacion valida para el id '
              . $procesoId . ' y no existe esa fila. REVISAR A MANO.');
 
+        /* UN COBRO DE PRUEBA NO TIENE PEDIDO, Y ESO ES NORMAL.
+           api/bancard-pagar.php arma el numero de operacion de las pruebas
+           con un '9' adelante del reloj, asi que son de diez digitos. Los
+           pedidos de verdad son ids autoincrementales: numeros chicos.
+
+           Sin esta distincion, cada prueba de Gs. 1.000 manda un correo
+           diciendo "cobro sin pedido, revisar", que es justo la clase de
+           falsa alarma que hace que despues nadie mire los avisos de verdad. */
+        $esPrueba = $procesoId >= 9000000000;
+
         avisarIncidente($cfg, $carpeta, 'sin_pedido', [
-            'N° de operación' => (string)$procesoId,
+            'N° de operación' => (string)$procesoId
+                               . ($esPrueba ? '  (parece un cobro DE PRUEBA)' : ''),
             'Importe'         => avisoGs($monto),
             'Resultado'       => $aprobada ? 'APROBADA' : 'rechazada',
             'Autorización'    => $autoriz !== '' ? $autoriz : '—',
