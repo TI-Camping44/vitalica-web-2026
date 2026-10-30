@@ -881,7 +881,20 @@
      que es lo habitual aca. Si sale mal, la persona lo corrige y su
      correccion no se vuelve a pisar. */
   function partirNombreCompleto(entero) {
-    var p = String(entero || '').trim().split(/\s+/).filter(Boolean);
+    var entrada = String(entero || '').trim();
+
+    /* Misma regla que assets/js/ruc-autollenar.js, y por el mismo motivo: si
+       el nombre viene como "APELLIDO, NOMBRE" --así lo escribe el padrón de
+       la DNIT y así quedaron cargados varios contactos de Odoo-- la coma dice
+       exactamente dónde cortar y no hay que adivinar nada. */
+    var coma = entrada.indexOf(',');
+    if (coma > 0) {
+      var apellido = entrada.slice(0, coma).trim();
+      var nombre   = entrada.slice(coma + 1).trim();
+      if (apellido !== '' && nombre !== '') return [nombre, apellido];
+    }
+
+    var p = entrada.split(/\s+/).filter(Boolean);
     if (p.length === 0) return ['', ''];
     if (p.length === 1) return [p[0], ''];
     if (p.length === 2) return [p[0], p[1]];

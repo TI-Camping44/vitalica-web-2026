@@ -66,6 +66,24 @@ function ruc_responder(array $d, int $codigo = 200): void
     exit;
 }
 
+/* LA HORA DEL REGISTRO, EN HORA DE ACÁ  ·  30/10/2026
+   ---------------------------------------------------------------------------
+   Esto decía date('c'), y el servidor corre en UTC: cada línea quedaba
+   anotada tres horas adelantada. Es el mismo error que el 29/10 hizo que un
+   corte de cobros dijera que un pago de las 18:52 había entrado a las 21:52.
+
+   Un registro que se mira cuando algo anduvo mal es justo donde la hora tiene
+   que estar bien: si alguien barre RUC a las once de la noche, estas líneas
+   son la única forma de saber cuándo fue. */
+function ruc_cuando(): string
+{
+    try {
+        return (new DateTimeImmutable('now', new DateTimeZone('America/Asuncion')))->format('c');
+    } catch (Throwable $e) {
+        return date('c');
+    }
+}
+
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
     ruc_responder(['ok' => false, 'error' => 'metodo'], 405);
 }
@@ -135,7 +153,7 @@ $ultimaHora = count(array_filter($marcas, fn($t) => ($ahora - (int)$t) < 3600));
 
 if ($ultimaHora >= RUC_POR_HORA || count($marcas) >= RUC_POR_DIA) {
     @file_put_contents($carpeta . '/ruc-consultas.log',
-        date('c') . " · $ip · $ruc · TOPE ("
+        ruc_cuando() . " · $ip · $ruc · TOPE ("
         . ($ultimaHora >= RUC_POR_HORA ? 'por hora' : 'por día') . ")\n",
         FILE_APPEND | LOCK_EX);
     ruc_responder(['ok' => false, 'error' => 'tope',
@@ -158,7 +176,7 @@ $datos = fuente_clientes();
 
 if (!$datos) {
     @file_put_contents($carpeta . '/ruc-consultas.log',
-        date('c') . " · $ip · $ruc · SIN COPIA\n", FILE_APPEND | LOCK_EX);
+        ruc_cuando() . " · $ip · $ruc · SIN COPIA\n", FILE_APPEND | LOCK_EX);
     ruc_responder(['ok' => true, 'hay' => false]);
 }
 
@@ -172,11 +190,79 @@ if (!$fila && $indice === 'ci' && is_array($datos)) {
     }
 }
 
+/* --- Y SI NO ES CLIENTE, EL PADRÓN DE LA DNIT  ·  30/10/2026 ---------------
+   ---------------------------------------------------------------------------
+   Hasta hoy la respuesta terminaba acá: si el RUC no estaba entre los 8.555
+   contactos de Odoo, no se autocompletaba nada. La queja fue literal: "¿por
+   qué si es un RUC que no está en Odoo no autocompleta?". Y tenía razón: el
+   que todavía no es cliente es justo el que queremos que compre.
+
+   Ahora se mira el listado público de la DNIT —896 mil RUC activos, con razón
+   social y dígito verificador— que vive en dos archivos al lado de la copia de
+   Odoo. Ver api/padron-ruc.php.
+
+   SE INTENTÓ PRIMERO POR ODOO Y NO SE PUDO. Odoo tiene un botón "Obtener
+   nombre DNIT" que hace exactamente esto. Se investigó el 30/10/2026: pide el
+   certificado digital de firma electrónica desbloqueado con su contraseña, y
+   además habría que pasar por el puente de Apps Script, que tarda entre 4 y 14
+   segundos. Guardar la contraseña de la llave que firma las facturas para
+   completar un campo de un formulario no se justifica. El padrón tarda 0,2 ms.
+
+   NO ES LO MISMO QUE SER CLIENTE, Y LA RESPUESTA LO DICE. Del padrón salen
+   solo el nombre y el dígito: ciudad y dirección no están ahí, y 'especial' es
+   false porque un precio acordado solo existe si hay ficha en Odoo. Por eso
+   viaja 'fuente', y la pantalla puede decir una cosa a un cliente y otra a
+   quien todavía no lo es.
+
+   SOBRE LA PRIVACIDAD. El padrón incluye personas físicas, no solo empresas.
+   Pero es un listado que la DNIT publica para que cualquiera se lo descargue
+   entero: acá no se revela nada que no esté ya disponible. Los topes por IP y
+   el registro de más arriba siguen valiendo igual, y son los que impiden que
+   esto se use para barrer.
+   --------------------------------------------------------------------------- */
+require_once __DIR__ . '/padron-ruc.php';
+
+/* La llave del padrón es el número sin el verificador. */
+$base = $indice === 'rucs' ? explode('-', $clave)[0] : $clave;
+
+$delPadron = !$fila ? padron_buscar($carpeta, $base) : null;
+
+/* EL DÍGITO VERIFICADOR, TAMBIÉN PARA LOS QUE SÍ SON CLIENTES.
+   La copia de Odoo guarda el RUC con guión —"80003723-5"— así que de ahí sale
+   solo. Pero quien eligió "Cédula" se buscó por el número pelado y no hay de
+   dónde sacarlo: para ese caso se mira el padrón, que cuesta 0,2 ms. Así el
+   cuadrito del verificador se completa siempre que se pueda. */
+$dv = '';
+if ($fila) {
+    if ($indice === 'rucs' && strpos($clave, '-') !== false) {
+        $dv = substr($clave, strpos($clave, '-') + 1);
+    } else {
+        $enPadron = padron_buscar($carpeta, $base);
+        if ($enPadron) $dv = $enPadron['dv'];
+    }
+} elseif ($delPadron) {
+    $dv = $delPadron['dv'];
+}
+
 @file_put_contents($carpeta . '/ruc-consultas.log',
-    date('c') . " · $ip · $ruc · " . ($fila ? 'encontrado' : 'no existe') . "\n",
+    ruc_cuando() . " · $ip · $ruc · "
+    . ($fila ? 'cliente' : ($delPadron ? 'padrón DNIT' : 'no existe')) . "\n",
     FILE_APPEND | LOCK_EX);
 
-if (!$fila) ruc_responder(['ok' => true, 'hay' => false]);
+if (!$fila && !$delPadron) ruc_responder(['ok' => true, 'hay' => false]);
+
+if (!$fila) {
+    ruc_responder([
+        'ok'        => true,
+        'hay'       => true,
+        'nombre'    => $delPadron['nombre'],
+        'dv'        => $dv,
+        'ciudad'    => '',
+        'direccion' => '',
+        'especial'  => false,
+        'fuente'    => 'dnit',
+    ]);
+}
 
 /* Se nombran los campos uno por uno y no se devuelve $fila entera. Si algún día
    alguien agrega el teléfono a la copia, acá no sale solo.
@@ -203,7 +289,9 @@ ruc_responder([
     'ok'        => true,
     'hay'       => true,
     'nombre'    => (string)($fila['n'] ?? ''),
+    'dv'        => $dv,
     'ciudad'    => (string)($fila['c'] ?? ''),
     'direccion' => (string)($fila['d'] ?? ''),
     'especial'  => trim((string)($fila['l'] ?? '')) !== '',
+    'fuente'    => 'clientes',
 ]);

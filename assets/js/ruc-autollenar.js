@@ -71,7 +71,29 @@
      Por eso importa lo otro que se arregló el mismo día: si la persona lo
      corrige a mano, su corrección queda y no se vuelve a pisar. */
   function partirNombre(entero) {
-    var p = String(entero || '').trim().split(/\s+/).filter(Boolean);
+    var entrada = String(entero || '').trim();
+
+    /* SI VIENE CON COMA, NO HAY NADA QUE ADIVINAR  ·  30/10/2026
+       ----------------------------------------------------------------------
+       El padrón de la DNIT escribe a las personas como "APELLIDO, NOMBRE":
+
+         CAÑETE GONZALEZ, JUANA DEL CARMEN  ->  "Juana del Carmen" / "Cañete González"
+
+       El 89% de los 896 mil registros viene así. Esa coma es exactamente el
+       dato que a la regla de abajo le falta, y la vuelve innecesaria: donde
+       hay coma no se apuesta, se lee.
+
+       Ojo con el orden: a la izquierda va el APELLIDO y a la derecha el
+       nombre, al revés de como se escribe al hablar. Invertirlo acá le pone
+       el apellido en el campo del nombre a ocho de cada diez personas. */
+    var coma = entrada.indexOf(',');
+    if (coma > 0) {
+      var apellido = entrada.slice(0, coma).trim();
+      var nombre   = entrada.slice(coma + 1).trim();
+      if (apellido !== '' && nombre !== '') return [nombre, apellido];
+    }
+
+    var p = entrada.split(/\s+/).filter(Boolean);
     if (p.length === 0) return ['', ''];
     if (p.length === 1) return [p[0], ''];
     if (p.length === 2) return [p[0], p[1]];
@@ -114,7 +136,7 @@
       aviso = null;
     }
 
-    function mostrarAviso(razonSocial, especial) {
+    function mostrarAviso(razonSocial, especial, fuente) {
       quitarAviso();
       var ancla = o.dondeAvisar || o.inpDoc;
       aviso = document.createElement('p');
@@ -125,8 +147,23 @@
          con dos puntos se ve a un metro de distancia. */
       var nombre = String(razonSocial || '').trim();
       var cierre = /[.!?]$/.test(nombre) ? '' : '.';
-      var html = 'Te reconocimos: <strong>' + texto(nombre) + '</strong>' + cierre +
-                 ' Revisá que los datos estén bien.';
+
+      /* "TE RECONOCIMOS" SOLO SI DE VERDAD LO CONOCEMOS  ·  30/10/2026
+         --------------------------------------------------------------------
+         Desde hoy el nombre puede venir de dos lugares: de la ficha del
+         cliente en Odoo, o del padrón público de la DNIT. Decirle "te
+         reconocimos" a alguien que nunca nos compró es mentira, y además
+         queda raro: la persona sabe que es la primera vez que entra y que la
+         web la salude por su nombre asusta más de lo que ayuda.
+
+         Entonces se dice de dónde salió el dato. Al cliente se lo reconoce;
+         al que todavía no lo es se le explica, y de paso se entiende por qué
+         aparecieron su nombre y no su dirección. */
+      var html = fuente === 'dnit'
+        ? 'Según la DNIT, ese RUC figura a nombre de <strong>' + texto(nombre) + '</strong>' +
+          cierre + ' Completá el resto de los datos.'
+        : 'Te reconocimos: <strong>' + texto(nombre) + '</strong>' + cierre +
+          ' Revisá que los datos estén bien.';
 
       /* PRECIO ESPECIAL: SE AVISA, NO SE MUESTRA  ·  19/10/2026
          --------------------------------------------------------------------
@@ -228,7 +265,7 @@
           poner(destinos.ciudad,    d.ciudad);
           poner(destinos.direccion, d.direccion);
 
-          mostrarAviso(d.nombre, !!d.especial);
+          mostrarAviso(d.nombre, !!d.especial, d.fuente);
 
           /* Y SE AVISA AFUERA  ·  21/10/2026
              ------------------------------------------------------------
