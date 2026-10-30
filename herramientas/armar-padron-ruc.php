@@ -159,7 +159,26 @@ function leerRenglon(string $linea): ?array
     if (!preg_match('/^\d{1,8}$/', $ruc)) return null;
     if (!preg_match('/^\d$/', $dv)) return null;
 
-    return [$ruc, $dv, trim($nombre), $estado];
+    /* LOS SEPARADORES QUE SOBRAN  ·  30/10/2026
+       ------------------------------------------------------------------
+       Unos pocos renglones traen un campo VACÍO de más en el medio, y al
+       volver a unir el nombre ese separador queda pegado. Salió en la
+       primera prueba contra el sitio en vivo: el RUC 80099501 devolvía
+       "ROAL GROUP SOCIEDAD ANONIMA|". En todo el padrón activo son cinco.
+
+       Ningún nombre empieza ni termina con una barra, ni lleva una pegada
+       a una coma, así que esos tres casos se limpian sin dudar.
+
+       Una barra en MEDIO de una palabra no se toca: "M|LLER" era una "Ü"
+       que se rompió al exportar, y no sabemos qué carácter era. Inventarlo
+       es peor que mostrarlo roto.
+
+       api/padron-ruc.php hace esta misma limpieza al leer, por si queda un
+       archivo armado antes de este arreglo. */
+    $nombre = preg_replace('/\|(?=\s*,)/', '', $nombre);
+    $nombre = trim(trim($nombre), '| ');
+
+    return [$ruc, $dv, $nombre, $estado];
 }
 
 /* ---------------------------------------------------------------------------
