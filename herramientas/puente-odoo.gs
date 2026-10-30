@@ -665,6 +665,29 @@ function puenteEmpujarPedidos() {
             'El pedido entro a Odoo como ' + nombre + ' pero NO se facturo: ' + mf +
             ' — hay que terminarlo a mano', Date.now() - tf);
           Logger.log('    NO SE FACTURO: ' + mf);
+
+          /* Y SE LE AVISA A ALGUIEN  ·  30/10/2026
+             ----------------------------------------------------------------
+             Hasta hoy esto terminaba aca: el renglon rojo en la planilla y el
+             Logger. Las dos cosas hay que ir a mirarlas. El 29/10 se cobro un
+             pedido que no se facturo y nos enteramos al dia siguiente,
+             buscandolo.
+
+             Un pedido cobrado que no se factura tiene que gritar. El correo
+             lo manda la web --ahi estan el SMTP y la lista de destinatarios,
+             y una segunda lista aca seria otra cosa que queda vieja--, asi
+             que lo unico que hace el puente es contarselo.
+
+             Va dentro de su propio try: si avisar falla, el pedido siguiente
+             tiene que procesarse igual. Lo peor que puede pasar es quedarnos
+             sin el aviso, y para eso esta el corte de dos veces al dia. */
+          try {
+            puenteWebPost_(url, { secreto: sec, accion: 'sin_factura',
+                                  numero: ped.numero, nota: mf,
+                                  odoo_nombre: nombre });
+          } catch (ea) {
+            Logger.log('    (ademas, no se pudo avisar: ' + ea + ')');
+          }
         }
       }
     } catch (err) {

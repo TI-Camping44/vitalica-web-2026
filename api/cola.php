@@ -2,11 +2,13 @@
 /* ============================================================================
    VITALICA — api/cola.php  ·  LOS PEDIDOS QUE ESPERAN IR A ODOO
    ----------------------------------------------------------------------------
-   Lo llama el Apps Script cada cinco minutos. Tres acciones:
+   Lo llama el Apps Script cada cinco minutos. Cuatro acciones:
 
        GET  ?accion=pendientes&secreto=...   → los pedidos sin mandar
        POST  accion=hecho   numero, odoo_id  → quedó creado en Odoo
        POST  accion=error   numero, nota     → falló, y por qué
+       POST  accion=sin_factura  numero, nota, odoo_nombre
+                                             → entró a Odoo pero no se facturó
 
    POR QUÉ LA FLECHA VA AL REVÉS
    -----------------------------
@@ -82,6 +84,45 @@ function cola_leer_archivo(string $carpeta): array
         }
     }
     return $p;
+}
+
+/* EL AVISO DE QUE UN COBRO QUEDO SIN FACTURA  ·  30/10/2026
+   ---------------------------------------------------------------------------
+   Lo llaman los dos caminos por los que un pedido pagado puede quedarse sin
+   comprobante: el que entro a Odoo y no se facturo, y el que no llego a
+   entrar. Esta una sola vez para que los dos manden exactamente lo mismo.
+
+   SOLO PARA LOS QUE PAGARON CON TARJETA. A los demas los cobra administracion
+   cuando el pedido se concreta, asi que un pedido que no entro a Odoo es una
+   molestia, no un problema de plata. Con tarjeta la plata YA salio de la
+   cuenta del cliente: ahi la falta de factura es deuda nuestra con el, y con
+   la DNIT.
+
+   Y SOLO SI TODAVIA NO TIENE FACTURA. Si alguien ya la termino a mano entre
+   el fallo y esta llamada, no hay nada que avisar.
+
+   Devuelve true si mando algo. Nunca interrumpe: el puente tiene que poder
+   seguir con los otros pedidos aunque el correo falle. */
+function cola_avisar_sin_factura(array $cfg, string $numero, string $motivo, string $odoo = ''): bool
+{
+    if (!($cfg['bancard']['emails_tarjeta'] ?? [])) return false;
+
+    $p = db_fila(
+        "SELECT p.numero, p.total, p.email, p.resumen, p.creado,
+                p.pago_aut, p.pago_ticket, p.pago_marca, p.pago_tarjeta,
+                c.nombre AS cliente_nombre
+           FROM pedidos p
+           LEFT JOIN clientes c ON c.id = p.cliente_id
+          WHERE p.numero = ? AND p.pago_aut <> '' AND p.factura = ''",
+        [$numero]);
+    if (!$p) return false;
+
+    require_once __DIR__ . '/aviso-cobro.php';
+    try {
+        return avisoCobroSinFactura($cfg, $p, $motivo, $odoo);
+    } catch (Throwable $e) {
+        return false;
+    }
 }
 
 switch ($accion) {
@@ -358,11 +399,51 @@ switch ($accion) {
         $nota   = mb_substr(trim((string)($entra['nota'] ?? '')), 0, 255);
         if ($numero === '') cola_responder(['ok' => false, 'error' => 'Falta el número'], 400);
 
+        /* SE AVISA LA PRIMERA VEZ Y NO EN CADA REINTENTO  ·  30/10/2026
+           --------------------------------------------------------------------
+           Este pedido vuelve a intentarse cada cinco minutos, para siempre, y
+           cada intento fallido pasa por acá. Avisar en todos sería mandar doce
+           correos por hora del mismo problema, y un aviso que llega doce veces
+           por hora deja de leerse: la próxima vez que pase algo de verdad, ya
+           nadie mira esa casilla.
+
+           Por eso se mira el estado ANTERIOR. Si ya estaba en 'error', esto es
+           un reintento y no una noticia. Si vuelve a fallar después de haber
+           andado, eso sí es noticia y vuelve a avisar. */
+        $estabaEnError = db_valor('SELECT odoo_estado FROM pedidos WHERE numero = ?',
+                                  [$numero]) === 'error';
+
         /* Queda en 'error' pero se vuelve a intentar: la mayoría de los fallos
            son pasajeros. Lo que cambia es que la nota queda a la vista. */
         db_consulta("UPDATE pedidos SET odoo_estado = 'error', odoo_nota = ? WHERE numero = ?",
                     [$nota, $numero]);
+
+        if (!$estabaEnError) cola_avisar_sin_factura($cfg, $numero, $nota);
+
         cola_responder(['ok' => true]);
+    }
+
+    /* EL PEDIDO ENTRO A ODOO PERO NO SE PUDO FACTURAR  ·  30/10/2026
+       ------------------------------------------------------------------------
+       Este es el caso del 29/10: se cobró, la venta se creó, y publicar la
+       factura falló. No es 'error' --la venta existe y el pedido NO tiene que
+       volver a la cola, porque volvería a crearse duplicada-- pero tampoco es
+       un final feliz.
+
+       Se guarda el motivo en odoo_nota, donde el panel ya lo muestra, y se
+       avisa. El estado queda en 'hecho': lo que falta es la factura, no el
+       pedido. */
+    case 'sin_factura': {
+        $numero = preg_replace('/[^A-Za-z0-9\-]/', '', (string)($entra['numero'] ?? ''));
+        $nota   = mb_substr(trim((string)($entra['nota'] ?? '')), 0, 255);
+        $odoo   = mb_substr(trim((string)($entra['odoo_nombre'] ?? '')), 0, 40);
+        if ($numero === '') cola_responder(['ok' => false, 'error' => 'Falta el número'], 400);
+
+        db_consulta('UPDATE pedidos SET odoo_nota = ? WHERE numero = ?',
+                    ['Sin facturar: ' . $nota, $numero]);
+
+        $mandado = cola_avisar_sin_factura($cfg, $numero, $nota, $odoo);
+        cola_responder(['ok' => true, 'avisado' => $mandado]);
     }
 }
 

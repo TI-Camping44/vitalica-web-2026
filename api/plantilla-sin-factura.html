@@ -1,0 +1,133 @@
+<!doctype html>
+<!--
+  ============================================================================
+  VITALICA — Un cobro que quedó sin factura (el aviso que grita)
+  ============================================================================
+  La usa api/aviso-cobro.php. Sale cuando el dinero ya entró y el comprobante
+  no salió. Es el único correo del sistema que pide que alguien haga algo.
+
+  POR QUÉ EXISTE. El 29/10/2026 entró el primer cobro con tarjeta de verdad.
+  Se cobró bien y la factura quedó en borrador por un contacto mal cargado.
+  Nadie se enteró: el error se escribió en una planilla que nadie mira en el
+  momento. Un pedido cobrado que no se factura tiene que gritar, no susurrar.
+
+  NO ES UN CORREO PARA EL CLIENTE. Va a quien concilia y a quien puede entrar
+  a Odoo a terminarlo. Lleva el motivo técnico a propósito: sin el motivo,
+  avisar sirve de poco.
+
+  ROJO Y NO VERDE. El de cobro conseguido es verde #1F9D57; este es
+  #D64545, el mismo rojo que la web ya usa para lo que está mal. En una
+  bandeja con varios correos iguales, el color es lo primero que se lee.
+
+  LO QUE HAY ENTRE LLAVES SE REEMPLAZA SOLO:
+    {{IMPORTE}}     Gs. 360.000  — lo que YA se le cobró al cliente
+    {{NUMERO}}      número de pedido (VIT-261029-7637)
+    {{FECHA}}       29/10/2026 18:52, hora de Asunción
+    {{ODOO}}        la venta en Odoo (S01242), o "no llegó a crearse"
+    {{MOTIVO}}      lo que contestó Odoo, tal cual
+    {{QUEHACER}}    la frase de qué hay que hacer, según el caso
+    {{CLIENTE}}     nombre, o el correo si es invitado sin ficha
+    {{CORREO}}      correo del cliente (vacío si ya salió como {{CLIENTE}})
+    {{COMPRA}}      resumen de lo que compró
+    {{TARJETA}}     VISA 490786******0016
+    {{AUTORIZA}}    929801
+    {{BOLETA}}      2119277978
+
+  Tablas y estilos en línea, igual que las otras plantillas y por el mismo
+  motivo: Outlook descarta las hojas de estilo. Sin imágenes, que la mayoría
+  de las casillas bloquea por defecto.
+  ============================================================================
+-->
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#F5F6F8;font-family:Arial,Helvetica,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F5F6F8;padding:24px 12px">
+<tr><td align="center">
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden">
+
+    <tr><td style="background:#D64545;padding:22px 32px;text-align:center">
+      <div style="color:#ffffff;font-size:13px;letter-spacing:2px;font-weight:bold">COBRADO Y SIN FACTURAR</div>
+      <div style="color:#ffffff;font-size:11px;opacity:.85;margin-top:3px">VITALICA &middot; WEB</div>
+    </td></tr>
+
+    <!-- Primero el importe, porque es plata del cliente que ya salió de su
+         tarjeta. Lo demás es contexto. -->
+    <tr><td style="padding:26px 32px 6px;text-align:center">
+      <div style="color:#565C66;font-size:12px;letter-spacing:1px;font-weight:bold">YA SE LE COBR&Oacute; AL CLIENTE</div>
+      <div style="color:#16191D;font-size:30px;font-weight:bold;margin-top:6px">{{IMPORTE}}</div>
+      <div style="color:#565C66;font-size:13px;margin-top:6px">{{FECHA}}</div>
+    </td></tr>
+
+    <!-- Qué hacer, antes que el detalle técnico: quien abre esto a las once
+         de la noche necesita saber qué se espera de él, no leer un rastro. -->
+    <tr><td style="padding:18px 32px 4px">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FDF0F0;border-radius:8px">
+        <tr><td style="padding:15px 16px">
+          <div style="color:#A32C2C;font-size:11px;letter-spacing:1px;font-weight:bold">QU&Eacute; HAY QUE HACER</div>
+          <div style="color:#16191D;font-size:14px;line-height:1.6;margin-top:5px">{{QUEHACER}}</div>
+        </td></tr>
+      </table>
+    </td></tr>
+
+    <tr><td style="padding:18px 32px 4px">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E3E5E9;border-radius:8px">
+        <tr>
+          <td width="50%" style="padding:13px 16px;border-bottom:1px solid #EFF0F3">
+            <div style="color:#565C66;font-size:11px;letter-spacing:1px;font-weight:bold">PEDIDO</div>
+            <div style="color:#16191D;font-size:14px;font-weight:bold;margin-top:3px">{{NUMERO}}</div>
+          </td>
+          <td width="50%" style="padding:13px 16px;border-bottom:1px solid #EFF0F3">
+            <div style="color:#565C66;font-size:11px;letter-spacing:1px;font-weight:bold">EN ODOO</div>
+            <div style="color:#16191D;font-size:14px;font-weight:bold;margin-top:3px">{{ODOO}}</div>
+          </td>
+        </tr>
+        <tr><td colspan="2" style="padding:13px 16px">
+          <div style="color:#565C66;font-size:11px;letter-spacing:1px;font-weight:bold">LO QUE CONTEST&Oacute; ODOO</div>
+          <div style="color:#A32C2C;font-size:12px;font-family:Consolas,monospace;line-height:1.5;word-break:break-word;margin-top:4px">{{MOTIVO}}</div>
+        </td></tr>
+      </table>
+    </td></tr>
+
+    <tr><td style="padding:18px 32px 0">
+      <div style="color:#565C66;font-size:12px;letter-spacing:1px;font-weight:bold;margin-bottom:6px">CLIENTE</div>
+      <div style="color:#16191D;font-size:14px;font-weight:bold">{{CLIENTE}}</div>
+      <div style="color:#8A9099;font-size:12px;margin-top:2px">{{CORREO}}</div>
+      <div style="color:#565C66;font-size:13px;line-height:1.5;margin-top:8px">{{COMPRA}}</div>
+    </td></tr>
+
+    <!-- Los datos del cobro van igual que en el correo verde: si hay que
+         reclamar, anular o cuadrar, son estos tres números. -->
+    <tr><td style="padding:18px 32px 4px">
+      <div style="color:#565C66;font-size:12px;letter-spacing:1px;font-weight:bold;margin-bottom:10px">EL COBRO, QUE S&Iacute; SE HIZO</div>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E3E5E9;border-radius:8px">
+        <tr>
+          <td style="padding:11px 14px;color:#565C66;font-size:13px;border-bottom:1px solid #EFF0F3">Tarjeta</td>
+          <td style="padding:11px 14px;text-align:right;color:#16191D;font-size:13px;font-weight:bold;border-bottom:1px solid #EFF0F3">{{TARJETA}}</td>
+        </tr>
+        <tr>
+          <td style="padding:11px 14px;color:#565C66;font-size:13px;border-bottom:1px solid #EFF0F3">N&uacute;mero de autorizaci&oacute;n</td>
+          <td style="padding:11px 14px;text-align:right;color:#16191D;font-size:14px;font-weight:bold;font-family:Consolas,monospace;border-bottom:1px solid #EFF0F3">{{AUTORIZA}}</td>
+        </tr>
+        <tr>
+          <td style="padding:11px 14px;color:#565C66;font-size:13px">N&uacute;mero de boleta</td>
+          <td style="padding:11px 14px;text-align:right;color:#16191D;font-size:14px;font-weight:bold;font-family:Consolas,monospace">{{BOLETA}}</td>
+        </tr>
+      </table>
+    </td></tr>
+
+    <tr><td style="padding:20px 32px 26px">
+      <div style="border-top:1px solid #EFF0F3;padding-top:14px;color:#8A9099;font-size:11px;line-height:1.6">
+        Lo manda sola la web de Vitalica. Sale una vez por pedido: si el cobro
+        sigue sin factura, vuelve a aparecer en el resumen de cobros, que
+        llega dos veces al d&iacute;a.<br>
+        Cuando alguien termine la factura en Odoo, el aviso verde de ese cobro
+        sale solo, con el n&uacute;mero y el CDC.
+      </div>
+    </td></tr>
+
+  </table>
+
+</td></tr>
+</table>
+</body></html>

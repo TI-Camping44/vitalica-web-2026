@@ -85,9 +85,14 @@ function avisoPlantilla(string $archivo, array $datos): string {
     $tpl = (string)preg_replace_callback('/<!--.*?-->/s',
         fn($m) => strpos($m[0], '{{') === false ? $m[0] : '', $tpl);
 
+    /* Estas dos llegan ya armadas en HTML desde PHP; el resto es texto y se
+       escapa. La lista es corta y explicita a proposito: el dia que alguien
+       agregue una tercera, que tenga que venir hasta aca y pensarlo. */
+    $crudas = ['FILAS', 'ALERTA'];
+
     $rem = [];
     foreach ($datos as $k => $v) {
-        $rem['{{' . $k . '}}'] = ($k === 'FILAS')   // las filas ya vienen armadas
+        $rem['{{' . $k . '}}'] = in_array($k, $crudas, true)
             ? (string)$v
             : htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
     }
@@ -152,6 +157,94 @@ function avisoCobroIndividual(array $cfg, array $p): bool {
 }
 
 
+
+/* --- EL AVISO DE QUE ALGO QUEDO A MEDIAS -----------------------------------
+   30/10/2026
+
+   Los otros dos avisos cuentan lo que salio bien. Este cuenta lo unico que
+   no puede quedar callado: la plata entro y el comprobante no salio.
+
+   POR QUE HIZO FALTA. El 29/10 entro el primer cobro con tarjeta de verdad.
+   Se cobro, el pedido entro a Odoo, y la factura quedo en borrador porque el
+   contacto estaba mal cargado. El error se escribio en la planilla del puente
+   --'NO SE FACTURO: ...'-- y ahi se quedo. Nadie lo vio hasta el dia
+   siguiente, buscandolo a proposito.
+
+   La causa de aquel caso ya se arreglo. Esto es para el proximo motivo, que
+   va a ser otro: un producto sin codigo, Odoo caido, un timbrado vencido. No
+   se puede prever cual, si se puede prever que va a pasar.
+
+   $p es una fila de 'pedidos' con el cliente ya resuelto.
+   $motivo es lo que contesto Odoo, tal cual.
+   $odoo es el nombre de la venta (S01242) o vacio si no llego a crearse. */
+function avisoCobroSinFactura(array $cfg, array $p, string $motivo, string $odoo = ''): bool {
+    /* Va a los mismos que reciben los cobros. No hay una lista aparte a
+       proposito: quien concilia es quien se entera de que falta una factura,
+       y una segunda lista es una segunda cosa que queda desactualizada. */
+    $para = (array)($cfg['bancard']['emails_tarjeta'] ?? []);
+    if (!$para) return false;
+
+    $quien   = trim((string)($p['cliente_nombre'] ?? ''));
+    $tarjeta = trim(($p['pago_marca'] ?? '') . ' ' . ($p['pago_tarjeta'] ?? ''));
+    $enOdoo  = trim($odoo);
+
+    /* Los dos casos piden cosas distintas, y decir "hubo un error" sin decir
+       que se espera de quien lee no es avisar. */
+    $queHacer = $enOdoo !== ''
+        ? 'Entrar a Odoo, abrir ' . $enOdoo . ' y terminar la factura a mano. '
+          . 'La venta ya está cargada: no hay que crearla de nuevo.'
+        : 'El pedido no llegó a entrar en Odoo. La web lo reintenta sola cada '
+          . 'cinco minutos; si el motivo de abajo no se arregla solo, hay que '
+          . 'cargar la venta a mano.';
+
+    $L = [];
+    $L[] = 'SE COBRÓ Y NO SE FACTURÓ.';
+    $L[] = '';
+    $L[] = $queHacer;
+    $L[] = '';
+    $L[] = 'Pedido         ' . $p['numero'];
+    $L[] = 'Fecha          ' . avisoHora($p['creado'] ?? null);
+    $L[] = 'Importe        ' . avisoGs($p['total']);
+    $L[] = 'En Odoo        ' . ($enOdoo !== '' ? $enOdoo : 'no llegó a crearse');
+    $L[] = '';
+    $L[] = 'Motivo         ' . ($motivo !== '' ? $motivo : 'sin detalle');
+    $L[] = '';
+    if ($quien !== '')               $L[] = 'Cliente        ' . $quien;
+    if (($p['email'] ?? '') !== '')  $L[] = 'Correo         ' . $p['email'];
+    if (trim((string)($p['resumen'] ?? '')) !== '') $L[] = 'Compró         ' . $p['resumen'];
+    $L[] = '';
+    $L[] = 'El cobro sí se hizo:';
+    $L[] = 'Tarjeta        ' . ($tarjeta ?: '—');
+    $L[] = 'Autorización   ' . (($p['pago_aut'] ?? '') ?: '—');
+    $L[] = 'Boleta         ' . (($p['pago_ticket'] ?? '') ?: '—');
+
+    /* El asunto se lee en la notificación del teléfono sin abrir nada, asi
+       que lleva adelante lo que pasa y cuanto. */
+    $asunto = 'SIN FACTURAR · ' . $p['numero'] . ' · ' . avisoGs($p['total']);
+
+    $html = avisoPlantilla('plantilla-sin-factura.html', [
+        'NUMERO'   => $p['numero'],
+        'FECHA'    => avisoHora($p['creado'] ?? null),
+        'IMPORTE'  => avisoGs($p['total']),
+        'ODOO'     => $enOdoo !== '' ? $enOdoo : 'no llegó a crearse',
+        'MOTIVO'   => $motivo !== '' ? $motivo : 'sin detalle',
+        'QUEHACER' => $queHacer,
+        'CLIENTE'  => $quien !== '' ? $quien : (($p['email'] ?? '') ?: 'Sin datos'),
+        'CORREO'   => $quien !== '' ? (string)($p['email'] ?? '') : '',
+        'COMPRA'   => trim((string)($p['resumen'] ?? '')) ?: '—',
+        'TARJETA'  => $tarjeta ?: '—',
+        'AUTORIZA' => ($p['pago_aut'] ?? '') ?: '—',
+        'BOLETA'   => ($p['pago_ticket'] ?? '') ?: '—',
+    ]);
+
+    $ok = false;
+    foreach ($para as $dest) {
+        if (enviarMail($cfg, (string)$dest, $asunto, implode("
+", $L), '', $html)) $ok = true;
+    }
+    return $ok;
+}
+
 /* --- EL CORTE --------------------------------------------------------------
    $filas son todos los cobros que todavia no entraron en ningun corte. */
 function avisoCobroResumen(array $cfg, array $filas): bool {
@@ -161,9 +254,11 @@ function avisoCobroResumen(array $cfg, array $filas): bool {
     $total = 0;
     $tfila = '';
     $tex   = [];
+    $sinFactura = 0;
 
     foreach ($filas as $f) {
         $total += (int)$f['total'];
+        if (trim((string)($f['factura'] ?? '')) === '') $sinFactura++;
         $marca  = trim(($f['pago_marca'] ?? '') . ' ' . ($f['pago_tarjeta'] ?? ''));
 
         $tex[] = sprintf('%-11s  %-17s  %-18s  %-9s  %12s',
@@ -194,9 +289,32 @@ function avisoCobroResumen(array $cfg, array $filas): bool {
     }
 
     $cuantos = count($filas);
-    $asunto  = 'Resumen de cobros con tarjeta · ' . $cuantos . ' · ' . avisoGs($total);
+
+    /* EL CORTE LEVANTA LA VOZ SI FALTA UNA FACTURA  ·  30/10/2026
+       ------------------------------------------------------------------------
+       La columna de factura ya mostraba un guion cuando faltaba, pero un guion
+       en la fila doce de una tabla no lo ve nadie a las ocho de la manana.
+
+       Esta es la segunda red. La primera es el aviso inmediato, que sale
+       cuando el puente no puede facturar; si ese aviso no salio --porque el
+       puente ni siquiera llego a correr, porque el correo fallo-- el cobro
+       sigue sin factura y aca se dice, dos veces al dia, hasta que deje de
+       pasar. Un cobro sin comprobante no se puede quedar esperando a que
+       alguien lo note. */
+    $falta  = $sinFactura > 0;
+    $frase  = $sinFactura === 1
+            ? 'Hay 1 cobro sin factura.'
+            : 'Hay ' . $sinFactura . ' cobros sin factura.';
+
+    $asunto = ($falta ? 'SIN FACTURAR ' . $sinFactura . ' · ' : '')
+            . 'Resumen de cobros con tarjeta · ' . $cuantos . ' · ' . avisoGs($total);
 
     $L = [];
+    if ($falta) {
+        $L[] = strtoupper($frase) . ' Están marcados con un guion en la columna FACTURA.';
+        $L[] = 'Hay que terminarlos en Odoo: el cliente ya pagó.';
+        $L[] = '';
+    }
     $L[] = 'Cobros con tarjeta que todavía no estaban en ningún corte.';
     $L[] = '';
     $L[] = sprintf('%-11s  %-17s  %-18s  %-9s  %12s',
@@ -209,11 +327,21 @@ function avisoCobroResumen(array $cfg, array $filas): bool {
     $L[] = 'Bancard liquida después y neto de comisión: el depósito no va a';
     $L[] = 'coincidir con este total.';
 
+    $alerta = !$falta ? '' :
+        '<tr><td style="background:#FDF0F0;border-bottom:1px solid #F3D6D6;padding:14px 32px">'
+      . '<div style="color:#A32C2C;font-size:13px;font-weight:bold">'
+      . htmlspecialchars($frase, ENT_QUOTES, 'UTF-8') . '</div>'
+      . '<div style="color:#8A5050;font-size:12px;line-height:1.5;margin-top:3px">'
+      . 'Van con un guion en la columna FACTURA. El cliente ya pag&oacute;: '
+      . 'hay que terminarlas en Odoo.</div>'
+      . '</td></tr>';
+
     $html = avisoPlantilla('plantilla-resumen-cobros.html', [
         'CUANTOS' => $cuantos . ' cobro' . ($cuantos === 1 ? '' : 's'),
         'TOTAL'   => avisoGs($total),
         'FECHA'   => avisoHora(),
         'FILAS'   => $tfila,
+        'ALERTA'  => $alerta,
     ]);
 
     $ok = false;

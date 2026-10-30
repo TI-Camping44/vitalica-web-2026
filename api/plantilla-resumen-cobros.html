@@ -37,6 +37,14 @@
       <div style="color:#ffffff;font-size:11px;opacity:.85;margin-top:3px">VITALICA &middot; WEB &middot; {{FECHA}}</div>
     </td></tr>
 
+    <!-- LA FRANJA ROJA, QUE CASI SIEMPRE NO ESTA  ·  30/10/2026
+         Sale solo si algun cobro de la lista no tiene factura. El resto de
+         los dias {{ALERTA}} se reemplaza por nada y este correo se ve igual
+         que siempre, que es justamente lo que la hace visible el dia que
+         aparece. Va arriba de todo, antes del total: un cobro sin
+         comprobante importa mas que cuanto entro. -->
+    {{ALERTA}}
+
     <!-- EL RESUMEN GENERAL, ARRIBA Y GRANDE.
          Quien abre esto quiere saber primero cuánto entró; el detalle es para
          después, cuando se pone a cruzar. -->
