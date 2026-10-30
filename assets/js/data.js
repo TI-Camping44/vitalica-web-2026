@@ -177,7 +177,12 @@ const VITALICA_CONFIG = {
      en vez de un monto. 'gratisDesde' es el subtotal a partir del cual el
      envío no se cobra: dejalo en null si no querés envío gratis. */
   envio: {
-    granAsuncion: 25000,
+    /* 30/10/2026: pasó de 25.000 a 30.000 por pedido de Facundo.
+       Esto es el valor DE FÁBRICA. Lo que se ve en el sitio normalmente lo
+       manda lo publicado desde el panel (ver data-overrides.js); esto es lo
+       que queda si alguna vez se limpian las publicaciones. Se cambian los
+       dos para que no digan cosas distintas. */
+    granAsuncion: 30000,
     interior: 40000,
     gratisDesde: null
   },
