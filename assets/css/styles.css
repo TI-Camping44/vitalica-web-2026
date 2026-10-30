@@ -685,13 +685,27 @@ p { color: var(--color-tinta); }
 /* ==========================================================================
    12. MEGA-MENÚ (desktop, una columna por categoría)
    ========================================================================== */
+/* OSCURO, COMO CONTINUACIÓN DEL ENCABEZADO  ·  30/10/2026
+   --------------------------------------------------------------------------
+   Era un panel blanco con dieciséis botes de colores en dos columnas
+   apretadas: parecían stickers pegados sobre una planilla. Facundo pidió algo
+   minimalista, y lo primero que sobra en un menú así es el contraste que no
+   aporta.
+
+   El negro es el de marca --el mismo del pie-- no uno nuevo. Así el panel se
+   lee como una extensión de la barra de navegación, que ya es oscura, en vez
+   de como una ventana blanca que se abre encima.
+
+   Y pasa algo con las fotos: sobre blanco, un envase amarillo compite con el
+   fondo y con el de al lado. Sobre negro, cada producto queda recortado y lo
+   único que brilla es el producto. */
 .megamenu {
   position: absolute;
   left: 0;
   right: 0;
   top: 100%;
-  background: var(--color-fondo);
-  border-top: 1px solid var(--color-linea);
+  background: var(--color-fondo-oscuro);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: var(--sombra-lg);
   opacity: 0;
   visibility: hidden;
@@ -733,29 +747,69 @@ p { color: var(--color-tinta); }
 
    36px es a propósito. Más grande y la lista no entra sin hacer scroll; más
    chico y el bote deja de distinguirse de otro. */
+/* LA FILA: AIRE, Y NADA MÁS QUE EL PRODUCTO Y SU NOMBRE
+   --------------------------------------------------------------------------
+   Sin bordes, sin fondos, sin líneas entre renglones. Lo que separa una fila
+   de otra es el espacio, que es lo que hace que algo se lea minimalista: no
+   es poner menos cosas, es dejar de dibujar las que no hacen falta.
+
+   El único adorno aparece al pasar el mouse, y es sutil a propósito. */
 .megamenu__link {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
   font-size: var(--fs-sm);
-  color: var(--color-tinta-suave);
-  padding: 5px 0;
-  transition: color var(--transicion);
+  color: rgba(255, 255, 255, 0.72);
+  padding: 9px 12px;
+  margin-left: -12px;
+  border-radius: 10px;
+  transition: color var(--transicion), background var(--transicion);
 }
-.megamenu__link:hover { color: var(--color-primario-texto); }
+.megamenu__link:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* LA BURBUJA, Y POR QUÉ ES BLANCA  ·  30/10/2026
+   --------------------------------------------------------------------------
+   Lo notó Facundo: algunos productos se veían como un rectángulo blanco sobre
+   el panel negro. Revisados los archivos, de los veinte hay TRES sin
+   transparencia --amino-eaa-xplode, flex-xplode y l-glutamine--: su fondo
+   blanco es parte de la imagen.
+
+   Un círculo blanco los arregla a todos de una sola forma, y esto es lo
+   importante: el recorte redondeado se aplica al contenido de la imagen, así
+   que el rectángulo blanco de esos tres queda recortado EN círculo y se
+   vuelve indistinguible de la burbuja. Los otros diecisiete, transparentes,
+   apoyan sobre el mismo blanco. Veinte productos, un solo aspecto.
+
+   La alternativa era recortarle el fondo a esas tres imágenes. Es el arreglo
+   de fondo y conviene hacerlo algún día, pero borrar blanco de un envase cuyo
+   envase TIENE blanco se come pedazos de la etiqueta. Esto no toca ningún
+   archivo y se ve bien hoy. */
 .megamenu__mini {
-  width: 36px;
-  height: 36px;
-  object-fit: contain;
+  width: 44px;
+  height: 44px;
   flex-shrink: 0;
-  /* Las fotos vienen sobre blanco; el redondeo las integra con la fila sin
-     recortar el producto, que es lo que haría un 'cover'. */
-  border-radius: 6px;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 50%;
+  padding: 5px;
+  box-sizing: border-box;
+  /* La sombra la despega del negro y le da el aire de burbuja. */
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  transition: transform var(--transicion), box-shadow var(--transicion);
 }
+.megamenu__link:hover .megamenu__mini {
+  transform: scale(1.06);
+  box-shadow: 0 3px 14px rgba(0, 0, 0, 0.55);
+}
+.megamenu__mini--vacia { background: rgba(255, 255, 255, 0.08); box-shadow: none; }
+
 /* Para un producto sin foto: el hueco se respeta y los nombres siguen
    alineados. Sin esto, un solo producto sin imagen desalinea la columna. */
 .megamenu__mini--vacia { display: inline-block; }
-.megamenu__nombre { min-width: 0; }
+.megamenu__nombre { min-width: 0; letter-spacing: 0.01em; }
 
 /* Celda promocional del mega-menú */
 .megamenu__promo {
@@ -786,25 +840,53 @@ p { color: var(--color-tinta); }
 
 /* LA FOTO DE LA TARJETA  ·  30/10/2026
    --------------------------------------------------------------------------
-   La celda era un degradado con tres renglones de texto y se veía vacía al
-   lado de la lista.
+   Primero fue un degradado con tres renglones de texto: se veía vacía al lado
+   de la lista. Después un envase, pero repetía lo que la lista ya muestra
+   veinte veces. Ahora un deportista a sangre: la tarjeta dice la idea --Sin
+   Atajos-- y la lista dice los productos.
 
-   'margin-bottom: auto' es lo que la manda arriba: la tarjeta es un flex en
-   columna con justify-content:flex-end, así que sin eso la foto quedaría
-   pegada al texto, abajo. Con el auto, la foto arriba y el texto abajo, que
-   es como se lee una tarjeta.
+   La foto se recortó del montaje de la portada, así que es exactamente la
+   misma imagen que acompaña la frase en el inicio, con el mismo azul. No hay
+   persona identificable de por medio, que para una foto que va a estar en
+   todas las páginas del sitio importa.
 
-   Sin fondo ni sombra: la foto viene recortada sobre blanco y el degradado
-   naranja se encarga del contraste. */
-.megamenu__promo { position: relative; overflow: hidden; }
+   El velo no es decoración: sobre la foto, "Sin Atajos" en blanco se perdía
+   contra la pared gris del gimnasio. El degradado arranca transparente arriba
+   --donde no hay texto-- y cierra casi opaco abajo, que es donde se lee. */
+.megamenu__promo {
+  position: relative;
+  overflow: hidden;
+  background: var(--color-secundario);
+}
 .megamenu__promo-foto {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  max-height: 150px;
-  object-fit: contain;
-  margin-bottom: auto;
+  height: 100%;
+  object-fit: cover;
   /* Que no se coma los clics del enlace que la contiene. */
   pointer-events: none;
 }
+.megamenu__promo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top,
+              rgba(8, 12, 18, 0.92) 0%,
+              rgba(8, 12, 18, 0.65) 38%,
+              rgba(8, 12, 18, 0.1) 72%,
+              rgba(8, 12, 18, 0) 100%);
+  pointer-events: none;
+}
+/* El texto va encima del velo; sin esto queda debajo y no se ve. */
+.megamenu__promo-eyebrow,
+.megamenu__promo-titulo,
+.megamenu__promo-cta { position: relative; z-index: 1; }
+/* El naranja sólo en la llamada: es lo único en la tarjeta en lo que se
+   hace clic a propósito. */
+.megamenu__promo-cta { color: var(--color-primario); }
+.megamenu__promo:hover .megamenu__promo-foto { transform: scale(1.04); }
+.megamenu__promo-foto { transition: transform 0.5s ease; }
 
 
 /* ==========================================================================

@@ -505,10 +505,13 @@ const Vitalica = {
              '<div class="contenedor megamenu__inner">' +
                '<div class="megamenu__lista">' + prods + '</div>' +
                '<a class="megamenu__promo" href="productos.html">' +
-                 /* El producto insignia, arriba. La tarjeta era un degradado
-                    con texto y se veía vacía al lado de la lista. */
-                 '<img class="megamenu__promo-foto" src="assets/img/products/whey-protein-complex.webp" ' +
-                      'alt="" loading="lazy">' +
+                 /* Un deportista a sangre, no un envase: la tarjeta vende la
+                    idea ("Sin Atajos"), no un producto puntual: para eso está
+                    la lista de al lado. El recorte sale del propio montaje de
+                    la portada, así que es la misma foto que ya firma la frase
+                    arriba en el inicio. */
+                 '<img class="megamenu__promo-foto" src="assets/img/megamenu-sin-atajos.webp" ' +
+                      'alt="" loading="lazy" width="520" height="800">' +
                  '<span class="megamenu__promo-eyebrow">Vitalica</span>' +
                  '<span class="megamenu__promo-titulo">Sin Atajos</span>' +
                  '<span class="megamenu__promo-cta">Ver todos los productos →</span>' +
