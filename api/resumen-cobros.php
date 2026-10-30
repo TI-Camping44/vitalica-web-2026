@@ -5,12 +5,21 @@
    Junta los cobros con tarjeta que todavia no entraron en ningun resumen y
    manda uno solo con todos: el total arriba y una fila por cobro abajo.
 
-   Corre por cron, dos veces al dia. En cPanel, Cron Jobs:
+   Corre por cron, dos veces al dia. Lo que hay cargado hoy en cPanel ->
+   Trabajos de cron, verificado el 30/10/2026:
 
-       0 13 * * *  /usr/local/bin/php /home/USUARIO/public_html/api/resumen-cobros.php
-       0 20 * * *  /usr/local/bin/php /home/USUARIO/public_html/api/resumen-cobros.php
+       0 8  * * *  /usr/local/bin/php /home/vitalica/public_html/api/resumen-cobros.php
+       0 12 * * *  /usr/local/bin/php /home/vitalica/public_html/api/resumen-cobros.php
 
-   (13:00 y 20:00 de Asuncion; cambiar las horas es cambiar esos dos numeros.)
+   Las 8 y el mediodia, hora de Asuncion: el reloj del servidor es el de aca
+   --cPanel muestra la misma hora que el escritorio-- asi que esos numeros se
+   leen tal cual, sin restar las tres horas.
+
+   OJO AL CAMBIARLOS. Lo que se GUARDA en la base sigue siendo UTC (db_ahora
+   usa gmdate) y recien se convierte al mostrarlo, en avisoHora. Son dos cosas
+   distintas: la hora del cron es la del sistema operativo, la de los datos es
+   UTC siempre. Mezclarlas es como el corte del 29/10 termino diciendo que un
+   cobro de las 18:52 habia entrado a las 21:52.
 
    POR QUE UN CORTE Y NO SOLO EL AVISO DE CADA COBRO: el individual sirve para
    enterarse, el corte para cuadrar. Bancard liquida despues y neto de
