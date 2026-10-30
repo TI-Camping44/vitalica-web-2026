@@ -1118,6 +1118,37 @@ function puenteCobrarYFacturar_(pedidoId, ped) {
     return f.name + ' (emitida, SIN cobrar: el monto no coincide)';
   }
 
+  /* UN COBRO SIN TARJETA NO VA A UN DIARIO DE TARJETAS  ·  30/10/2026
+     ------------------------------------------------------------------------
+     El 30/10 se prendio el QR en el formulario de Bancard. El manual 1.25.1
+     (pagina 12) dice que 'account_debit' es "un debito en cuenta que NO
+     involucra tarjeta", y que lo devuelven PIX y algunas transacciones con QR.
+
+     Mandar eso al Diario de Tarjetas de Credito seria registrar como tarjeta
+     algo que explicitamente no lo es. La plata no se pierde --la factura se
+     emite igual-- pero la conciliacion no cuadra, y esa clase de error se
+     descubre semanas despues, cuando alguien tiene que explicar una
+     diferencia y ya nadie se acuerda de que paso.
+
+     Entonces no se adivina: se emite la factura, NO se registra el pago, y se
+     anota el motivo. Mismo criterio que dos lineas mas arriba cuando el monto
+     no coincide. Una persona lo registra en el diario que corresponda --QR
+     Debito 145 o QR Credito 146, que Guillermo creo el 30/10-- y listo.
+
+     ESTO ES TEMPORAL Y SE RESUELVE SOLO CUANDO SEPAMOS LEER 'payment_origin'.
+     api/bancard.php ya se lo pide a Bancard y api/bancard-confirmar.php lo
+     anota entero en bancard.log. Con el primer cobro por QR que entre, el
+     valor queda escrito y se puede mapear los cuatro diarios de una. */
+  if (String(ped.pagoTipo || '').toLowerCase() === 'account_debit') {
+    puenteAnotar_('AVISO', 'account.move',
+      'El pedido ' + ped.numero + ' se cobro con un debito en cuenta sin ' +
+      'tarjeta (account_debit): QR o PIX. La factura ' + f.name + ' se emitio, ' +
+      'pero el pago NO se registro porque no corresponde a un diario de ' +
+      'tarjetas. Registrarlo a mano en QR Debito o QR Credito. Ver el valor de ' +
+      'payment_origin en bancard.log.', 0);
+    return f.name + ' (emitida, SIN cobrar: fue QR o PIX, va a otro diario)';
+  }
+
   var diario = (String(ped.pagoTipo || '').toLowerCase() === 'debit')
              ? FACT_DIARIO_DEB : FACT_DIARIO_CRED;
 
