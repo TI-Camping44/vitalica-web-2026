@@ -350,3 +350,125 @@ function avisoCobroResumen(array $cfg, array $filas): bool {
     }
     return $ok;
 }
+
+/* --- LOS INCIDENTES DEL COBRO ----------------------------------------------
+   30/10/2026
+
+   La pregunta que destapo esto fue de Facundo: "si Bancard rechaza, a quien
+   le avisa?". A nadie. api/bancard-confirmar.php sabia distinguir cinco
+   situaciones distintas y las trataba a todas igual: una linea en bancard.log,
+   que es un archivo que nadie abre hasta que ya paso algo.
+
+   No son igual de graves, y por eso cada una tiene su texto:
+
+     error_guardar   la confirmacion llego bien, es valida, y fallo al
+                     guardarse. Es PLATA COBRADA QUE NO QUEDO EN NINGUN
+                     PEDIDO. La peor de las cinco.
+     sin_pedido      firma valida para un pedido que no existe.
+     monto_distinto  pagaron un importe que no es el del pedido.
+     firma_invalida  alguien mando un aviso que no es de Bancard. Suelto es
+                     ruido de internet; repetido es alguien golpeando.
+     rechazos        varios rechazos seguidos. Uno es normal --saldo, limite--
+                     pero una racha quiere decir que algo se rompio.
+
+   VA A LOS MISMOS QUE RECIBEN LOS COBROS, que es donde esto se mira.
+
+   Nunca interrumpe ni lanza: lo llaman desde dentro del try de la
+   confirmacion, y un correo que falla no puede impedir que le contestemos
+   200 a Bancard. */
+function avisoIncidenteCobro(array $cfg, string $tipo, array $d): bool
+{
+    $para = (array)($cfg['bancard']['emails_tarjeta'] ?? []);
+    if (!$para) return false;
+
+    $casos = [
+        'error_guardar' => [
+            'titulo' => 'COBRO NO REGISTRADO',
+            'asunto' => 'URGENTE · se cobró y no se pudo registrar',
+            'hacer'  => 'Hay un cobro aprobado que NO quedó guardado en ningún pedido. '
+                      . 'Buscalo en bancard.log por el número de operación y cargalo a mano '
+                      . 'antes de que el cliente reclame.',
+            'nota'   => 'Es la más grave de las alertas: la plata salió de la tarjeta del '
+                      . 'cliente y del lado nuestro no quedó registro del pedido.',
+        ],
+        'sin_pedido' => [
+            'titulo' => 'COBRO SIN PEDIDO',
+            'asunto' => 'Cobro válido para un pedido que no existe',
+            'hacer'  => 'Llegó una confirmación legítima de Bancard para un número de pedido '
+                      . 'que no está en la base. Hay que averiguar de dónde salió ese cobro.',
+            'nota'   => 'La firma era válida, así que el aviso es de Bancard de verdad. O el '
+                      . 'pago entró por otro lado, o la fila del pedido se borró.',
+        ],
+        'monto_distinto' => [
+            'titulo' => 'MONTO DISTINTO',
+            'asunto' => 'Un cobro no coincide con el total del pedido',
+            'hacer'  => 'El pedido quedó marcado "revisar-pago" y NO se dio por pagado. '
+                      . 'Comparen contra el voucher antes de entregar nada.',
+            'nota'   => 'Una firma válida prueba que el aviso es de Bancard, no que sea por el '
+                      . 'importe correcto. Por eso se compara, y por eso este pedido quedó frenado.',
+        ],
+        'firma_invalida' => [
+            'titulo' => 'AVISOS CON FIRMA INVÁLIDA',
+            'asunto' => 'Varios avisos de pago con firma inválida',
+            'hacer'  => 'No se tocó ningún pedido: la web los rechazó a todos. Si esto sigue, '
+                      . 'avisale a Bancard y revisá que las claves del servidor sean las de producción.',
+            'nota'   => 'Alguien está mandando avisos de pago falsos, o las claves no coinciden '
+                      . 'con las del portal. Lo primero es ruido conocido; lo segundo frenaría '
+                      . 'todos los cobros de verdad.',
+        ],
+        'rechazos' => [
+            'titulo' => 'VARIOS COBROS RECHAZADOS SEGUIDOS',
+            'asunto' => 'Varios cobros con tarjeta rechazados seguidos',
+            'hacer'  => 'Mirá si los pedidos quedaron en "rechazado" en el panel. Son ventas que '
+                      . 'se pueden rescatar con un WhatsApp, y si son muchas seguidas puede haber '
+                      . 'algo roto en el cobro.',
+            'nota'   => 'Un rechazo suelto es normal: saldo, límite, datos mal cargados. Varios '
+                      . 'seguidos en poco rato ya no lo es.',
+        ],
+    ];
+
+    $c = $casos[$tipo] ?? null;
+    if (!$c) return false;
+
+    /* El detalle llega como pares "etiqueta => valor". Se escapa todo: esto
+       viene de lo que mando Bancard y de la base. */
+    $filas = '';
+    $tex   = [];
+    foreach ($d as $k => $v) {
+        $v = trim((string)$v);
+        if ($v === '') continue;
+        $tex[] = str_pad((string)$k, 16) . $v;
+        $filas .=
+            '<tr>' .
+              '<td style="padding:10px 14px;color:#565C66;font-size:13px;border-bottom:1px solid #EFF0F3">'
+                . htmlspecialchars((string)$k, ENT_QUOTES, 'UTF-8') . '</td>' .
+              '<td style="padding:10px 14px;text-align:right;color:#16191D;font-size:13px;font-weight:bold;border-bottom:1px solid #EFF0F3;word-break:break-word">'
+                . htmlspecialchars($v, ENT_QUOTES, 'UTF-8') . '</td>' .
+            '</tr>';
+    }
+
+    $L = [];
+    $L[] = $c['titulo'];
+    $L[] = '';
+    $L[] = $c['hacer'];
+    $L[] = '';
+    foreach ($tex as $t) $L[] = $t;
+    $L[] = '';
+    $L[] = $c['nota'];
+    $L[] = '';
+    $L[] = 'Todo queda escrito además en bancard.log, en la carpeta de datos.';
+
+    $html = avisoPlantilla('plantilla-incidente-cobro.html', [
+        'TITULO'   => $c['titulo'],
+        'QUEHACER' => $c['hacer'],
+        'NOTA'     => $c['nota'],
+        'FECHA'    => avisoHora(),
+        'FILAS'    => $filas,
+    ]);
+
+    $ok = false;
+    foreach ($para as $dest) {
+        if (enviarMail($cfg, (string)$dest, $c['asunto'], implode("\n", $L), '', $html)) $ok = true;
+    }
+    return $ok;
+}

@@ -53,6 +53,10 @@ if (!file_exists($rutaConfig)) {
 $cfg = require $rutaConfig;
 
 require_once __DIR__ . '/bancard.php';
+/* Solo define funciones: incluirlo no imprime nada y deja disponibles
+   avisoGs() y avisoIncidenteCobro() en todo el archivo, incluso en los
+   caminos que cortan antes de tocar la base. */
+require_once __DIR__ . '/aviso-cobro.php';
 $b = bancard_cfg($cfg);
 
 /* --- El registro ------------------------------------------------------------
@@ -63,11 +67,70 @@ $carpeta = $cfg['carpeta_pedidos'] ?: (__DIR__ . '/almacen');
 if (!is_dir($carpeta)) @mkdir($carpeta, 0750, true);
 
 function anotar(string $carpeta, string $texto): void {
+    /* HORA DE ASUNCION Y NO UTC  ·  30/10/2026
+       Esto decia date(), y el servidor corre en UTC: cada linea quedaba tres
+       horas adelantada. Es el mismo error que hizo que un corte de cobros
+       dijera que un pago de las 18:52 habia entrado a las 21:52.
+
+       Aca importa mas que en otros lados: este archivo es el papel con el que
+       se reconstruye un cobro cuando algo no cierra, y se cruza contra la
+       liquidacion de Bancard, que viene en hora de aca. */
+    try {
+        $t = (new DateTimeImmutable('now', new DateTimeZone('America/Asuncion')))->format('Y-m-d H:i:s');
+    } catch (Throwable $e) {
+        $t = date('Y-m-d H:i:s');
+    }
     @file_put_contents(
         $carpeta . '/bancard.log',
-        '[' . date('Y-m-d H:i:s') . '] ' . $texto . "\n",
+        '[' . $t . '] ' . $texto . "\n",
         FILE_APPEND | LOCK_EX
     );
+}
+
+/* CUANTAS VECES PASO ESTO EN EL ULTIMO RATO  ·  30/10/2026
+   ---------------------------------------------------------------------------
+   Hay dos avisos que NO pueden salir de a uno. Una firma invalida suelta es
+   ruido de internet --cualquiera que escanee el sitio puede provocar una-- y
+   un cobro rechazado suelto es de lo mas normal: saldo, limite, un numero mal
+   tipeado. Mandar un correo por cada uno garantiza que en una semana nadie
+   mire mas esa casilla, y entonces el dia que pase algo de verdad tampoco lo
+   van a ver.
+
+   Lo que si dice algo es la RACHA. Cinco firmas invalidas en una hora es
+   alguien golpeando; tres rechazos en media hora es algo roto.
+
+   Devuelve cuantas van en la ventana, contando la de ahora. Quien llama avisa
+   solo cuando el numero cae justo en el umbral, asi sale UN correo por racha
+   y no uno por cada evento que sigue. */
+function racha(string $carpeta, string $clave, int $ventana): int
+{
+    $archivo = $carpeta . '/racha-' . preg_replace('/[^a-z]/', '', $clave) . '.txt';
+    $ahora   = time();
+
+    $marcas = [];
+    if (is_file($archivo)) {
+        $marcas = array_values(array_filter(
+            explode(',', (string)@file_get_contents($archivo)),
+            fn($t) => is_numeric($t) && ($ahora - (int)$t) < $ventana
+        ));
+    }
+    $marcas[] = (string)$ahora;
+    @file_put_contents($archivo, implode(',', $marcas), LOCK_EX);
+
+    return count($marcas);
+}
+
+/* El correo del incidente. Envuelto porque un correo que falla no puede
+   impedir que le contestemos 200 a Bancard: la plata ya se movio. */
+function avisarIncidente(array $cfg, string $carpeta, string $tipo, array $detalle): void
+{
+    try {
+        require_once __DIR__ . '/aviso-cobro.php';
+        $ok = avisoIncidenteCobro($cfg, $tipo, $detalle);
+        anotar($carpeta, 'AVISO ' . strtoupper($tipo) . ' · ' . ($ok ? 'enviado' : 'NO se pudo enviar'));
+    } catch (Throwable $e) {
+        anotar($carpeta, 'AVISO ' . strtoupper($tipo) . ' · fallo: ' . $e->getMessage());
+    }
 }
 
 /* --- Los correos que quedaron escritos esperando el pago --------------------
@@ -167,6 +230,19 @@ if (!bancard_configurado($b) || !bancard_confirmacion_valida($b, $op)) {
          . ' · monto ' . $monto
          . ' · desde ' . ($_SERVER['REMOTE_ADDR'] ?? '?')
          . ' · NO SE TOCO NADA');
+
+    /* A la quinta en una hora, y una sola vez por racha. Ver racha(). */
+    $van = racha($carpeta, 'firma', 3600);
+    if ($van === 5) {
+        avisarIncidente($cfg, $carpeta, 'firma_invalida', [
+            'Cuántos'          => '5 en la última hora',
+            'Último pedido'    => (string)$procesoId,
+            'Último importe'   => avisoGs($monto),
+            'Desde'            => (string)($_SERVER['REMOTE_ADDR'] ?? 'desconocido'),
+            'Qué se tocó'      => 'nada: la web los rechazó a todos',
+        ]);
+    }
+
     http_response_code(401);
     echo json_encode(['status' => 'error', 'messages' => [['key' => 'InvalidTokenError']]]);
     exit;
@@ -211,6 +287,15 @@ try {
         anotar($carpeta, 'SIN PEDIDO · llego una confirmacion valida para el id '
              . $procesoId . ' y no existe esa fila. REVISAR A MANO.');
 
+        avisarIncidente($cfg, $carpeta, 'sin_pedido', [
+            'N° de operación' => (string)$procesoId,
+            'Importe'         => avisoGs($monto),
+            'Resultado'       => $aprobada ? 'APROBADA' : 'rechazada',
+            'Autorización'    => $autoriz !== '' ? $autoriz : '—',
+            'Boleta'          => $ticket !== '' ? $ticket : '—',
+            'Lo que dijo'     => $detalle,
+        ]);
+
     } elseif ($pedido['estado'] === 'pagado') {
         /* Bancard puede reintentar el aviso. Que llegue dos veces no puede
            cobrar dos veces ni pisar lo que ya quedo escrito. */
@@ -232,6 +317,16 @@ try {
                  . ' · NO se marca como pagado');
             db_consulta('UPDATE pedidos SET estado = ? WHERE id = ?',
                         ['revisar-pago', $procesoId]);
+
+            avisarIncidente($cfg, $carpeta, 'monto_distinto', [
+                'Pedido'       => (string)$pedido['numero'],
+                'Debía costar' => avisoGs($esperado),
+                'Se pagó'      => avisoGs($monto),
+                'Diferencia'   => avisoGs(abs($esperado - $monto)),
+                'Autorización' => $autoriz !== '' ? $autoriz : '—',
+                'Boleta'       => $ticket !== '' ? $ticket : '—',
+                'Estado'       => 'quedó en "revisar-pago", NO se dio por pagado',
+            ]);
 
         } elseif ($aprobada) {
             /* Recien aca el pedido entra en la cola hacia Odoo. Un pago que no
@@ -284,12 +379,47 @@ try {
                         ['rechazado', $procesoId]);
             anotar($carpeta, 'RECHAZADO · pedido ' . $pedido['numero']
                  . ' · cod ' . $codigo . ' · ' . $detalle);
+
+            /* UNO NO, TRES SI. Un rechazo es parte del dia: saldo, limite, un
+               numero mal tipeado. Tres en media hora ya no, y ademas son tres
+               ventas que todavia se pueden rescatar con un WhatsApp. */
+            $van = racha($carpeta, 'rechazo', 1800);
+            if ($van === 3) {
+                avisarIncidente($cfg, $carpeta, 'rechazos', [
+                    'Cuántos'       => '3 en la última media hora',
+                    'Último pedido' => (string)$pedido['numero'],
+                    'Importe'       => avisoGs($monto),
+                    'Motivo'        => ($detalle !== '' ? $detalle : 'sin detalle')
+                                     . ($codigo !== '' ? ' (cód. ' . $codigo . ')' : ''),
+                    'Dónde verlos'  => 'en el panel, con estado "rechazado"',
+                ]);
+            }
         }
     }
 } catch (Throwable $e) {
     anotar($carpeta, 'ERROR AL GUARDAR · pedido ' . $procesoId
          . ' · ' . $e->getMessage()
          . ' · el aviso quedo anotado arriba, hay que aplicarlo a mano');
+
+    /* LA PEOR DE LAS CINCO, Y POR ESO NO TIENE UMBRAL NI CONDICION.
+       Llego una confirmacion valida, la plata se movio, y del lado nuestro no
+       quedo registrada. Hasta hoy esto terminaba en una linea de bancard.log
+       que decia "hay que aplicarlo a mano" sin decirselo a nadie.
+
+       Va dentro de su propio try --y avisarIncidente tiene otro adentro--
+       porque lo unico que no puede pasar es que fallar al avisar nos impida
+       contestarle 200 a Bancard. */
+    try {
+        avisarIncidente($cfg, $carpeta, 'error_guardar', [
+            'N° de operación' => (string)$procesoId,
+            'Importe'         => avisoGs($monto),
+            'Resultado'       => $aprobada ? 'APROBADA' : 'rechazada',
+            'Autorización'    => $autoriz !== '' ? $autoriz : '—',
+            'Boleta'          => $ticket !== '' ? $ticket : '—',
+            'Qué falló'       => $e->getMessage(),
+            'Dónde buscarlo'  => 'bancard.log, en la carpeta de datos',
+        ]);
+    } catch (Throwable $e2) { /* ya esta anotado arriba */ }
 }
 
 /* --- La respuesta que espera Bancard ---------------------------------------
