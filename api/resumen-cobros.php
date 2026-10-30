@@ -76,7 +76,9 @@ if (!$filas) {
    mejor perder un resumen que mandar el mismo dos veces --o peor, mandarlo en
    cada corte para siempre--. Y lo que no se avise queda en el log del cron,
    que es donde se mira cuando algo no llego. */
-$ahora = date('Y-m-d H:i:s');
+/* gmdate: la base guarda en UTC, igual que db_ahora(). Lo que se MUESTRA
+   se convierte a hora de Asuncion; lo que se guarda, nunca. */
+$ahora = gmdate('Y-m-d H:i:s');
 foreach ($filas as $f) {
     db_consulta('UPDATE pedidos SET aviso_resumen = ? WHERE numero = ?',
                 [$ahora, $f['numero']]);

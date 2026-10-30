@@ -287,7 +287,8 @@ switch ($accion) {
                después abriría la puerta a mandar el mismo aviso en cada
                llamada del puente. */
             $cob = !($cfg['bancard']['emails_tarjeta'] ?? []) ? null : db_fila(
-                "SELECT p.numero, p.total, p.email, p.resumen, p.factura, p.factura_cdc,
+                "SELECT p.numero, p.total, p.email, p.resumen, p.creado,
+                        p.factura, p.factura_cdc,
                         p.pago_tipo, p.pago_aut, p.pago_ticket, p.pago_marca, p.pago_tarjeta,
                         c.nombre AS cliente_nombre
                    FROM pedidos p
@@ -295,8 +296,11 @@ switch ($accion) {
                   WHERE p.numero = ? AND p.pago_aut <> '' AND p.aviso_cobro = ''",
                 [$numero]);
             if ($cob) {
+                /* gmdate y no date: la base guarda todo en UTC (ver db_ahora).
+                   Mezclar las dos cosas en la misma columna es como se arman
+                   los datos que despues nadie puede interpretar. */
                 db_consulta("UPDATE pedidos SET aviso_cobro = ? WHERE numero = ?",
-                            [date('Y-m-d H:i:s'), $numero]);
+                            [gmdate('Y-m-d H:i:s'), $numero]);
                 require_once __DIR__ . '/aviso-cobro.php';
                 avisoCobroIndividual($cfg, $cob);
             }

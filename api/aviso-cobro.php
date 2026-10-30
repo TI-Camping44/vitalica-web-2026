@@ -30,6 +30,34 @@ require_once __DIR__ . '/correo.php';
 
 function avisoGs($n): string { return 'Gs. ' . number_format((float)$n, 0, ',', '.'); }
 
+/* LA HORA SE GUARDA EN UTC Y SE MUESTRA EN LA DE ACA  ·  30/10/2026
+   ---------------------------------------------------------------------------
+   La base guarda todo en UTC --db_ahora() usa gmdate-- y el servidor tambien
+   corre en UTC, asi que date() devolvia UTC y los correos salian tres horas
+   adelantados. El primer corte real decia que un cobro habia entrado a las
+   21:52 cuando habia entrado a las 18:52.
+
+   Para conciliar contra la liquidacion de Bancard eso no es un detalle: se
+   cruza por fecha y hora, y tres horas pueden mover un cobro de un dia al
+   otro. Con un cobro de las 22:30 el corte lo mostraria al dia siguiente.
+
+   Se guarda en UTC y se muestra en hora de Asuncion. Guardar en la hora local
+   seria peor: el dia que cambie el huso o el servidor se mude, los datos
+   viejos quedarian mintiendo sin que nadie lo note. */
+const AVISO_ZONA = 'America/Asuncion';
+
+function avisoHora(?string $utc = null, string $formato = 'd/m/Y H:i'): string
+{
+    try {
+        $t = new DateTimeImmutable($utc ?: 'now', new DateTimeZone('UTC'));
+        return $t->setTimezone(new DateTimeZone(AVISO_ZONA))->format($formato);
+    } catch (Throwable $e) {
+        /* Una fecha ilegible no puede impedir que salga el aviso: vale mas el
+           aviso con la fecha cruda que ningun aviso. */
+        return (string)$utc;
+    }
+}
+
 function avisoTipoTarjeta(string $t): string {
     return ['credit' => 'crédito', 'debit' => 'débito',
             'account_debit' => 'débito en cuenta'][$t] ?? ($t ?: '—');
@@ -82,6 +110,7 @@ function avisoCobroIndividual(array $cfg, array $p): bool {
     $L[] = 'Entró un cobro con tarjeta en la web.';
     $L[] = '';
     $L[] = 'Pedido         ' . $p['numero'];
+    $L[] = 'Fecha          ' . avisoHora($p['creado'] ?? null);
     $L[] = 'Factura        ' . ($factura !== '' ? $factura : 'todavía no emitida');
     $L[] = 'Importe        ' . avisoGs($p['total']);
     $L[] = '';
@@ -103,7 +132,7 @@ function avisoCobroIndividual(array $cfg, array $p): bool {
         'NUMERO'    => $p['numero'],
         'FACTURA'   => $factura !== '' ? $factura : '—',
         'CDC'       => ($p['factura_cdc'] ?? '') ?: '—',
-        'FECHA'     => date('d/m/Y H:i'),
+        'FECHA'     => avisoHora($p['creado'] ?? null),
         'IMPORTE'   => avisoGs($p['total']),
         'CLIENTE'   => $quien !== '' ? $quien : (($p['email'] ?? '') ?: 'Sin datos'),
         'CORREO'    => $quien !== '' ? (string)($p['email'] ?? '') : '',
@@ -138,7 +167,7 @@ function avisoCobroResumen(array $cfg, array $filas): bool {
         $marca  = trim(($f['pago_marca'] ?? '') . ' ' . ($f['pago_tarjeta'] ?? ''));
 
         $tex[] = sprintf('%-11s  %-17s  %-18s  %-9s  %12s',
-            substr((string)$f['creado'], 5, 11),
+            avisoHora((string)$f['creado'], 'd/m H:i'),
             $f['numero'],
             ($f['factura'] ?: '—'),
             (($f['pago_aut'] ?? '') ?: '—'),
@@ -148,7 +177,7 @@ function avisoCobroResumen(array $cfg, array $filas): bool {
         $tfila .=
             '<tr>' .
               '<td style="padding:9px 10px;border-bottom:1px solid #EFF0F3;font-size:12px;color:#565C66">'
-                . $e(substr((string)$f['creado'], 5, 11)) . '</td>' .
+                . $e(avisoHora((string)$f['creado'], 'd/m H:i')) . '</td>' .
               '<td style="padding:9px 10px;border-bottom:1px solid #EFF0F3;font-size:12px;color:#16191D">'
                 . $e($f['numero'])
                 . ($f['cliente_nombre'] ? '<br><span style="color:#8A9099">' . $e($f['cliente_nombre']) . '</span>' : '')
@@ -183,7 +212,7 @@ function avisoCobroResumen(array $cfg, array $filas): bool {
     $html = avisoPlantilla('plantilla-resumen-cobros.html', [
         'CUANTOS' => $cuantos . ' cobro' . ($cuantos === 1 ? '' : 's'),
         'TOTAL'   => avisoGs($total),
-        'FECHA'   => date('d/m/Y H:i'),
+        'FECHA'   => avisoHora(),
         'FILAS'   => $tfila,
     ]);
 
