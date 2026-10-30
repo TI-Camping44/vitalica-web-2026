@@ -369,6 +369,43 @@ try {
             /* Los extras pueden venir sueltos o adentro de un sobre, segun la
                operacion. Se busca en los dos lados en vez de suponer. */
             $extra = (array)($op['extra_response_attributes'] ?? []);
+
+            /* SI EL AVISO NO LOS TRAE, SE LOS PREGUNTAMOS  ·  30/10/2026
+               ------------------------------------------------------------
+               El cobro de prueba de Gs. 1.000 mostro que el aviso llega SIN
+               extras, y el manual lo confirma: la lista de elementos del aviso
+               (paginas 45-48) no los incluye. Se reciben en la consulta.
+
+               Sin esto, pago_tipo queda vacio y el puente manda TODOS los
+               cobros al Diario de Tarjetas de Credito, incluidos los de
+               debito. Ver bancard_consultar().
+
+               VA DENTRO DE SU PROPIO try Y CON POCO TIEMPO DE ESPERA. Bancard
+               espera nuestro 200 en 30 segundos y no responder significa que
+               la transaccion queda marcada como no confirmada de su lado. Esta
+               consulta es para mejorar el dato, no para decidir nada: si tarda
+               o falla, se sigue sin ella y el pedido se marca pagado igual. */
+            if (!$extra) {
+                try {
+                    $c = bancard_consultar($b, (int)$procesoId, 8);
+                    $conf = (array)($c['datos']['confirmation'] ?? []);
+                    $ea   = $conf['extra_attributes'] ?? ($conf['extra_response_attributes'] ?? null);
+                    if (is_array($ea) && $ea) {
+                        $extra = $ea;
+                        $comoVino2 = '';
+                        foreach ($ea as $k => $v) {
+                            if (is_scalar($v)) $comoVino2 .= ' · ' . $k . '=' . (string)$v;
+                        }
+                        anotar($carpeta, 'EXTRAS POR CONSULTA · pedido ' . $procesoId . $comoVino2);
+                    } else {
+                        anotar($carpeta, 'EXTRAS POR CONSULTA · pedido ' . $procesoId
+                             . ' · la consulta tampoco los trajo');
+                    }
+                } catch (Throwable $e) {
+                    anotar($carpeta, 'EXTRAS POR CONSULTA · pedido ' . $procesoId
+                         . ' · fallo: ' . $e->getMessage());
+                }
+            }
             $sacar = function (array $nombres) use ($op, $extra): string {
                 foreach ($nombres as $n) {
                     if (!empty($op[$n]))    return (string)$op[$n];

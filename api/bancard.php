@@ -116,12 +116,18 @@ function bancard_token(string $privada, array $partes): string {
      datos   -> el JSON decodificado, o []
      error   -> texto para el log, vacio si salio bien
    El que llama no tiene que mirar curl ni json_decode. */
-function bancard_llamar(array $b, string $ruta, array $operacion, int $timeout = 25): array {
+/* $extraArriba son parametros que van AL LADO de 'operation' y no adentro.
+   Parece un detalle y no lo es: 'extra_response_attributes' va DENTRO de
+   operation en el pedido de pago (manual 1.25.1, pagina 12) y AL LADO en la
+   consulta de confirmacion (pagina 57). Puesto en el lugar equivocado,
+   Bancard no se queja: simplemente devuelve la respuesta sin los extras, que
+   es el peor de los dos resultados posibles. */
+function bancard_llamar(array $b, string $ruta, array $operacion, int $timeout = 25, array $extraArriba = []): array {
     $url = bancard_base($b) . $ruta;
-    $cuerpo = json_encode([
+    $cuerpo = json_encode(array_merge([
         'public_key' => $b['clave_publica'],
         'operation'  => $operacion,
-    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    ], $extraArriba), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
     $ch = curl_init($url);
     curl_setopt_array($ch, [
@@ -265,12 +271,40 @@ function bancard_rollback(array $b, int $procesoId): array {
    conexion, nuestro servidor contesto tarde, lo que sea--, el pedido queda en
    el limbo: el cliente pago y nosotros no sabemos. Esta operacion lo saca del
    limbo. El manual recomienda esperar 10 minutos antes de preguntar. */
-function bancard_consultar(array $b, int $procesoId): array {
+function bancard_consultar(array $b, int $procesoId, int $timeout = 25): array {
     $operacion = [
         'token'           => bancard_token($b['clave_privada'], [(string)$procesoId, 'get_confirmation']),
         'shop_process_id' => (string)$procesoId,
     ];
-    return bancard_llamar($b, BANCARD_RUTA_CONSULTA, $operacion);
+
+    /* LOS EXTRAS HAY QUE PEDIRLOS TAMBIEN ACA  ·  30/10/2026
+       ------------------------------------------------------------------------
+       Descubierto con el cobro de prueba de Gs. 1.000: el aviso que Bancard
+       manda a la URL de confirmacion llega SIN los extras. Quedo escrito en
+       bancard.log:
+
+           APROBADA · pedido 9793386536 · 1.000 · cod 00 · aut 196326
+           · ticket 5825444188 · Transaccion aprobada  [sin extras]
+
+       Y tiene sentido: el manual, en la lista de elementos del aviso (paginas
+       45 a 48), no menciona extra_response_attributes en ningun lado. Los
+       extras se piden en el pedido de pago y se reciben en LA CONSULTA.
+
+       POR QUE IMPORTA: sin payment_card_type, 'pago_tipo' queda vacio, y el
+       puente elige el diario de Odoo con
+
+           pagoTipo === 'debit' ? Diario de Debito : Diario de Credito
+
+       o sea que TODO cobro con tarjeta de debito terminaria registrado en el
+       Diario de Tarjetas de Credito. No se pierde plata, pero la conciliacion
+       no cuadra y se descubre tarde.
+
+       OJO CON EL NOMBRE: aca el parametro NO es 'payment_card_type' como en el
+       pedido de pago, sino 'confirmation.extra_attributes' (pagina 57), y va
+       al lado de 'operation', no adentro. */
+    return bancard_llamar($b, BANCARD_RUTA_CONSULTA, $operacion, $timeout, [
+        'extra_response_attributes' => ['confirmation.extra_attributes'],
+    ]);
 }
 
 
