@@ -478,15 +478,37 @@ const Vitalica = {
   },
 
   // Panel del mega-menú: lista PLANA de todos los productos (sin clasificar).
+  /* CON LA FOTO DE CADA PRODUCTO  ·  30/10/2026
+     ------------------------------------------------------------------------
+     Antes era una lista de nombres sueltos sobre fondo blanco y se veía sin
+     terminar. Lo dijo Facundo y tenía razón.
+
+     La miniatura no es decoración: al bote se lo reconoce antes de leer el
+     nombre. "Vita-min Multiple Sport" y "Vita-min Multiple Sport 40+" son
+     dos renglones casi iguales en texto y dos envases distintos de un
+     vistazo.
+
+     La imagen va con alt vacío a propósito: el nombre del producto está al
+     lado, en texto. Repetirlo en el alt haría que un lector de pantalla
+     dijera todo dos veces. */
   _megamenu: function () {
     var prods = VITALICA_PRODUCTOS.map(function (p) {
-      return '<a class="megamenu__link" href="producto.html?id=' + p.id + '">' + p.nombre + '</a>';
+      return '<a class="megamenu__link" href="producto.html?id=' + p.id + '">' +
+               (p.imagen
+                 ? '<img class="megamenu__mini" src="' + p.imagen + '" alt="" loading="lazy" width="36" height="36">'
+                 : '<span class="megamenu__mini megamenu__mini--vacia"></span>') +
+               '<span class="megamenu__nombre">' + p.nombre + '</span>' +
+             '</a>';
     }).join('');
 
     return '<div class="megamenu">' +
              '<div class="contenedor megamenu__inner">' +
                '<div class="megamenu__lista">' + prods + '</div>' +
                '<a class="megamenu__promo" href="productos.html">' +
+                 /* El producto insignia, arriba. La tarjeta era un degradado
+                    con texto y se veía vacía al lado de la lista. */
+                 '<img class="megamenu__promo-foto" src="assets/img/products/whey-protein-complex.webp" ' +
+                      'alt="" loading="lazy">' +
                  '<span class="megamenu__promo-eyebrow">Vitalica</span>' +
                  '<span class="megamenu__promo-titulo">Sin Atajos</span>' +
                  '<span class="megamenu__promo-cta">Ver todos los productos →</span>' +
