@@ -1798,6 +1798,27 @@ p { color: var(--color-tinta); }
 
 /* Beneficios (tarjetas con ícono) */
 .beneficios-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-5); }
+
+/* TRES Y TRES, NO CINCO Y UNO  ·  30/10/2026
+   --------------------------------------------------------------------------
+   'auto-fit' acomoda todas las que entren: con seis tarjetas y pantalla ancha
+   entraban cinco arriba y quedaba UNA sola abajo, con un vacío enorme al lado
+   que hacía ver la sección sin terminar.
+
+   El modificador fuerza tres columnas, así seis tarjetas caen 3 y 3. Se hace
+   aparte y no sobre .beneficios-grid porque esa misma clase la usa la ficha de
+   producto, donde los beneficios son tres y auto-fit los resuelve bien.
+
+   Abajo de 900px pasa a dos columnas y abajo de 600px a una: tres tarjetas en
+   un teléfono quedan ilegibles. */
+.beneficios-grid--tres { grid-template-columns: repeat(3, 1fr); }
+
+@media (max-width: 900px) {
+  .beneficios-grid--tres { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 600px) {
+  .beneficios-grid--tres { grid-template-columns: 1fr; }
+}
 .beneficio-card {
   text-align: center;
   padding: var(--space-6) var(--space-5);
