@@ -362,7 +362,18 @@ const VITALICA_CONFIG = {
         entregas: ['gran-asuncion', 'interior', 'retiro'],
         instrucciones: '',
         confirmarPorWhatsapp: false,
-        activo: false
+        /* ENCENDIDO EL 30/10/2026. Bancard certificó el comercio para vPOS 2.0
+           y habilitó el ambiente de producción.
+
+           SON DOS INTERRUPTORES Y LOS DOS TIENEN QUE ESTAR EN true:
+             este            decide si el medio se VE en el checkout
+             config.php      'bancard' => 'activo', del lado del servidor
+
+           Están separados a propósito: el del servidor también gobierna si se
+           le puede hablar a Bancard, y uno quiere poder cargar las claves y
+           dejar todo probado sin que el medio aparezca todavía. Mientras este
+           estuvo en false, se podía ver igual con ?bancard=1 en la dirección. */
+        activo: true
       }
     ]
   },
