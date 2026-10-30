@@ -1186,23 +1186,113 @@ function puenteCobrarYFacturar_(pedidoId, ped) {
           '  (queda saldo ' + fin.amount_residual + ')');
 }
 
+/* EL DIGITO VERIFICADOR DEL RUC PARAGUAYO  ·  30/10/2026
+   Modulo 11, pesos de 2 a 11 de derecha a izquierda. No consulta nada: es
+   una cuenta sobre el propio numero. Verificado contra cuatro contactos
+   reales de Odoo: 5151625-0, 4696950-0, 44444401-7 y 80142159-4. */
+function puenteDv_(base) {
+  var total = 0, k = 2;
+  for (var i = String(base).length - 1; i >= 0; i--) {
+    if (k > 11) k = 2;
+    total += parseInt(String(base).charAt(i), 10) * k;
+    k++;
+  }
+  var r = total % 11;
+  return (r === 0 || r === 1) ? 0 : 11 - r;
+}
+
+/* LOS CAMPOS FISCALES DE UN CONTACTO  ·  30/10/2026
+   ---------------------------------------------------------------------------
+   El 29/10 un pedido cobrado con tarjeta no se pudo facturar:
+
+       ValidationError: El contacto Bancard Pruebas o su contacto padre
+       no tienen RUC y DV validos.
+
+   Hasta hoy el puente creaba el contacto con 'vat' y nada mas, y si la
+   persona pagaba con cedula ni siquiera eso: la cedula iba al campo de
+   comentario. Ese contacto no se puede facturar nunca. No se habia notado
+   porque facturaba una persona, que al toparse con el problema completaba los
+   campos a mano sin decir nada. Con el cobro con tarjeta eso se automatizo y
+   el agujero quedo a la vista.
+
+   ESTOS VALORES NO SON INVENTADOS. Salen de leer tres contactos que hoy se
+   facturan bien (ver puentePruebaContacto):
+
+                      RUC              CEDULA            innominado
+     vat              4696950-0        5151625-0         44444401
+     ruc              4696950          5151625           44444401
+     dv               0                0                 -
+     rucdv            4696950-0        5151625           44444401
+     tipo_ident.      [1,"RUC"]        [2,"CI"]          [5,"Sin nombre"]
+     situacion        CONTRIBUYENTE    NO_CONTRIBUYENTE  NO_CONTRIBUYENTE
+     naturaleza       "1"              "2"               "2"
+     tipo_operacion   "2"              "2"               "2"
+
+   DOS DETALLES QUE SE PRESTAN A ERROR: tipo_identificacion es un many2one
+   --se manda el id, no el texto-- y rucdv lleva guion con RUC pero NO con
+   cedula. Cualquiera de los dos mal escrito rompe la creacion del pedido
+   para todos, no solo para los de tarjeta. */
+function puenteDatosFiscales_(docTipo, documento) {
+  var limpio = String(documento || '').replace(/[^0-9\-]/g, '');
+  var partes = limpio.split('-');
+  var base   = String(partes[0] || '').replace(/\D/g, '');
+  if (!base) return null;
+
+  /* Si la persona escribio el digito, manda el suyo: su constancia vale mas
+     que nuestra cuenta. Si no, se calcula. */
+  var dv = (partes.length > 1 && partes[1] !== '')
+         ? String(partes[1]).replace(/\D/g, '')
+         : String(puenteDv_(base));
+
+  var esRuc = String(docTipo) === 'ruc';
+  return {
+    vat:    base + '-' + dv,
+    ruc:    base,
+    dv:     dv,
+    rucdv:  esRuc ? (base + '-' + dv) : base,
+    tipo_identificacion: esRuc ? 1 : 2,
+    situacion:           esRuc ? 'CONTRIBUYENTE' : 'NO_CONTRIBUYENTE',
+    naturaleza_receptor: esRuc ? '1' : '2',
+    tipo_operacion:      '2'
+  };
+}
+
 function puenteCrearPedidoEnOdoo_(ped) {
   var ctx = puenteContextoVitalica_({});
 
   /* 1) El cliente. Se busca por documento y si no está, se crea.
         El documento es la llave y no el correo: una persona cambia de correo,
-        no de cédula. Si no mandó documento, se busca por correo. */
-  var dominio = ped.cliente.documento
-    ? [['vat', '=', ped.cliente.documento]]
+        no de cédula. Si no mandó documento, se busca por correo.
+
+        SE BUSCA POR 'ruc' Y NO SOLO POR 'vat'  ·  30/10/2026
+        -------------------------------------------------------------------
+        Antes era  vat = documento  a secas. Pero el vat guardado lleva el
+        digito --"5151625-0"-- y quien paga con cedula escribe "5151625": la
+        busqueda no encontraba nada y se creaba un contacto NUEVO en cada
+        compra. La misma persona, varias fichas, y la factura de cada compra
+        colgando de una distinta.
+
+        'ruc' guarda el numero base sin digito en los dos casos, con RUC y
+        con cedula, asi que es la llave que de verdad identifica. Se buscan
+        las dos por si algun contacto viejo tiene una y no la otra. */
+  var fiscal = ped.cliente.documento
+    ? puenteDatosFiscales_(ped.cliente.docTipo, ped.cliente.documento)
+    : null;
+
+  var dominio = fiscal
+    ? ['|', ['ruc', '=', fiscal.ruc], ['vat', '=', fiscal.vat]]
     : (ped.cliente.email ? [['email', '=', ped.cliente.email]] : null);
 
   var partnerId = 0;
   if (dominio) {
     var hay = odooCall_('res.partner', 'search_read', [dominio],
-                        puenteContextoVitalica_({ fields: ['id', 'company_id'], limit: 1 }));
+                        puenteContextoVitalica_({ fields: ['id', 'name', 'company_id',
+                          'vat', 'ruc', 'dv', 'rucdv', 'tipo_identificacion',
+                          'situacion', 'naturaleza_receptor'], limit: 1 }));
     if (hay && hay.length) {
       partnerId = hay[0].id;
       puenteContactoCompartido_(hay[0]);
+      puenteContactoFiscalCompleto_(hay[0], fiscal);
     }
   }
 
@@ -1213,16 +1303,28 @@ function puenteCrearPedidoEnOdoo_(ped) {
       phone: ped.cliente.telefono || false,
       city:  ped.cliente.ciudad || false,
       street: ped.cliente.direccion || false,
-      /* El RUC va a 'vat', que es el campo fiscal. La cédula va al comentario:
-         no es un identificador tributario y meterla en vat ensucia la
-         facturación. Mismo criterio que api/odoo.php. */
-      vat:     ped.cliente.docTipo === 'ruc' ? ped.cliente.documento : false,
-      comment: ped.cliente.docTipo === 'ci'
-               ? ('Cédula: ' + ped.cliente.documento) : false,
+      /* Los campos fiscales de la localizacion paraguaya. Sin estos, Odoo
+         crea el contacto igual pero despues se niega a publicar su factura,
+         que es exactamente lo que paso el 29/10. Ver puenteDatosFiscales_.
+
+         Antes aca decia que la cedula iba al comentario "porque no es un
+         identificador tributario". Es cierto que no lo es, pero Odoo igual
+         necesita el numero en sus campos para poder facturar: 1.814
+         contactos de Vitalica estan cargados asi, con tipo CI. */
+      comment: false,
       /* Vacía = compartida entre las dos empresas, que es lo que corresponde
          a un contacto. Ver puenteSoloVitalica_. */
       company_id: false
     };
+
+    /* Se agregan uno por uno y no con un objeto literal para que quede claro
+       que vienen todos del mismo lugar, y para no repetir la lista. */
+    if (fiscal) {
+      for (var campoF in fiscal) {
+        if (Object.prototype.hasOwnProperty.call(fiscal, campoF)) nuevo[campoF] = fiscal[campoF];
+      }
+    }
+
     partnerId = odooCall_('res.partner', 'create', [nuevo], ctx);
   }
 
@@ -1579,6 +1681,43 @@ function puenteContactoCompartido_(partner) {
   puenteAnotar_('CONTACTO', 'res.partner ' + partner.id,
                 'pasado de "' + de + '" a compartido', 0);
   Logger.log('  contacto ' + partner.id + ': de "' + de + '" a compartido');
+}
+
+/* COMPLETAR UN CONTACTO QUE YA EXISTE PERO LE FALTAN CAMPOS  ·  30/10/2026
+   ---------------------------------------------------------------------------
+   Llenar los campos al CREAR arregla a los clientes nuevos, no a los que ya
+   estan cargados. "Bancard Pruebas" es justamente uno de esos: lo creo el
+   puente viejo con 'vat' y nada mas, asi que la proxima compra de esa persona
+   lo encuentra --y vuelve a fallar al facturar, igual que el 29/10--.
+
+   SOLO LLENA LO QUE ESTA VACIO. Nunca pisa un valor que ya tiene, aunque no
+   coincida con lo que calculamos. Si una persona cargo un contacto a mano,
+   tuvo la constancia a la vista y sabe mas que esta cuenta; y un contacto de
+   contabilidad no es lugar para que un proceso automatico corrija a nadie por
+   su cuenta. Lo que se escribe queda anotado en la hoja, como el cambio de
+   empresa, para que se pueda revisar despues. */
+function puenteContactoFiscalCompleto_(partner, fiscal) {
+  if (!fiscal) return;
+
+  var faltan = {};
+  var campos = ['vat', 'ruc', 'dv', 'rucdv', 'tipo_identificacion',
+                'situacion', 'naturaleza_receptor'];
+  for (var i = 0; i < campos.length; i++) {
+    var c = partner[campos[i]];
+    /* many2one vacio llega como false; texto vacio como '' o false. */
+    var vacio = (c === false || c === null || c === undefined || c === '');
+    if (vacio) faltan[campos[i]] = fiscal[campos[i]];
+  }
+
+  var lista = Object.keys(faltan);
+  if (!lista.length) return;
+
+  odooCall_('res.partner', 'write', [[partner.id], faltan],
+            puenteContextoVitalica_({}));
+  puenteAnotar_('CONTACTO', 'res.partner ' + partner.id,
+                'completado ' + lista.join(', ') + ' (estaban vacios)', 0);
+  Logger.log('  contacto ' + partner.id + ' (' + (partner.name || '') +
+             '): completado ' + lista.join(', '));
 }
 
 /** POST con JSON a la web, y la respuesta ya parseada. */
@@ -2631,4 +2770,78 @@ function puentePruebaContacto() {
     Logger.log('');
   }
   Logger.log('Listo. Esto no modifico nada.');
+}
+
+/**
+ * EL ARREGLO DE LOS CAMPOS FISCALES, PROBADO CONTRA EL ODOO DE VERDAD
+ * ---------------------------------------------------------------------------
+ * SOLO LEE. No crea contactos, no escribe, no factura nada.
+ *
+ * Prueba las dos cosas que se arreglaron el 30/10/2026:
+ *
+ *   1. Que los campos que vamos a escribir sean IGUALES a los de los
+ *      contactos que hoy se facturan bien. Si algo no coincide, Odoo se va a
+ *      negar a publicar la factura, que es lo que paso el 29/10.
+ *
+ *   2. Que la busqueda encuentre a una persona que paga con cedula. Antes
+ *      buscaba vat = "5151625" y el vat guardado es "5151625-0": no
+ *      encontraba nada y creaba un contacto nuevo en CADA compra.
+ *
+ * Correla con Ejecutar y mandame lo que salga en el registro.
+ */
+function puentePruebaFiscal() {
+  /* --- 1) Los campos, contra lo que hay cargado --------------------------- */
+  var refs = [
+    { id: 20783, tipo: 'ruc', escribe: '4696950-0' },
+    { id: 20783, tipo: 'ruc', escribe: '4696950'   },  // sin el digito
+    { id: 24411, tipo: 'ci',  escribe: '5151625'   },
+    { id: 24411, tipo: 'ci',  escribe: '5151625-0' }
+  ];
+  var campos = ['vat', 'ruc', 'dv', 'rucdv', 'tipo_identificacion',
+                'situacion', 'naturaleza_receptor', 'tipo_operacion'];
+
+  var problemas = 0;
+  for (var i = 0; i < refs.length; i++) {
+    var r = refs[i];
+    var enOdoo = odooCall_('res.partner', 'search_read', [[['id', '=', r.id]]],
+                   puenteContextoVitalica_({ fields: campos, limit: 1 }))[0];
+    var calc = puenteDatosFiscales_(r.tipo, r.escribe);
+
+    Logger.log('--- ' + r.tipo + ' escrito "' + r.escribe + '"  (contacto ' + r.id + ')');
+    for (var k = 0; k < campos.length; k++) {
+      var c = campos[k];
+      var vO = enOdoo[c];
+      /* tipo_identificacion llega como [id, "texto"]: se compara el id. */
+      if (Array.isArray(vO)) vO = vO[0];
+      var igual = String(vO) === String(calc[c]);
+      if (!igual) problemas++;
+      Logger.log('    ' + (igual ? 'OK  ' : 'MAL ') + c +
+                 ':  nosotros ' + JSON.stringify(calc[c]) +
+                 '   Odoo ' + JSON.stringify(vO));
+    }
+    Logger.log('');
+  }
+
+  /* --- 2) La busqueda, con la cedula escrita como la escribe la gente ----- */
+  var fiscal = puenteDatosFiscales_('ci', '5151625');
+
+  var viejo = odooCall_('res.partner', 'search_read', [[['vat', '=', '5151625']]],
+                puenteContextoVitalica_({ fields: ['id', 'name'], limit: 5 }));
+  var nuevo = odooCall_('res.partner', 'search_read',
+                [['|', ['ruc', '=', fiscal.ruc], ['vat', '=', fiscal.vat]]],
+                puenteContextoVitalica_({ fields: ['id', 'name'], limit: 5 }));
+
+  Logger.log('--- La busqueda, con la cedula escrita "5151625"');
+  Logger.log('    como buscaba ANTES (vat = "5151625"):  ' +
+             (viejo.length ? viejo.length + ' contacto(s)' : 'NADA -> creaba un contacto nuevo'));
+  Logger.log('    como busca AHORA (ruc o vat):          ' +
+             (nuevo.length ? nuevo.length + ' contacto(s): ' + nuevo[0].id + ' ' + nuevo[0].name
+                           : 'NADA  <<< el arreglo no sirvio'));
+  if (!nuevo.length) problemas++;
+
+  Logger.log('');
+  Logger.log(problemas === 0
+    ? 'TODO BIEN. Los campos coinciden con Odoo y la cedula encuentra su contacto.'
+    : 'HAY ' + problemas + ' PROBLEMA(S) ARRIBA: no subir esto todavia.');
+  Logger.log('Esto no modifico nada.');
 }
