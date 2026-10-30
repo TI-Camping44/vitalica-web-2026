@@ -254,13 +254,31 @@ $ticket    = (string)($op['ticket_number'] ?? '');
 $codigo    = (string)($op['response_code'] ?? '');
 $detalle   = (string)($op['response_description'] ?? '');
 
+/* LOS EXTRAS, ANOTADOS ENTEROS  ·  30/10/2026
+   ---------------------------------------------------------------------------
+   Se escriben tal como vinieron y sin interpretarlos. El motivo es concreto:
+   el manual 1.25.1 define 'payment_origin' como "Flujo de donde procede la
+   transaccion" pero NO dice que valores devuelve, y ese es el unico campo que
+   puede distinguir un cobro por QR de uno con tarjeta. Sin saber el valor no
+   se puede elegir entre los cuatro diarios que creo Guillermo.
+
+   Entonces se anota todo. El primer cobro por QR que entre deja el valor
+   escrito aca y recien ahi se mapea, sin adivinar. Son unos pocos campos por
+   linea: no ensucia el archivo y evita tener que reproducir el caso. */
+$extras = (array)($op['extra_response_attributes'] ?? []);
+$comoVino = '';
+foreach ($extras as $k => $v) {
+    if (is_scalar($v)) $comoVino .= ' · ' . $k . '=' . (string)$v;
+}
+
 anotar($carpeta, ($aprobada ? 'APROBADA' : 'RECHAZADA')
      . ' · pedido ' . $procesoId
      . ' · ' . number_format($monto, 0, ',', '.')
      . ' · cod ' . $codigo
      . ' · aut ' . ($autoriz !== '' ? $autoriz : '-')
      . ' · ticket ' . ($ticket !== '' ? $ticket : '-')
-     . ' · ' . $detalle);
+     . ' · ' . $detalle
+     . ($comoVino !== '' ? '  [extras' . $comoVino . ']' : '  [sin extras]'));
 
 /* --- Anotarlo en el pedido --------------------------------------------------
    TODO ESTO VA ENVUELTO EN UN try QUE SE TRAGA LOS ERRORES, a proposito.

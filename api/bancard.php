@@ -209,10 +209,30 @@ function bancard_single_buy(array $b, int $procesoId, $monto, string $descripcio
              payment_card_type   credito o debito -> decide el diario
              payment_card_brand  Visa, Mastercard... -> "Tipo Tarjeta"
              payment_masked_card_number  los ultimos digitos, para cotejar */
+        /* LO QUE LE PEDIMOS A BANCARD QUE NOS DEVUELVA  ·  payment_origin agregado el 30/10/2026
+           ----------------------------------------------------------------------
+           Estos campos NO vienen solos: hay que pedirlos. Bancard devuelve
+           unicamente los que estan en esta lista.
+
+           payment_origin --"Flujo de donde procede la transaccion", manual
+           1.25.1 pagina 12-- es el unico candidato para distinguir un cobro
+           por QR de uno con tarjeta, y hasta hoy no lo pediamos.
+
+           POR QUE HACE FALTA: Guillermo creo en Odoo cuatro diarios, QR y
+           tarjeta por separado, cada uno en credito y debito. Para elegir
+           bien hay que saber si la plata entro por QR, y payment_card_type no
+           alcanza: el manual dice que 'account_debit' lo devuelven PIX y
+           "algunas tx con QR (dependiente de la entidad)". Algunas.
+
+           EL MANUAL NO DICE QUE VALORES DEVUELVE. Por eso se pide ahora y se
+           anota entero en bancard.log: el primer cobro por QR que entre nos
+           va a decir el valor, y recien ahi se mapea. Pedirlo no cuesta nada
+           y no cambia nada si no lo usamos. */
         'extra_response_attributes' => [
             'payment_card_type',
             'payment_card_brand',
             'payment_masked_card_number',
+            'payment_origin',
         ],
     ];
 
