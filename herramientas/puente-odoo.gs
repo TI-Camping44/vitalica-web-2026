@@ -2562,3 +2562,73 @@ function puentePrueba() {
   puenteAnotar_('PRUEBA', 'res.company', 'desde el editor', 0);
   Logger.log('Listo. Mirá la planilla del puente.');
 }
+
+
+/**
+ * QUE CAMPOS FISCALES TIENE UN CONTACTO QUE SI SE FACTURA  ·  30/10/2026
+ * ---------------------------------------------------------------------------
+ * SOLO LEE. No crea, no escribe, no toca nada.
+ *
+ * Existe porque el 29/10 un pedido cobrado con tarjeta no se pudo facturar:
+ *
+ *     ValidationError: El contacto Bancard Pruebas o su contacto padre
+ *     no tienen RUC y DV validos.
+ *
+ * El puente crea el contacto con 'vat' y nada mas --y si la persona pago con
+ * cedula, ni siquiera eso-- asi que nace sin identificacion fiscal y Odoo se
+ * niega a publicar la factura.
+ *
+ * Para arreglarlo hay que llenar los campos de la localizacion paraguaya. En
+ * la pantalla de Odoo se ven las etiquetas (RUC, RUC/CI, DV, Tipo de
+ * Identificacion, Situacion) pero NO el nombre tecnico ni el tipo de dato, y
+ * escribir un campo con el tipo equivocado rompe la creacion del pedido para
+ * todos.
+ *
+ * Entonces no se adivina: se leen dos contactos que hoy se facturan bien y se
+ * copia exactamente lo que tienen.
+ *
+ *   20783  Facundo Gabriel Colman Vera - 4696950-0   (tipo RUC)
+ *   24411  ADOLFO ESTELA - 5151625-0                 (tipo CI)
+ *    1914  SIN NOMBRE - 44444401                     (el innominado)
+ *
+ * Correla con el boton Ejecutar y mandame lo que salga en el registro.
+ */
+function puentePruebaContacto() {
+  var ids = [20783, 24411, 1914];
+  var campos = ['id', 'name', 'vat', 'ruc', 'dv', 'rucdv',
+                'tipo_identificacion', 'situacion',
+                'naturaleza_receptor', 'tipo_operacion', 'country_id'];
+
+  /* De a un campo por vez: si alguno no existe con ese nombre, Odoo rechaza
+     la lectura ENTERA y no nos enteramos de cuales si existen. Asi, el que
+     no exista se anota y los demas se leen igual. */
+  var existen = [];
+  for (var c = 0; c < campos.length; c++) {
+    try {
+      odooCall_('res.partner', 'search_read', [[['id', '=', ids[0]]]],
+                puenteContextoVitalica_({ fields: [campos[c]], limit: 1 }));
+      existen.push(campos[c]);
+    } catch (e) {
+      Logger.log('NO EXISTE el campo: ' + campos[c]);
+    }
+  }
+  Logger.log('Campos que existen: ' + existen.join(', '));
+  Logger.log('');
+
+  var filas = odooCall_('res.partner', 'search_read', [[['id', 'in', ids]]],
+                        puenteContextoVitalica_({ fields: existen, limit: 10 }));
+
+  for (var i = 0; i < filas.length; i++) {
+    var f = filas[i];
+    Logger.log('--- ' + f.name + ' (id ' + f.id + ')');
+    for (var k = 0; k < existen.length; k++) {
+      var nombre = existen[k];
+      var v = f[nombre];
+      /* Se muestra el TIPO ademas del valor: saber si '1' es texto o numero
+         es justamente lo que vinimos a averiguar. */
+      Logger.log('    ' + nombre + ' = ' + JSON.stringify(v) + '   (' + (Array.isArray(v) ? 'many2one' : typeof v) + ')');
+    }
+    Logger.log('');
+  }
+  Logger.log('Listo. Esto no modifico nada.');
+}
