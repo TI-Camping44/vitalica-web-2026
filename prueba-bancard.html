@@ -1,22 +1,31 @@
 <!doctype html>
 <!--
   ============================================================================
-  VITALICA — prueba-bancard.html  ·  DONDE CAE UN COBRO DE PRUEBA
+  VITALICA — prueba-bancard.html  ·  COBRARSE Gs. 1.000 PARA PROBAR
   ----------------------------------------------------------------------------
-  A esta página vuelve Bancard después de un cobro de prueba de Gs. 1.000
-  (api/bancard-pagar.php, modo prueba). Antes no existía: el que probaba
-  terminaba en un 404 justo después de que le salieran mil guaraníes de la
-  tarjeta, que es el peor momento para ver una página de error.
+  Hace dos cosas, según cómo se entre:
 
-  NO ES PARA CLIENTES. No está enlazada desde ningún lado y no debería
-  aparecer en buscadores; de ahí el noindex.
+    sin parámetros   el lanzador: pide la clave, abre un cobro de Gs. 1.000 y
+                     levanta el formulario de Bancard.
+    ?volvio=1        la vuelta: a acá devuelve Bancard, y explica qué mirar.
 
-  SIN ARCHIVOS EXTERNOS, A PROPÓSITO. Si algo del sitio estuviera roto, esta
-  página tiene que seguir explicándose sola.
+  POR QUÉ EXISTE. Hay dos cosas que no se pueden probar de ninguna otra forma:
+  que las claves de producción anden, y que Bancard de verdad golpee nuestra
+  URL de confirmación. La única alternativa era cobrarse un pedido entero
+  --360.000 en la primera prueba-- y eso termina en que no se prueba nada.
 
-  OJO: que diga "volviste" NO significa que el cobro salió bien. Bancard
-  devuelve al cliente acá tanto si aprobó como si rechazó. Lo único que
-  prueba de verdad que la cadena funciona es el correo de confirmación.
+  LA CLAVE VIAJA EN EL CUERPO DEL POST, NUNCA EN LA DIRECCIÓN. Las URLs quedan
+  escritas en los registros del servidor, en el historial del navegador y en
+  el Referer que se manda al sitio siguiente. Una clave en la barra de
+  direcciones es una clave que ya se filtró, aunque todavía no se note.
+  Tampoco se guarda: si recargás la página hay que escribirla de nuevo.
+
+  NO ES PARA CLIENTES. No está enlazada desde ningún lado; de ahí el noindex.
+  Y sin la clave no hace absolutamente nada: la puerta la cuida el servidor,
+  no esta página.
+
+  SIN ARCHIVOS EXTERNOS salvo el JavaScript de Bancard, que lo tiene que
+  servir Bancard. Si algo del sitio estuviera roto, esto se explica solo.
   ============================================================================
 -->
 <html lang="es">
@@ -24,9 +33,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
 <title>Prueba de cobro · Vitalica</title>
 <style>
-  :root { --tinta:#16191D; --gris:#565C66; --borde:#E3E5E9; --naranja:#E8621D; }
+  :root { --tinta:#16191D; --gris:#565C66; --borde:#E3E5E9; --naranja:#E8621D; --rojo:#D64545; }
   * { box-sizing: border-box; }
   body { margin:0; background:#F5F6F8; color:var(--tinta);
          font-family: Arial, Helvetica, sans-serif; line-height:1.6;
@@ -35,47 +45,178 @@
           padding:32px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
   h1 { font-size:20px; margin:0 0 4px; }
   .sub { color:var(--gris); font-size:13px; margin:0 0 24px; }
+  label { display:block; font-size:13px; font-weight:bold; margin-bottom:6px; }
+  input[type=password] { width:100%; padding:11px 13px; font-size:15px;
+          border:1px solid var(--borde); border-radius:8px; }
+  .pista { color:var(--gris); font-size:12px; margin:6px 0 18px; }
+  button { background:var(--naranja); color:#fff; border:0; border-radius:8px;
+           padding:13px 22px; font-size:15px; font-weight:bold; cursor:pointer; }
+  button[disabled] { opacity:.5; cursor:default; }
   ol { padding-left:20px; margin:0; }
   li { margin-bottom:14px; }
   code { background:#F2F3F5; padding:2px 6px; border-radius:4px; font-size:13px; }
   .nota { border-left:3px solid var(--naranja); background:#FFF7F2;
-          padding:12px 14px; border-radius:0 8px 8px 0; margin:24px 0 0;
-          font-size:14px; }
+          padding:12px 14px; border-radius:0 8px 8px 0; margin:0 0 24px; font-size:14px; }
+  .mal { border-left-color:var(--rojo); background:#FDF0F0; }
   .pie { margin-top:24px; border-top:1px solid var(--borde); padding-top:16px;
          font-size:12px; color:var(--gris); }
   a { color:var(--naranja); }
+  #iframe-container { margin-top:22px; }
+  .oculto { display:none; }
 </style>
 </head>
 <body>
   <div class="caja">
-    <h1>Volviste de Bancard</h1>
-    <p class="sub">Esta pantalla es sólo para probar el cobro. No es parte de la tienda.</p>
 
-    <div class="nota">
-      <strong>Que hayas llegado acá no quiere decir que el cobro salió bien.</strong>
-      Bancard te devuelve a esta página tanto si aprobó como si rechazó. Lo que
-      de verdad prueba que funciona es el correo.
+    <!-- ===================== LA VUELTA ===================== -->
+    <div id="vuelta" class="oculto">
+      <h1>Volviste de Bancard</h1>
+      <p class="sub">Esta pantalla es sólo para probar el cobro. No es parte de la tienda.</p>
+
+      <div class="nota">
+        <strong>Que hayas llegado acá no quiere decir que el cobro salió bien.</strong>
+        Bancard te devuelve a esta página tanto si aprobó como si rechazó. Lo que
+        de verdad prueba que funciona es el correo.
+      </div>
+
+      <p style="margin:0 0 10px"><strong>Qué mirar ahora, en este orden:</strong></p>
+      <ol>
+        <li><strong>El correo.</strong> Tiene que llegar uno con asunto
+            <em>"Cobro válido para un pedido que no existe"</em>. Suena mal pero es
+            la buena noticia: significa que Bancard golpeó nuestro servidor y que la
+            firma era válida. Un cobro de prueba no tiene pedido asociado, por eso
+            avisa eso — y el correo mismo aclara que parece una prueba.</li>
+        <li><strong>El portal de Bancard</strong>, en Traza de actividad: ahí tiene
+            que figurar la operación de Gs. 1.000.</li>
+        <li><strong><code>bancard.log</code></strong>, en la carpeta de datos del
+            servidor: queda la línea con la autorización y la boleta.</li>
+      </ol>
+
+      <div class="pie">
+        Si no llegó ningún correo, la URL de confirmación del portal no está
+        llegando al servidor, y eso hay que resolverlo <em>antes</em> de cobrarle
+        a un cliente.
+      </div>
     </div>
 
-    <p style="margin:24px 0 10px"><strong>Qué mirar ahora, en este orden:</strong></p>
-    <ol>
-      <li><strong>El correo.</strong> Tiene que llegar uno con asunto
-          <em>"Cobro válido para un pedido que no existe"</em>. Suena mal pero
-          es la buena noticia: significa que Bancard golpeó nuestro servidor y
-          que la firma era válida. Un cobro de prueba no tiene pedido asociado,
-          por eso avisa eso.</li>
-      <li><strong>El portal de Bancard</strong>, en Traza de actividad: ahí
-          tiene que figurar la operación de Gs. 1.000.</li>
-      <li><strong><code>bancard.log</code></strong>, en la carpeta de datos del
-          servidor: queda escrita la línea con la autorización y la boleta.</li>
-    </ol>
+    <!-- ===================== EL LANZADOR ===================== -->
+    <div id="lanzador">
+      <h1>Prueba de cobro · Gs. 1.000</h1>
+      <p class="sub">Cobro real contra el ambiente de producción. No es un simulacro.</p>
 
-    <div class="pie">
-      Si no llegó ningún correo, la URL de confirmación del portal no está
-      llegando al servidor, y eso hay que resolverlo <em>antes</em> de cobrarle
-      a un cliente.<br><br>
-      <a href="index.html">Volver al sitio</a>
+      <div class="nota">
+        Se te van a cobrar <strong>Gs. 1.000</strong> de verdad. Es la única forma de
+        comprobar que las claves de producción andan y que Bancard llega a nuestro
+        servidor. Después lo podés anular desde el portal.
+      </div>
+
+      <form id="form">
+        <label for="clave">Clave de diagnóstico</label>
+        <input type="password" id="clave" autocomplete="off" required
+               placeholder="la de diagnostico_clave, en api/config.php">
+        <p class="pista">
+          Está en <code>api/config.php</code>, en el bloque de Bancard. No se guarda
+          ni viaja en la dirección: va sólo en el cuerpo del pedido.
+        </p>
+        <button type="submit" id="boton">Abrir el cobro de prueba</button>
+      </form>
+
+      <div id="estado" style="margin-top:18px"></div>
+      <div id="iframe-container"></div>
+
+      <div class="pie"><a href="index.html">Volver al sitio</a></div>
     </div>
+
   </div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ¿Volvió de Bancard? Entonces esto es la pantalla de llegada. */
+  if (/[?&]volvio=1/.test(location.search)) {
+    document.getElementById('vuelta').className = '';
+    document.getElementById('lanzador').className = 'oculto';
+    return;
+  }
+
+  var form   = document.getElementById('form');
+  var boton  = document.getElementById('boton');
+  var estado = document.getElementById('estado');
+
+  function decir(txt, mal) {
+    estado.innerHTML = '<div class="nota' + (mal ? ' mal' : '') + '">' + txt + '</div>';
+  }
+
+  form.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var campo = document.getElementById('clave');
+    var clave = campo.value;
+    if (!clave) return;
+
+    boton.disabled = true;
+    decir('Pidiéndole a Bancard que abra el cobro…');
+
+    fetch('api/bancard-pagar.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ prueba: 1, clave: clave })
+    })
+    .then(function (r) { return r.json().then(function (j) { return { http: r.status, d: j }; }); })
+    .then(function (res) {
+      /* La clave no se queda dando vueltas en el formulario. */
+      campo.value = '';
+      clave = '';
+
+      var d = res.d || {};
+      if (!d.ok || !d.process_id) {
+        var porque = d.error === 'prueba_necesita_clave'
+              ? 'La clave no coincide con la de <code>api/config.php</code>.'
+            : d.error === 'bancard_no_acepto'
+              ? 'Bancard no aceptó la operación. Casi siempre son las claves de producción: ' +
+                'revisá que no sean las de staging. El motivo exacto quedó escrito en ' +
+                '<code>bancard.log</code>.'
+            : 'El servidor contestó <code>' + (d.error || res.http) + '</code>.';
+        decir('<strong>No se pudo abrir el cobro.</strong><br>' + porque, true);
+        boton.disabled = false;
+        return;
+      }
+
+      decir('Cobro abierto. Operación <code>' + d.operacion + '</code> por Gs. ' +
+            d.monto + '. Cargá los datos de la tarjeta abajo.');
+
+      /* El javascript del formulario lo sirve Bancard, y la dirección cambia
+         entre staging y producción: la manda el servidor para no tenerla
+         escrita en dos lados. */
+      var sc = document.createElement('script');
+      sc.src = d.iframe_js;
+      sc.onload = function () {
+        try {
+          Bancard.Checkout.createForm('iframe-container', d.process_id, {
+            'form-background-color': '#ffffff',
+            'button-background-color': '#e2621b',
+            'button-text-color': '#ffffff',
+            'button-border-color': '#e2621b',
+            'input-background-color': '#ffffff',
+            'input-text-color': '#11131a'
+          });
+        } catch (e) {
+          decir('Se abrió el cobro pero no se pudo dibujar el formulario: ' + e.message, true);
+        }
+      };
+      sc.onerror = function () {
+        decir('No se pudo cargar el formulario de Bancard desde <code>' + d.iframe_js +
+              '</code>. Si esto falla, el checkout real también va a fallar.', true);
+      };
+      document.head.appendChild(sc);
+    })
+    .catch(function (e) {
+      decir('No se pudo hablar con el servidor: ' + e.message, true);
+      boton.disabled = false;
+    });
+  });
+})();
+</script>
 </body>
 </html>
