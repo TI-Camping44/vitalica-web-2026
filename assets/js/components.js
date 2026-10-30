@@ -568,8 +568,14 @@ const Vitalica = {
             '</ul>' +
           '</div>' +
 
+          /* "Trabajá con nosotros" va en el pie y no en el menú de arriba.
+             El menú es para quien vino a comprar; quien busca trabajo baja
+             hasta el pie, que es donde lo busca en cualquier sitio. Ponerlo
+             arriba le sacaría lugar a algo que sí vende. */
           '<div class="footer-sitio__col">' +
-            '<h4>Vitalica</h4><ul>' + navLinks + '</ul>' +
+            '<h4>Vitalica</h4><ul>' + navLinks +
+              '<li><a href="trabaja-con-nosotros.html">Trabajá con nosotros</a></li>' +
+            '</ul>' +
           '</div>' +
 
           '<div class="footer-sitio__col">' +

@@ -50,7 +50,13 @@ $ESTADOS = [
    sesion_exigir() redirige y este archivo no llega a mandar nada.
    --------------------------------------------------------------------------- */
 if (isset($_GET['salir'])) { sesion_salir(); header('Location: acceso.php'); exit; }
-sesion_exigir();
+/* NO ALCANZA CON TENER SESION  ·  30/10/2026
+   Antes acá decía sesion_exigir(), o sea "cualquiera que haya entrado". Con
+   dos roles --admin y pedidos-- daba lo mismo. Al agregar 'rrhh' deja de dar
+   igual: esta pantalla muestra nombre, teléfono y dirección de clientes
+   reales, y quien revisa postulaciones no tiene nada que hacer acá.
+   Para admin y pedidos no cambia nada: son exactamente los que entraban. */
+sesion_exigir_rol(['pedidos'], 'pedidos y administración');
 $dentro = true;
 
 /* ---------------------------------------------------------------------------

@@ -139,6 +139,7 @@ function cuando(?string $iso): string {
   .rol{padding:3px 9px;border-radius:20px;font-size:11.5px;font-weight:700;white-space:nowrap}
   .rol--admin{background:var(--naranja-suave);color:var(--naranja-txt)}
   .rol--pedidos{background:var(--navy-suave);color:var(--navy)}
+  .rol--rrhh{background:#EDE7FB;color:#5B3BB0}
   .inactivo{background:var(--rojo-bg);color:var(--rojo)}
   .fila--off .fila__n{text-decoration:line-through;color:var(--tenue)}
 
@@ -256,8 +257,11 @@ function cuando(?string $iso): string {
             <?php endforeach; ?>
           </select>
           <span class="pista">
-            <strong>Pedidos:</strong> solo el panel de pedidos.<br>
-            <strong>Administrador:</strong> además configura el sitio y gestiona el equipo.
+            <strong>Pedidos:</strong> el panel de pedidos y las noticias.<br>
+            <strong>Capital humano:</strong> solo las postulaciones. No ve los
+            pedidos ni los datos de clientes.<br>
+            <strong>Administrador:</strong> todo, además configura el sitio y
+            gestiona el equipo.
           </span>
         </div>
 

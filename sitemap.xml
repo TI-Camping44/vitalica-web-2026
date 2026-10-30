@@ -49,6 +49,7 @@
   <!-- Institucionales -->
   <url><loc>https://vitalica.com.py/sobre.html</loc><priority>0.6</priority></url>
   <url><loc>https://vitalica.com.py/contacto.html</loc><priority>0.6</priority></url>
+  <url><loc>https://vitalica.com.py/trabaja-con-nosotros.html</loc><priority>0.4</priority></url>
   <url><loc>https://vitalica.com.py/terminos.html</loc><priority>0.3</priority></url>
   <url><loc>https://vitalica.com.py/privacidad.html</loc><priority>0.3</priority></url>
 

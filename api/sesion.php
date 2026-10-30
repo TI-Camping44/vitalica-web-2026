@@ -107,18 +107,40 @@ function sesion_es_admin(): bool {
     return ($_SESSION['vit_rol'] ?? '') === 'admin';
 }
 
-/** Corta si el usuario no es administrador. */
-function sesion_exigir_admin(): void {
+/**
+ * Corta si el usuario no tiene ninguno de los roles pedidos.
+ *
+ * El administrador entra siempre, sin figurar en la lista: si hubiera que
+ * nombrarlo en cada llamada, el día que alguien se olvide de ponerlo queda una
+ * sección donde el dueño del sistema no puede entrar.
+ *
+ * $queEs es para el mensaje: "solo para administradores", "solo para capital
+ * humano". Decirle a alguien que no puede pasar sin decirle de quién es la
+ * sección lo deja sin saber a quién pedírselo.
+ */
+function sesion_exigir_rol(array $roles, string $queEs = 'administradores'): void {
     sesion_exigir();
     if (sesion_es_admin()) return;
+    if (in_array((string)($_SESSION['vit_rol'] ?? ''), $roles, true)) return;
+
     http_response_code(403);
     exit('<!doctype html><meta charset="utf-8"><title>Sin permiso</title>'
        . '<div style="font-family:system-ui;max-width:440px;margin:80px auto;text-align:center">'
        . '<h1 style="font-size:20px">No tenés permiso para entrar acá</h1>'
-       . '<p style="color:#5B6270">Esta sección es solo para administradores. '
+       . '<p style="color:#5B6270">Esta sección es solo para ' . htmlspecialchars($queEs, ENT_QUOTES, 'UTF-8') . '. '
        . 'Si creés que es un error, pedile a un administrador que revise tu usuario.</p>'
        . '<p><a href="' . sesion_url_login() . '" style="color:#A85410;font-weight:600">Volver al menú</a></p>'
        . '</div>');
+}
+
+/** Corta si el usuario no es administrador. */
+function sesion_exigir_admin(): void {
+    sesion_exigir_rol([], 'administradores');
+}
+
+/** Quién puede ver las postulaciones: capital humano y los administradores. */
+function sesion_puede_rrhh(): bool {
+    return sesion_es_admin() || ($_SESSION['vit_rol'] ?? '') === 'rrhh';
 }
 
 function sesion_salir(): void {

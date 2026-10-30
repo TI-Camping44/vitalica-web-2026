@@ -20,6 +20,14 @@
    PERMISOS
      admin    → todo: pedidos, configuración del sitio y gestión del equipo
      pedidos  → solo el panel de pedidos (logística, ventas)
+     rrhh     → solo las postulaciones (capital humano)
+
+   POR QUÉ 'rrhh' EXISTE  ·  30/10/2026
+   Las postulaciones traen CV, teléfono, a veces fecha de nacimiento: son datos
+   personales de gente que ni siquiera trabaja acá. Quien selecciona no tiene
+   por qué ver los pedidos de los clientes, y quien despacha pedidos no tiene
+   por qué leer los CV. Sin un rol propio, la única forma de que capital humano
+   entre sería darle admin, o sea todo.
 
    DÓNDE SE GUARDA
    En usuarios.json, en la misma carpeta que los pedidos — idealmente fuera
@@ -31,6 +39,7 @@ declare(strict_types=1);
 const VIT_ROLES = [
     'admin'   => 'Administrador',
     'pedidos' => 'Pedidos',
+    'rrhh'    => 'Capital humano',
 ];
 
 function usuarios_archivo(array $cfg): string {

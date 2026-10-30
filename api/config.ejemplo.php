@@ -18,6 +18,16 @@ return [
   // Email del equipo que atiende los pedidos. Puede ser más de uno.
   'emails_equipo' => ['pedidos@vitalica.com.py'],
 
+  /* --- Postulaciones ------------------------------------------------------
+     A quién le avisa "Trabajá con nosotros". El correo lleva los datos de
+     contacto y un enlace al panel; el CV NO viaja adjunto: se descarga desde
+     api/rrhh.php, con sesión iniciada. Un adjunto se reenvía y termina en
+     bandejas que nadie controla, y un CV son datos personales de alguien que
+     ni siquiera trabaja acá. Ver api/postulaciones.php. */
+  'postulaciones' => [
+    'emails' => ['seleccion@vitalica.com.py'],
+  ],
+
   /* Desde qué dirección salen los correos.
      TIENE que ser del dominio propio: si ponés un @gmail acá, Gmail y Outlook
      lo mandan a spam.

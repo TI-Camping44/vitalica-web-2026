@@ -42,8 +42,10 @@
 
 declare(strict_types=1);
 require_once __DIR__ . '/sesion.php';
-sesion_exigir();
-
+/* Publicar en el sitio no es para cualquiera que tenga sesión: quien
+   revisa postulaciones no publica notas. admin y pedidos entran igual
+   que antes. Ver el comentario en api/panel.php. */
+sesion_exigir_rol(['pedidos'], 'marketing y administración');
 $RAIZ      = dirname(__DIR__);
 $ARCHIVO   = __DIR__ . '/almacen/blog.json';
 $PUBLICADO = $RAIZ . '/assets/js/data-noticias.js';

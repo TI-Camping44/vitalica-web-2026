@@ -31,6 +31,7 @@ if (isset($_POST['clave'])) {
                      'esquema.php' => 'esquema.php', 'analitica.php' => 'analitica.php',
                      'mayoristas.php' => 'mayoristas.php',
                      'descuentos.php' => 'descuentos.php',
+                     'rrhh.php' => 'rrhh.php',
                      'analitica-autorizar.php' => 'analitica-autorizar.php',
                      'odoo-sync.php' => 'odoo-sync.php'];
         $ir = $destinos[$volver] ?? 'acceso.php';
@@ -41,6 +42,13 @@ if (isset($_POST['clave'])) {
            visitó la web no es una decisión, es información, y marketing tiene
            que poder abrirla sin depender de que le den permisos de admin. */
         $libres = ['panel.php', 'blog.php', 'analitica.php'];
+        /* Las postulaciones no son libres --tienen CV adentro-- pero tampoco
+           son solo de admin: quien tiene el rol 'rrhh' entra ahi y a ningun
+           otro lado, asi que mandarlo al menu seria dejarlo dando vueltas. */
+        if ($ir === 'rrhh.php' && sesion_puede_rrhh()) {
+            header('Location: rrhh.php');
+            exit;
+        }
         if (!sesion_es_admin() && !in_array($ir, $libres, true)) $ir = 'acceso.php';
         header('Location: ' . $ir);
         exit;
@@ -48,6 +56,14 @@ if (isset($_POST['clave'])) {
 }
 
 $dentro = sesion_activa();
+
+/* QUIEN SOLO SELECCIONA VE UNA SOLA PUERTA  ·  30/10/2026
+   El rol 'rrhh' entra a las postulaciones y a nada más. Mostrarle igual las
+   baldosas de Pedidos o Configuración sería ofrecerle cuatro puertas de las
+   que tres le van a dar "no tenés permiso": queda como un error del sistema
+   cuando en realidad es lo que corresponde. */
+$soloRrhh = $dentro && !sesion_es_admin() && sesion_usuario()['rol'] === 'rrhh';
+
 function e($s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 ?>
 <!doctype html>
@@ -117,6 +133,7 @@ function e($s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'
   /* Analitica en azul: no es una tarea, es informacion. Distinguirla de las
      otras evita que alguien entre buscando algo para hacer. */
   .opcion--analitica .opcion__ico{background:#E7EEFB;color:#2B5BA8}
+  .opcion--rrhh .opcion__ico{background:#EDE7FB;color:#5B3BB0}
   .opcion h2{font-size:16.5px;margin:0 0 5px}
   .opcion p{margin:0;color:var(--suave);font-size:13.5px;line-height:1.5}
 
@@ -150,6 +167,7 @@ function e($s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'
 
   <div class="opciones">
 
+    <?php if (!$soloRrhh): ?>
     <a class="opcion opcion--pedidos" href="panel.php">
       <span class="opcion__ico">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -196,6 +214,21 @@ function e($s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'
       <h2>Analítica</h2>
       <p>Cuánta gente entra, de dónde viene y qué busca. Con el glosario de cada número.</p>
     </a>
+    <?php endif; ?>
+
+    <?php if (sesion_puede_rrhh()): ?>
+    <a class="opcion opcion--rrhh" href="rrhh.php">
+      <span class="opcion__ico">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 7h-4V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2Z"/>
+          <path d="M10 7V5h4v2"/><path d="M2 12h20"/><path d="M12 12v3"/>
+        </svg>
+      </span>
+      <h2>Postulaciones</h2>
+      <p>Los CV que entran por "Trabajá con nosotros". Estado de cada búsqueda, notas y descarga del CV.</p>
+    </a>
+    <?php endif; ?>
 
     <?php if (sesion_es_admin()): ?>
     <a class="opcion opcion--equipo" href="equipo.php">
