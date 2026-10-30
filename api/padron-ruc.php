@@ -40,6 +40,35 @@ declare(strict_types=1);
    acá y no allá, la búsqueda mira el bloque equivocado. */
 const PADRON_CADA = 256;
 
+/* LOS SEPARADORES QUE SE LE CUELAN AL NOMBRE  ·  30/10/2026
+   ---------------------------------------------------------------------------
+   Salió en la primera prueba contra el sitio en vivo: el RUC 80099501 devolvía
+
+       ROAL GROUP SOCIEDAD ANONIMA|
+
+   El archivo de la DNIT trae unos pocos renglones con un campo vacío de más
+   en el medio, y al volver a unir el nombre ese separador queda pegado. En
+   todo el padrón activo son cinco:
+
+       ||COMISION VECINAL Y DE FOMENTO …        separador al principio
+       COORD. DEPARTAMENTAL DE MUJERES … |      al final
+       ||ASOCIACION DE COOPERACION ESCOLAR …    al principio
+       ROAL GROUP SOCIEDAD ANONIMA|             al final
+       KASPROWICZ|, PATRYCJA JULIA              justo antes de la coma
+
+   Ninguno es parte del nombre: ningún nombre empieza o termina con una barra,
+   ni lleva una pegada a una coma. Esos tres casos se limpian.
+
+   LO QUE NO SE TOCA: una barra en medio de una palabra --"M|LLER", que era
+   una "Ü" que se rompió al exportar--. Ahí sí falta un carácter y no sabemos
+   cuál: inventarlo sería peor que mostrarlo roto, y la persona lo corrige en
+   el formulario. Esos están todos en RUC cancelados, así que ni aparecen. */
+function padron_limpiar_nombre(string $n): string
+{
+    $n = preg_replace('/\|(?=\s*,)/', '', $n);   // "KASPROWICZ|, PATRYCJA"
+    return trim(trim($n), '| ');                 // y los de los bordes
+}
+
 /**
  * Busca un RUC (sin dígito verificador) en el padrón.
  *
@@ -89,7 +118,7 @@ function padron_buscar(string $carpeta, string $ruc): ?array
             return [
                 'ruc'    => (string)(int)$p[0],   // sin los ceros de adelante
                 'dv'     => (string)($p[1] ?? ''),
-                'nombre' => (string)($p[2] ?? ''),
+                'nombre' => padron_limpiar_nombre((string)($p[2] ?? '')),
             ];
         }
         if ($k > $clave) break;
