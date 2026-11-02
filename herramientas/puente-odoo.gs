@@ -854,7 +854,31 @@ function puenteCuponDeGimnasio_(codigo) {
     puenteContextoVitalica_({ fields: ['code', 'program_id'], limit: 1 }));
 
   if (!r || !r.length || !Array.isArray(r[0].program_id)) return null;
-  return { programa: r[0].program_id[0], nombre: String(r[0].program_id[1] || '') };
+
+  /* EL ALMACEN DEL GIMNASIO  ·  02/11/2026
+     Hace falta una segunda consulta: search_read sobre loyalty.rule no puede
+     traer un campo del programa --'program_id.x_studio_almacen_del_gimnasio'
+     sirve para filtrar, no para leer--. Son los 14 programas de convenio y
+     los 14 lo tienen cargado, verificado el 02/11.
+
+     Si algun dia falta, se devuelve 0 y el pedido sale igual del deposito por
+     defecto. Perder una venta porque a un programa le falta un campo seria
+     peor que despachar desde donde se despachaba hasta ayer. */
+  var alm = 0;
+  try {
+    var pr = odooCall_('loyalty.program', 'read',
+      [[r[0].program_id[0]], ['x_studio_almacen_del_gimnasio']],
+      puenteContextoVitalica_({}));
+    if (pr && pr.length && Array.isArray(pr[0].x_studio_almacen_del_gimnasio)) {
+      alm = pr[0].x_studio_almacen_del_gimnasio[0];
+    }
+  } catch (e) { /* el cupon vale igual; solo no sabremos de que deposito sale */ }
+
+  return {
+    programa: r[0].program_id[0],
+    nombre:   String(r[0].program_id[1] || ''),
+    almacen:  alm
+  };
 }
 
 /**
@@ -1467,9 +1491,13 @@ function puenteCrearPedidoEnOdoo_(ped) {
           3. 'note' se deja como estaba. No molesta, y quien ya se
              acostumbro a buscarla ahi la sigue encontrando.
 
-        El deposito (warehouse_id) NO se toca. Hoy entra en "VITALICA EAS -
-        CC" por defecto y cambiarlo mueve de donde sale el stock: eso lo
-        define Diego con deposito, no el sitio. */
+        EL DEPOSITO SI SE TOCA, DESDE EL 02/11/2026. Hasta ayer este
+        comentario decia lo contrario --"eso lo define Diego con deposito, no
+        el sitio"-- y era cierto mientras nadie lo hubiera decidido.
+
+        Se decidio: un pedido web con cupon de gimnasio sale DEL ALMACEN DE
+        ESE GIMNASIO. Lo pidio Facundo el 02/11, despues de mirar el primer
+        caso real. Ver donde se arma 'venta.warehouse_id' mas abajo. */
   var local = (ped.cliente && ped.cliente.local) ? String(ped.cliente.local).trim() : '';
 
   /* EL LUGAR VA EN SU PROPIO RENGLON  ·  20/10/2026
@@ -1674,6 +1702,28 @@ function puenteCrearPedidoEnOdoo_(ped) {
     var donde = String(ped.entregaCupon || '').trim();
     venta.x_studio_entrega_cupon = (donde === 'salon' || donde === 'domicilio')
       ? donde : 'gimnasio';
+
+    /* DE DONDE SALE EL STOCK  ·  02/11/2026
+       --------------------------------------------------------------------
+       Del almacen del gimnasio, no de casa central. Lo decidio Facundo hoy.
+
+       Antes de esto habia una contradiccion que costo encontrar: el pedido
+       decia "VITALICA EAS - CC" y la entrega terminaba tomando de GTCGP, el
+       deposito del gimnasio. O sea que el stock del gimnasio bajaba mientras
+       el pedido y el panel decian que salia de central. Pasó con S01255, el
+       primer pedido web a un gimnasio.
+
+       Poniendolo aca el pedido y la entrega dicen lo mismo desde el minuto
+       cero, y el panel de convenios deja de clasificarlo mal.
+
+       Va en los TRES casos de x_studio_entrega_cupon --gimnasio, salon y
+       domicilio-- porque lo que define de donde sale el producto es el
+       convenio, no a donde se lleva despues.
+
+       Si el programa no tiene almacen cargado, gym.almacen vale 0 y no se
+       escribe nada: el pedido entra con el deposito por defecto. Ver
+       puenteCuponDeGimnasio_. */
+    if (gym.almacen) venta.warehouse_id = gym.almacen;
   }
 
   /* Los campos de la cabecera que usa Vitalica para registrar un descuento
