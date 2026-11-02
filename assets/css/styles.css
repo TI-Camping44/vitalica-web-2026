@@ -3352,6 +3352,24 @@ p { color: var(--color-tinta); }
 .confirmacion__consulta a:hover { background: #25D366; color: #0B2E17; }
 .confirmacion__consulta svg { width: 16px; height: 16px; flex: none; }
 
+/* EL AVISO DE LA FACTURA  ·  02/11/2026
+   Va en azul y no en naranja: el naranja de la marca lo usan los botones, y
+   acá no hay nada que tocar. Es información, no una acción.
+
+   Se imprime: quien guarda el comprobante en PDF se lleva también a qué
+   correo tiene que ir a buscar su factura. */
+.confirmacion__factura {
+  margin: var(--space-4) auto 0;
+  max-width: 52ch;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radio);
+  background: var(--color-secundario-tinte, #E7F0FA);
+  color: var(--color-secundario, #0B55A3);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+}
+.confirmacion__factura strong { word-break: break-word; }
+
 /* Número de pedido en la pantalla de confirmación. */
 .confirmacion__numero {
   display: inline-block;

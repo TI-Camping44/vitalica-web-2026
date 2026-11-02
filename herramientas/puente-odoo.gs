@@ -994,6 +994,48 @@ function puenteMarcaDeTarjeta_(marca) {
   return '99';
 }
 
+/**
+ * "OTRO" NUNCA PUEDE IR VACIO  ·  02/11/2026
+ * ---------------------------------------------------------------------------
+ * Lo encontro Facundo el 02/11, cuando la factura del primer pedido web a un
+ * gimnasio no se podia enviar. Odoo la frenaba asi:
+ *
+ *   "La factura 001-001-0000683 no puede generar el XML: el pago
+ *    PDTC/2026/00111 usa la denominacion de tarjeta 98 - Otro, pero no tiene
+ *    descripcion. Complete el campo Describir Otros del pago."
+ *
+ * Sin XML no hay DTE, y sin DTE la factura no se puede mandar. O sea que el
+ * cliente se queda sin su factura, y en el panel figura como "sin enviar"
+ * como si alguien se hubiera olvidado de apretar un boton.
+ *
+ * La causa: la marca de la tarjeta se escribia SOLO si Bancard la mandaba
+ * --'if (ped.pagoMarca)'--. Cuando no viene, tipo_tarjeta cae en 99 (Otro) y
+ * la descripcion se queda vacia, que es justo la combinacion que SIFEN
+ * rechaza. Y que la marca no venga no es raro: la boleta y la autorizacion de
+ * ese cobro llegaron perfectas, la marca no.
+ *
+ * Asi que cuando el codigo es 99 la descripcion se escribe SIEMPRE, con lo
+ * que se sepa. Es un campo de texto libre --"Describir Otros"-- y cualquier
+ * cosa cierta sirve; lo unico que no sirve es que este vacio.
+ */
+function puenteDescripcionTarjeta_(ped) {
+  var marca   = String(ped.pagoMarca || '').trim();
+  var numero  = String(ped.pagoTarjeta || '').trim();
+
+  /* Con marca conocida, el texto es la marca y el numero enmascarado:
+     "VISA 490786******0016". Son los primeros seis y los ultimos cuatro, no
+     el numero de la tarjeta, y es lo que administracion usa para cotejar el
+     cobro con su voucher. */
+  if (marca) return (marca + ' ' + numero).trim();
+
+  /* Sin marca, se dice lo que si se sabe. El numero de boleta es lo que mas
+     sirve: con eso se encuentra el cobro en el portal de Bancard. */
+  var t = 'Tarjeta procesada por Bancard vPOS';
+  if (numero)         t += ' - ' + numero;
+  if (ped.pagoTicket) t += ' - Boleta ' + String(ped.pagoTicket);
+  return t;
+}
+
 
 function puenteCobrarYFacturar_(pedidoId, ped) {
   var ctx = puenteContextoVitalica_({});
@@ -1188,7 +1230,9 @@ function puenteCobrarYFacturar_(pedidoId, ped) {
   };
   if (ped.pagoAut)    cobro.x_codigo_autorizacion_tarjeta = String(ped.pagoAut);
   if (ped.pagoTicket) cobro.x_nro_boleta_tarjeta           = String(ped.pagoTicket);
-  if (ped.pagoMarca)  cobro.descripcion_tipo_tarjeta       = String(ped.pagoMarca);
+  /* La descripcion va SIEMPRE, no solo cuando Bancard manda la marca: con
+     "Otro" vacio la factura no genera el XML. Ver puenteDescripcionTarjeta_. */
+  cobro.descripcion_tipo_tarjeta = puenteDescripcionTarjeta_(ped);
 
   var wp = odooCall_('account.payment.register', 'create', [cobro], ctxPago);
   odooCall_('account.payment.register', 'action_create_payments', [[wp]], ctxPago);
@@ -1214,14 +1258,7 @@ function puenteCobrarYFacturar_(pedidoId, ped) {
       var extra = {};
       if (ped.pagoAut)    extra.x_studio_codigo_autorizacion_tarjeta = String(ped.pagoAut);
       if (ped.pagoTicket) extra.x_studio_nro_boleta_tarjeta           = String(ped.pagoTicket);
-      if (ped.pagoMarca)  extra.descripcion_tipo_tarjeta              = String(ped.pagoMarca);
-      if (ped.pagoTarjeta) {
-        /* El numero enmascarado va junto a la marca: "VISA 490786******0016".
-           No es el numero de la tarjeta --son los primeros seis y los ultimos
-           cuatro-- y es lo que se usa para cotejar un cobro con su voucher. */
-        extra.descripcion_tipo_tarjeta =
-          (String(ped.pagoMarca || '') + ' ' + String(ped.pagoTarjeta)).trim();
-      }
+      extra.descripcion_tipo_tarjeta = puenteDescripcionTarjeta_(ped);
       if (Object.keys(extra).length) {
         odooCall_('account.payment', 'write', [[creado[0].id], extra], ctx);
       }

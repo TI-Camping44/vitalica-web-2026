@@ -2236,10 +2236,39 @@
            que acaba de pagar con la tarjeta seria lo contrario de la verdad, y
            del peor tipo: lo mandaria a mirar el resumen pensando que algo
            fallo. */
+        /* DÓNDE Y CUÁNDO LLEGA LA FACTURA  ·  02/11/2026
+           --------------------------------------------------------------
+           Lo pidió Facundo: quien paga con tarjeta quiere su factura y, si la
+           pantalla no dice nada, se queda esperando sin saber si llega, ni a
+           dónde, ni cuándo.
+
+           Se le dice el correo con todas las letras --el que ESCRIBIÓ, no uno
+           genérico-- porque es el dato que le permite darse cuenta ahí mismo
+           si se equivocó al tipearlo, que es cuando todavía se puede arreglar.
+
+           Y no se promete un minuto exacto. "En unos minutos" es verdad; "en
+           5 minutos" es una promesa que no controlamos: la factura la emite
+           Odoo y la manda el servidor de correo, y el 02/11 descubrimos que
+           los dos pueden trabarse. Una pantalla que promete de más es peor
+           que una que no promete nada.
+
+           Si no dejó correo no se dice nada de esto: prometerle una factura
+           por correo a alguien que no dio correo es mandarlo a esperar algo
+           que no va a pasar. */
+        (modo === 'ya-pagado' && datos.email
+          ? '<p class="confirmacion__factura">' +
+              'Tu factura electrónica sale por correo a <strong>' + datos.email + '</strong> ' +
+              'en unos minutos. Si no la ves, revisá el correo no deseado.' +
+            '</p>'
+          : '') +
+
         '<p class="comprobante-nota">' +
           (modo === 'ya-pagado'
+            /* Ya no repite "la factura te llega por correo": eso lo dice el
+               bloque de arriba, y ahi ademas figura a que direccion. Dos
+               frases diciendo lo mismo le restan peso a las dos. */
             ? '<strong>Tu pago fue aprobado.</strong> Lo procesó Bancard y el importe ya ' +
-              'quedó debitado. La factura te llega por correo.'
+              'quedó debitado.'
             : '<strong>Esto no es un comprobante de pago.</strong> ' +
               (conWhatsapp
                 ? 'Tu pedido queda confirmado cuando hablemos y acordemos el pago. ' +
