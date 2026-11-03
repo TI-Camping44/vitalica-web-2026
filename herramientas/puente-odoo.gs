@@ -1495,9 +1495,10 @@ function puenteCrearPedidoEnOdoo_(ped) {
         comentario decia lo contrario --"eso lo define Diego con deposito, no
         el sitio"-- y era cierto mientras nadie lo hubiera decidido.
 
-        Se decidio: un pedido web con cupon de gimnasio sale DEL ALMACEN DE
-        ESE GIMNASIO. Lo pidio Facundo el 02/11, despues de mirar el primer
-        caso real. Ver donde se arma 'venta.warehouse_id' mas abajo. */
+        Se decidio: un pedido con cupon que el cliente RETIRA EN EL GIMNASIO
+        sale del almacen de ese gimnasio. Si retira en Casa Central o es
+        delivery, sale del nuestro. Lo definio Facundo el 02 y 03/11.
+        Ver donde se arma 'venta.warehouse_id' mas abajo. */
   var local = (ped.cliente && ped.cliente.local) ? String(ped.cliente.local).trim() : '';
 
   /* EL LUGAR VA EN SU PROPIO RENGLON  ·  20/10/2026
@@ -1700,30 +1701,41 @@ function puenteCrearPedidoEnOdoo_(ped) {
        Los tres valores son los de x_studio_entrega_cupon y vienen tal cual
        desde api/cola.php: 'gimnasio', 'salon' o 'domicilio'. */
     var donde = String(ped.entregaCupon || '').trim();
-    venta.x_studio_entrega_cupon = (donde === 'salon' || donde === 'domicilio')
+    /* Se normaliza UNA vez y se usa el mismo valor en los dos lugares --el
+       campo de Odoo y el deposito--. Si se preguntara dos veces por 'donde'
+       sin normalizar, un valor vacio dejaria el campo en 'gimnasio' y el
+       deposito en el de casa central: dos renglones del mismo pedido
+       diciendo cosas distintas. */
+    var dondeRetira = (donde === 'salon' || donde === 'domicilio')
       ? donde : 'gimnasio';
+    venta.x_studio_entrega_cupon = dondeRetira;
 
-    /* DE DONDE SALE EL STOCK  ·  02/11/2026
+    /* DE DONDE SALE EL STOCK  ·  02/11/2026, corregido el 03/11
        --------------------------------------------------------------------
-       Del almacen del gimnasio, no de casa central. Lo decidio Facundo hoy.
+       Lo define DONDE RETIRA EL CLIENTE, no el hecho de que haya cupon:
 
-       Antes de esto habia una contradiccion que costo encontrar: el pedido
-       decia "VITALICA EAS - CC" y la entrega terminaba tomando de GTCGP, el
-       deposito del gimnasio. O sea que el stock del gimnasio bajaba mientras
-       el pedido y el panel decian que salia de central. Pasó con S01255, el
-       primer pedido web a un gimnasio.
+         gimnasio   retira en el gimnasio   -> sale del almacen del gimnasio
+         salon      retira en Casa Central  -> sale del nuestro
+         domicilio  se lo llevamos          -> sale del nuestro
 
-       Poniendolo aca el pedido y la entrega dicen lo mismo desde el minuto
-       cero, y el panel de convenios deja de clasificarlo mal.
+       La primera version de esto ponia el almacen del gimnasio en los tres
+       casos, razonando que "lo que define de donde sale el producto es el
+       convenio". Estaba mal y lo corrigio Facundo: si el cliente va a
+       retirar a Casa Central o le mandamos a la casa, el producto sale de
+       nuestro deposito; no tiene sentido descontarselo al gimnasio y que
+       despues alguien lo traiga de vuelta.
 
-       Va en los TRES casos de x_studio_entrega_cupon --gimnasio, salon y
-       domicilio-- porque lo que define de donde sale el producto es el
-       convenio, no a donde se lleva despues.
+       POR QUE HAY QUE ESCRIBIRLO Y NO ALCANZA CON DEJARLO EN BLANCO
+       Con S01255 --el primer pedido web a un gimnasio-- el pedido decia
+       "VITALICA EAS - CC" y la entrega termino tomando de GTCGP igual. O sea
+       que el stock del gimnasio bajaba mientras el pedido, y el panel de
+       convenios que lo lee de ahi, decian que salia de central. Poniendolo
+       aca el pedido y la entrega dicen lo mismo desde el minuto cero.
 
        Si el programa no tiene almacen cargado, gym.almacen vale 0 y no se
        escribe nada: el pedido entra con el deposito por defecto. Ver
        puenteCuponDeGimnasio_. */
-    if (gym.almacen) venta.warehouse_id = gym.almacen;
+    if (dondeRetira === 'gimnasio' && gym.almacen) venta.warehouse_id = gym.almacen;
   }
 
   /* Los campos de la cabecera que usa Vitalica para registrar un descuento
