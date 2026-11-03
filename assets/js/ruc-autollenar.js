@@ -241,7 +241,7 @@
           if (!d || !d.ok || !d.hay) {
             quitarAviso();
             if (typeof o.alReconocer === 'function') {
-              try { o.alReconocer({ nombre: '', especial: false }); } catch (e) {}
+              try { o.alReconocer({ nombre: '', especial: false, dv: '', ruc: '' }); } catch (e) {}
             }
             return;
           }
@@ -277,8 +277,25 @@
 
              Es un gancho opcional: quien no lo pasa, sigue funcionando
              igual que siempre. */
+          /* EL DÍGITO VERIFICADOR TAMBIÉN VIAJA  ·  03/11/2026
+             ------------------------------------------------------------
+             api/ruc.php devuelve 'dv' desde siempre --sale del padrón de la
+             DNIT, que es la autoridad-- y hasta hoy nadie lo usaba: el
+             checkout calculaba el suyo.
+
+             Calcular está bien como respaldo, pero el padrón SABE. Y hay un
+             caso que la cuenta sola no puede resolver: una cédula de siete
+             dígitos escrita con su verificador pegado da ocho dígitos,
+             idéntica a una base legítima de ocho. El padrón lo desempata. */
           if (typeof o.alReconocer === 'function') {
-            try { o.alReconocer({ nombre: d.nombre, especial: !!d.especial }); }
+            try {
+              o.alReconocer({
+                nombre:   d.nombre,
+                especial: !!d.especial,
+                dv:       d.dv  != null ? String(d.dv)  : '',
+                ruc:      d.ruc != null ? String(d.ruc) : ''
+              });
+            }
             catch (e) { /* que un error del gancho no rompa el autollenado */ }
           }
         })

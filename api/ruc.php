@@ -121,6 +121,50 @@ if (preg_match('/^(\d{5,10})-(\d)$/', $pedido, $m)) {
     ruc_responder(['ok' => true, 'hay' => false]);
 }
 
+/* EL DÍGITO PEGADO AL NÚMERO  ·  03/11/2026
+   ---------------------------------------------------------------------------
+   El primer cliente real que facturó por la web escribió su RUC como lo tiene
+   en la constancia: 801352614, de corrido. Eso llega acá con forma de cédula
+   de nueve dígitos: ni la copia de clientes ni el padrón lo encuentran, y
+   aguas abajo se le termina calculando un verificador a un número que ya lo
+   traía.
+
+   El arreglo de verdad está en el formulario, que ahora lo separa antes de
+   mandarlo. Esto es la red de abajo: vale para los otros formularios que
+   consultan este mismo endpoint y para cualquier cosa que lo llame mañana.
+
+   VA ACÁ Y NO MÁS ABAJO. La primera versión lo puso después de buscar el
+   cliente en la copia de Odoo, y llegaba tarde: esa búsqueda ya se había
+   hecho con la clave equivocada. Se normaliza apenas se interpreta el pedido,
+   antes de buscar nada.
+
+   Dos señales, y tienen que darse las dos: más de 8 dígitos --los 896.332 RUC
+   del padrón tienen exactamente 8 de base, ninguno nueve-- y que el último sea
+   el verificador válido del resto. */
+function ruc_dv_calculado(string $base): int
+{
+    $total = 0; $k = 2;
+    for ($i = strlen($base) - 1; $i >= 0; $i--) {
+        if ($k > 11) $k = 2;
+        $total += (int)$base[$i] * $k;
+        $k++;
+    }
+    $r = $total % 11;
+    return ($r === 0 || $r === 1) ? 0 : 11 - $r;
+}
+
+if ($indice === 'ci' && strlen($clave) > 8) {
+    $sinUltimo = substr($clave, 0, -1);
+    if ((string)ruc_dv_calculado($sinUltimo) === substr($clave, -1)) {
+        /* Era un RUC entero. Se reinterpreta como tal: así lo encuentran las
+           dos búsquedas y el verificador que se devuelve es el suyo, no uno
+           calculado sobre un número que no existe. */
+        $ruc    = $sinUltimo . '-' . substr($clave, -1);
+        $clave  = $ruc;
+        $indice = 'rucs';
+    }
+}
+
 /* --- Dónde anotar ----------------------------------------------------------
    La misma carpeta donde ya viven los pedidos: está fuera de public_html y con
    permisos resueltos. Si no se puede escribir, se sigue igual: quedarse sin
@@ -256,6 +300,9 @@ if (!$fila) {
         'ok'        => true,
         'hay'       => true,
         'nombre'    => $delPadron['nombre'],
+        /* El número YA NORMALIZADO. Si llegó con el verificador pegado, acá
+           sale la base sola y el formulario puede corregir su cuadrito. */
+        'ruc'       => $base,
         'dv'        => $dv,
         'ciudad'    => '',
         'direccion' => '',
@@ -289,6 +336,7 @@ ruc_responder([
     'ok'        => true,
     'hay'       => true,
     'nombre'    => (string)($fila['n'] ?? ''),
+    'ruc'       => $base,
     'dv'        => $dv,
     'ciudad'    => (string)($fila['c'] ?? ''),
     'direccion' => (string)($fila['d'] ?? ''),

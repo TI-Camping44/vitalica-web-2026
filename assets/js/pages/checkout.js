@@ -761,6 +761,34 @@
       componer();
     }
 
+    /* EL DÍGITO VIENE PEGADO AL NÚMERO  ·  03/11/2026
+       --------------------------------------------------------------------
+       El primer cliente real que facturó por la web escribió su RUC como lo
+       tiene en la constancia: 801352614, de corrido, sin guion. Acá se
+       tomaron los nueve dígitos como base y se le calculó un verificador
+       nuevo, así que se guardó 801352614-3 cuando el suyo es 80135261-4.
+
+       Y rompió algo peor: en Odoo el contacto se busca por ese número, no lo
+       encontró, y creó un duplicado del cliente.
+
+       Se reconoce con dos señales, y tienen que darse las dos:
+
+         1. Más de 8 dígitos. Verificado contra el padrón de la DNIT: los
+            896.332 RUC tienen exactamente 8 dígitos de base. Ninguno nueve.
+         2. Y el último dígito es el verificador válido del resto.
+
+       La segunda sola no alcanza: una base legítima termina en su propio
+       verificador una de cada once veces. Las dos juntas no se equivocan,
+       porque una base de nueve dígitos no existe.
+
+       Devuelve [base, digito] o null si no hay nada que separar. */
+    function separarDigitoPegado(n) {
+      if (n.length <= 8) return null;
+      var base = n.slice(0, -1);
+      var ult  = n.slice(-1);
+      return String(digitoVerificador(base)) === ult ? [base, ult] : null;
+    }
+
     /* Al terminar de escribir el número, si es RUC y el dígito está vacío, se
        calcula. No se pisa un dígito ya escrito: la constancia manda sobre
        nuestra cuenta, y pelearle al campo mientras alguien escribe es la
@@ -769,6 +797,17 @@
       if (sel.value !== 'ruc') return;
       var n = num.value.replace(/\D/g, '');
       if (!/^\d{5,10}$/.test(n) || dv.value !== '') return;
+
+      /* Si lo escribió entero, se reparte en los dos cuadritos en vez de
+         calcularle un dígito a un número que ya lo tenía. */
+      var partido = separarDigitoPegado(n);
+      if (partido) {
+        num.value = partido[0];
+        dv.value  = partido[1];
+        componer();
+        return;
+      }
+
       dv.value = String(digitoVerificador(n));
       componer();
     }
@@ -839,6 +878,29 @@
          que. Que el cliente se entere en el momento y no cuando el pedido ya
          salio por WhatsApp con un total que no era. */
       alReconocer: function (info) {
+        /* EL PADRÓN MANDA SOBRE NUESTRA CUENTA  ·  03/11/2026
+           ------------------------------------------------------------
+           Si la DNIT dice cuál es el verificador de este RUC, ese es. El
+           cálculo de acá queda como respaldo para los que no figuran.
+
+           Esto cierra el caso que la cuenta sola no puede resolver: una
+           cédula de siete dígitos escrita con el verificador pegado da ocho
+           dígitos, indistinguible de una base legítima de ocho. El padrón
+           lo desempata, y de paso devuelve el número ya normalizado. */
+        if (info.dv) {
+          var nDoc = form.querySelector('#c-doc-numero');
+          var dDoc = form.querySelector('#c-doc-dv');
+          if (nDoc && dDoc) {
+            if (info.ruc && info.ruc !== nDoc.value.replace(/\D/g, '')) {
+              nDoc.value = info.ruc;
+            }
+            if (dDoc.value !== info.dv) {
+              dDoc.value = info.dv;
+              dDoc.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          }
+        }
+
         if (!info.especial || !cuponPuesto) return;
         if (sacarCupon) {
           sacarCupon('Ese RUC ya tiene precios acordados con Vitalica, así que el '
