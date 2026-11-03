@@ -1353,11 +1353,47 @@ function puenteDatosFiscales_(docTipo, documento) {
   var base   = String(partes[0] || '').replace(/\D/g, '');
   if (!base) return null;
 
+  /* EL DIGITO PEGADO AL NUMERO  ·  03/11/2026
+     --------------------------------------------------------------------
+     Lo encontro Facundo con el primer cliente real que facturo por la web.
+     Escribio su RUC como lo tiene en la constancia --801352614, de corrido,
+     con el digito pegado y sin guion-- y aca se tomaron los nueve digitos
+     como si fueran la base. Resultado: se guardo 801352614-3, o sea un RUC
+     de ochocientos millones con un digito inventado, cuando el suyo es
+     80135261-4.
+
+     Y eso rompio una segunda cosa, peor: mas abajo el contacto se busca por
+     'ruc' y 'vat'. Con la base mal, no encontro el contacto que YA EXISTIA
+     y creo uno duplicado. Dos fichas del mismo cliente, cada una con una
+     compra colgando.
+
+     En las pruebas no aparecio porque todas escribieron el documento como
+     lo esperabamos: la base sola, o con guion. El guion se parte bien desde
+     siempre; nueve digitos de corrido, no.
+
+     COMO SE DISTINGUE, SIN ADIVINAR
+     Con dos señales que tienen que darse las dos:
+
+       1. Mas de 8 digitos. Verificado contra el padron de la DNIT: los
+          896.332 RUC tienen exactamente 8 digitos de base. Ninguno nueve.
+       2. Y el ultimo digito es el verificador valido del resto.
+
+     Pedir las dos evita el riesgo de cortar un numero que no habia que
+     cortar: que una base legitima termine justo en su propio verificador
+     pasa una de cada once veces, pero combinado con el largo no pasa nunca,
+     porque una base de nueve digitos no existe. */
+  var dvPegado = '';
+  if (partes.length === 1 && base.length > 8 &&
+      String(puenteDv_(base.slice(0, -1))) === base.slice(-1)) {
+    dvPegado = base.slice(-1);
+    base     = base.slice(0, -1);
+  }
+
   /* Si la persona escribio el digito, manda el suyo: su constancia vale mas
      que nuestra cuenta. Si no, se calcula. */
   var dv = (partes.length > 1 && partes[1] !== '')
          ? String(partes[1]).replace(/\D/g, '')
-         : String(puenteDv_(base));
+         : (dvPegado !== '' ? dvPegado : String(puenteDv_(base)));
 
   var esRuc = String(docTipo) === 'ruc';
   return {
