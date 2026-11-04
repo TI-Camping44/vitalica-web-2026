@@ -486,6 +486,59 @@
     return p ? p.nombre : id;
   }
 
+  /* --- Las advertencias de salud de un producto  ·  04/11/2026 -------------
+     Son lo mas delicado que hay en el sitio: "si tenes diabetes, este
+     producto no es adecuado para vos". Hasta hoy solo se corregian
+     editando data-fichas.js a mano, o sea esperando a que yo estuviera.
+     Si Olimp cambia una formula, esto tiene que poder corregirse en el
+     momento y sin pedirle permiso a nadie. */
+  function filaPrecaucion(id, lista) {
+    return '<div class="admin-grupo admin-precaucion">' +
+      barraFila(escTxt(nombreProducto(id)), 'data-del-precaucion') +
+      '<input type="hidden" class="pc-id" value="' + escAttr(id) + '">' +
+      fLista('Advertencias', 'pc-lista', lineas(lista),
+             'Una por renglón. Alergias, enfermedades, embarazo. Si no hay ninguna, dejalo vacío.') +
+    '</div>';
+  }
+
+  /* --- La ficha tecnica de un producto ---
+     El 'codigo' viaja escondido: no se edita desde aca pero tiene que
+     sobrevivir, porque recolectar() reescribe la ficha entera y un campo que
+     no se lee se perderia en la primera publicacion. */
+  function filaFichaTecnica(id, f) {
+    f = f || {};
+    var n = f.nutricional || {};
+    return '<div class="admin-grupo admin-ficha">' +
+      barraFila(escTxt(nombreProducto(id)), 'data-del-ficha') +
+      '<input type="hidden" class="ft-id" value="' + escAttr(id) + '">' +
+      '<input type="hidden" class="ft-codigo" value="' + escAttr(f.codigo) + '">' +
+      '<div class="admin-dos">' +
+        '<label class="admin-campo"><span class="admin-campo__label">Formato</span>' +
+          '<input type="text" class="ft-formato" value="' + escAttr(f.formato) + '" placeholder="Polvo micronizado 200 mesh"></label>' +
+        '<label class="admin-campo"><span class="admin-campo__label">Presentación</span>' +
+          '<input type="text" class="ft-presentacion" value="' + escAttr(f.presentacion) + '" placeholder="Pote de 250 g y de 550 g"></label>' +
+      '</div>' +
+      '<label class="admin-campo"><span class="admin-campo__label">Porciones por envase</span>' +
+        '<input type="text" class="ft-porciones" value="' + escAttr(f.porcionesPorEnvase) + '" placeholder="73 medidas (250 g) · 161 medidas (550 g)"></label>' +
+      fLista('Diferenciales', 'ft-diferenciales', paresALineas(f.diferenciales, 'titulo', 'texto'),
+             'Uno por renglón, con barra: <code>Título | el texto que lo explica</code>') +
+      '<h4 class="admin-grupo__t">Tabla nutricional</h4>' +
+      '<label class="admin-campo"><span class="admin-campo__label">Porción</span>' +
+        '<input type="text" class="ft-porcion" value="' + escAttr(n.porcion) + '" placeholder="3,4 g en 200–250 ml de agua"></label>' +
+      fLista('Encabezados de columna', 'ft-columnas', lineas(n.columnas),
+             'Uno por renglón. Casi siempre uno solo: <code>Por porción (3,4 g)</code>') +
+      fLista('Filas', 'ft-filas', (Array.isArray(n.filas) ? n.filas : []).map(function (fl) {
+               return (fl || []).join(' | ');
+             }).join('\n'),
+             'Una por renglón, con barra entre la etiqueta y cada valor: <code>Proteínas | 26 g</code>') +
+      '<label class="admin-campo"><span class="admin-campo__label">Nota al pie</span>' +
+        '<textarea class="ft-nota" rows="3">' + escTxt(n.nota) + '</textarea>' +
+        '<span class="admin-hint">Alérgenos, planta de elaboración, lo que el fabricante aclara.</span></label>' +
+      fLista('Fotos de la ficha', 'ft-galeria', lineas(f.galeria),
+             'Una ruta por renglón, que arranca con <code>assets/img/</code>') +
+    '</div>';
+  }
+
   /* --- La guia de un producto (la pagina "como se toma") --- */
   function filaGuia(id, g) {
     g = g || {};
@@ -837,6 +890,25 @@
         'La promo es un porcentaje que se calcula sobre el precio que manda Odoo, así funciona bien ' +
         'en todos los sabores y presentaciones.' +
       '</p>' + campHTML);
+
+    /* Precauciones: las advertencias de salud. Van ARRIBA de las guias a
+       proposito: son lo que hay que poder corregir rapido. */
+    var prec = (typeof VITALICA_PRECAUCIONES !== 'undefined' ? VITALICA_PRECAUCIONES : {});
+    var precHTML = '<p class="admin-hint">Las advertencias que se muestran en la página de cada producto. ' +
+      'Si el fabricante cambia una fórmula o aparece una contraindicación, se corrige acá y sale al instante.</p>' +
+      '<div data-precauciones>' +
+      Object.keys(prec).map(function (id) { return filaPrecaucion(id, prec[id]); }).join('') +
+      '</div>';
+    secciones += seccion('⚠️ Advertencias de salud (' + Object.keys(prec).length + ')', precHTML, false, 'precauciones');
+
+    /* Ficha tecnica: formato, presentacion y tabla nutricional. */
+    var fts = (typeof VITALICA_FICHAS_TECNICAS !== 'undefined' ? VITALICA_FICHAS_TECNICAS : {});
+    var ftHTML = '<p class="admin-hint">Lo que se lee en "Ficha técnica" de cada producto: formato, presentación, ' +
+      'diferenciales y la tabla nutricional.</p>' +
+      '<div data-fichas>' +
+      Object.keys(fts).map(function (id) { return filaFichaTecnica(id, fts[id]); }).join('') +
+      '</div>';
+    secciones += seccion('🧪 Ficha técnica (' + Object.keys(fts).length + ')', ftHTML, false, 'fichastecnicas');
 
     /* Guias: la pagina "como se toma" de cada producto. Solo aparecen los
        que ya tienen guia; sumar una nueva es decision de contenido, no un
@@ -1205,6 +1277,42 @@
       });
     });
     ov.metas = metas;
+
+    // Precauciones (lista de advertencias por producto)
+    var precOv = {};
+    app.querySelectorAll('.admin-precaucion').forEach(function (row) {
+      var id = (row.querySelector('.pc-id').value || '').trim();
+      if (!id) return;
+      precOv[id] = aLineas(row.querySelector('.pc-lista').value);
+    });
+    ov.precauciones = precOv;
+
+    // Ficha tecnica
+    var ftOv = {};
+    app.querySelectorAll('.admin-ficha').forEach(function (row) {
+      var id = (row.querySelector('.ft-id').value || '').trim();
+      if (!id) return;
+      /* Las filas de la tabla son listas de celdas: "Proteinas | 26 g" puede
+         tener mas de un valor si algun dia hay dos columnas. */
+      var filas = aLineas(row.querySelector('.ft-filas').value).map(function (ln) {
+        return ln.split('|').map(function (c) { return c.trim(); });
+      });
+      ftOv[id] = {
+        formato:            row.querySelector('.ft-formato').value.trim(),
+        presentacion:       row.querySelector('.ft-presentacion').value.trim(),
+        porcionesPorEnvase: row.querySelector('.ft-porciones').value.trim(),
+        codigo:             row.querySelector('.ft-codigo').value,
+        diferenciales:      aPares(row.querySelector('.ft-diferenciales').value, 'titulo', 'texto'),
+        galeria:            aLineas(row.querySelector('.ft-galeria').value),
+        nutricional: {
+          porcion:  row.querySelector('.ft-porcion').value.trim(),
+          columnas: aLineas(row.querySelector('.ft-columnas').value),
+          filas:    filas,
+          nota:     row.querySelector('.ft-nota').value.trim()
+        }
+      };
+    });
+    ov.fichasTecnicas = ftOv;
 
     // Guias (una por producto, por id)
     var guiasOv = {};

@@ -914,3 +914,61 @@ const VITALICA_PRECAUCIONES = {
   ]
 
 };
+
+/* ============================================================================
+   CAMBIOS DEL PANEL  ·  04/11/2026
+   ----------------------------------------------------------------------------
+   Esto tiene que vivir ACA y no en data.js, por el orden de carga: las paginas
+   piden data.js antes que este archivo, y aplicarOverrides() corre al final de
+   data.js, cuando VITALICA_FICHAS_TECNICAS y VITALICA_PRECAUCIONES todavia no
+   existen. Aplicado alla, no haria nada y nadie se daria cuenta.
+
+   Las dos capas van en el mismo orden que en data.js: primero lo publicado,
+   despues el borrador de quien esta editando, que va encima.
+
+   Si llega vacio se deja lo de fabrica. En las advertencias de salud esa
+   guardia importa mas que en ningun otro lado: un error en el camino no puede
+   dejar un producto sin sus contraindicaciones.
+   ========================================================================== */
+(function aplicarCambiosDelPanelEnLasFichas() {
+  function aplicar(ov) {
+    if (!ov || typeof ov !== 'object') return;
+
+    if (ov.precauciones && typeof ov.precauciones === 'object' &&
+        Object.keys(ov.precauciones).length) {
+      Object.keys(ov.precauciones).forEach(function (id) {
+        var l = ov.precauciones[id];
+        if (Array.isArray(l)) VITALICA_PRECAUCIONES[id] = l.slice();
+      });
+    }
+
+    if (ov.fichasTecnicas && typeof ov.fichasTecnicas === 'object' &&
+        Object.keys(ov.fichasTecnicas).length) {
+      Object.keys(ov.fichasTecnicas).forEach(function (id) {
+        var f = ov.fichasTecnicas[id];
+        if (!f || typeof f !== 'object') return;
+        var n = f.nutricional || {};
+        VITALICA_FICHAS_TECNICAS[id] = {
+          formato:            String(f.formato || ''),
+          presentacion:       String(f.presentacion || ''),
+          porcionesPorEnvase: String(f.porcionesPorEnvase || ''),
+          codigo:             String(f.codigo || ''),
+          diferenciales:      Array.isArray(f.diferenciales) ? f.diferenciales.slice() : [],
+          galeria:            Array.isArray(f.galeria) ? f.galeria.slice() : [],
+          nutricional: {
+            porcion:  String(n.porcion || ''),
+            columnas: Array.isArray(n.columnas) ? n.columnas.slice() : [],
+            filas:    Array.isArray(n.filas) ? n.filas.slice() : [],
+            nota:     String(n.nota || '')
+          }
+        };
+      });
+    }
+  }
+
+  try { aplicar(window.VITALICA_OVERRIDES); } catch (e) {}
+  var borrador = null;
+  try { borrador = JSON.parse(localStorage.getItem('vitalica_overrides')); }
+  catch (e) { borrador = null; }
+  try { aplicar(borrador); } catch (e) {}
+})();

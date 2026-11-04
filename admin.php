@@ -112,6 +112,9 @@ sesion_exigir_admin();
   <!-- Lo publicado, para que el panel arranque mostrando el estado real del sitio. -->
   <script src="assets/js/data-overrides.js?v=202"></script>
   <script src="assets/js/data.js?v=202"></script>
+  <!-- Las fichas tecnicas y las precauciones viven en su propio archivo.
+       El panel no lo cargaba, asi que esas dos secciones salian vacias. -->
+  <script src="assets/js/data-fichas.js?v=202"></script>
   <script src="assets/js/pages/admin.js?v=202"></script>
 
 </body>
