@@ -438,6 +438,52 @@
       '<input type="hidden" class="p-icono" value="' + escAttr(p.icono) + '">' +
     '</div>';
   }
+  /* --- Una meta de "¿Qué querés lograr?" ·  04/11/2026 ---------------------
+     Lo encontro Facundo: las cuatro tarjetas del home no se podian tocar
+     desde ningun lado, solo editando data.js a mano.
+
+     EL ID NO SE EDITA, Y ESO ES A PROPOSITO. El id viaja en la direccion
+     --productos.html?meta=fuerza-- y esta impreso en enlaces que ya se
+     compartieron. Cambiarlo desde el panel romperia esos enlaces sin que
+     nadie se entere hasta que un cliente caiga en una pagina vacia. Se
+     muestra apagado para que se sepa cual es, y nada mas.
+
+     Las categorias son casillas y no texto libre: una meta apunta a las
+     categorias que existen, y escribirlas a mano deja la meta sin productos
+     el dia que alguien se equivoca en una letra. */
+  function filaMeta(m) {
+    m = m || { categorias: [] };
+    var cats = Array.isArray(m.categorias) ? m.categorias : [];
+    var listaCats = (typeof VITALICA_CATEGORIAS !== 'undefined' ? VITALICA_CATEGORIAS : []);
+    var casillas = listaCats.map(function (c) {
+      return '<label class="admin-check">' +
+        '<input type="checkbox" class="m-cat" value="' + escAttr(c.id) + '"' +
+        (cats.indexOf(c.id) !== -1 ? ' checked' : '') + '> ' + escTxt(c.nombre) +
+      '</label>';
+    }).join('');
+
+    return '<div class="admin-grupo admin-meta">' +
+      barraFila('Meta', 'data-del-meta') +
+      '<input type="hidden" class="m-id" value="' + escAttr(m.id) + '">' +
+      '<div class="admin-dos">' +
+        '<label class="admin-campo"><span class="admin-campo__label">Nombre corto</span>' +
+          '<input type="text" class="m-nombre" value="' + escAttr(m.nombre) + '" placeholder="Fuerza">' +
+          '<span class="admin-hint">El que se ve en los filtros y en el pie</span></label>' +
+        '<label class="admin-campo"><span class="admin-campo__label">Texto de la tarjeta</span>' +
+          '<input type="text" class="m-accion" value="' + escAttr(m.accion) + '" placeholder="Incrementar la Fuerza">' +
+          '<span class="admin-hint">El titulo grande en el home</span></label>' +
+      '</div>' +
+      '<label class="admin-campo"><span class="admin-campo__label">Descripcion</span>' +
+        '<textarea class="m-descripcion" rows="2" placeholder="Creatina y pre-entrenos para potencia y rendimiento.">' + escTxt(m.descripcion) + '</textarea>' +
+        '<span class="admin-hint">Dos renglones, los de abajo del titulo</span></label>' +
+      '<div class="admin-campo"><span class="admin-campo__label">Categorias que agrupa</span>' +
+        '<div class="admin-checks">' + casillas + '</div>' +
+        '<span class="admin-hint">De aca sale que productos muestra la meta. Sin ninguna marcada, la tarjeta queda vacia.</span></div>' +
+      fImgLibre('Foto de la tarjeta', 'm-foto', m.foto, 'JPG a lo ancho, ~900 px. Se ve oscurecida detras del texto.', '16:10') +
+      '<p class="admin-hint">Direccion: <code>productos.html?meta=' + escTxt(m.id || 'nueva') + '</code> — no se puede cambiar.</p>' +
+    '</div>';
+  }
+
   /* --- Un comercio aliado ---
      Ya no se pide la dirección: el sitio muestra el logo del comercio, no
      dónde queda (ver assets/js/pages/contacto.js).
@@ -502,6 +548,15 @@
       'Con uno solo, el carrusel deja de rotar y queda una portada fija.</p>' +
       '<div data-slides>' + slides.map(filaSlide).join('') + '</div>' +
       botonAgregar('data-add-slide', 'Agregar slide'), false, 'hero');
+
+    /* Metas: las cuatro tarjetas de "¿Que queres lograr?", debajo del hero
+       en el home. Van aca porque es donde estan en la pagina. */
+    var metasHTML = '<p class="admin-hint">Las tarjetas de "¿Qué querés lograr?" en el home. ' +
+      'Cada una lleva a los productos de las categorías que marques.</p>' +
+      '<div data-metas>' +
+      (typeof VITALICA_METAS !== 'undefined' ? VITALICA_METAS : []).map(filaMeta).join('') +
+      '</div>' + botonAgregar('data-add-meta', 'Agregar meta');
+    secciones += seccion('🎯 ¿Qué querés lograr? (metas del home)', metasHTML, false, 'metas');
 
     // Comunidad / Instagram (sección "Sumate a la comunidad" del home)
     var comu = C.comunidad || { handle: '@vitalica.py', posts: [] };
@@ -993,6 +1048,33 @@
       });
     });
     ov.popups = popups;
+
+    /* Metas (lista dinamica). El id NO sale del formulario: se conserva el
+       que ya tenia la fila, y una meta nueva lo recibe del nombre. Si el id
+       se recalculara siempre desde el nombre, cambiar "Fuerza" por "Fuerza
+       maxima" cambiaria la direccion y romperia los enlaces compartidos. */
+    var metas = [];
+    app.querySelectorAll('.admin-meta').forEach(function (row) {
+      var nombre = row.querySelector('.m-nombre').value.trim();
+      if (!nombre) return;
+      var id = (row.querySelector('.m-id').value || '').trim();
+      if (!id) {
+        id = nombre.toLowerCase()
+          .normalize('NFD').replace(/[̀-ͯ]/g, '')
+          .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      }
+      var cats = [];
+      row.querySelectorAll('.m-cat:checked').forEach(function (c) { cats.push(c.value); });
+      metas.push({
+        id:          id,
+        nombre:      nombre,
+        accion:      row.querySelector('.m-accion').value.trim(),
+        descripcion: row.querySelector('.m-descripcion').value.trim(),
+        categorias:  cats,
+        foto:        (row.querySelector('.m-foto') || {}).value || ''
+      });
+    });
+    ov.metas = metas;
 
     // Tiendas (lista dinámica)
     var tiendas = [];
@@ -1944,6 +2026,9 @@
       else if (e.target.closest('[data-reset]')) restablecer();
       else if (e.target.closest('[data-add-tienda]')) {
         app.querySelector('[data-tiendas]').insertAdjacentHTML('beforeend', filaTienda({}));
+      }
+      else if (e.target.closest('[data-add-meta]')) {
+        app.querySelector('[data-metas]').insertAdjacentHTML('beforeend', filaMeta(null));
       }
       else if (e.target.closest('[data-add-slide]')) {
         app.querySelector('[data-slides]').insertAdjacentHTML('beforeend', filaSlide(null));

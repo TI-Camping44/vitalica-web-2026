@@ -2426,6 +2426,16 @@ p { color: var(--color-tinta); }
 .admin-check { flex-direction: row; align-items: center; gap: 8px; font-size: var(--fs-sm); }
 .admin-check input { width: auto; }
 
+/* Las categorias de una meta: casillas en grilla, no una lista a lo largo.
+   Son cinco y entran en dos renglones; en una columna ocupaban media
+   pantalla y obligaban a bajar para ver la foto de la tarjeta. */
+.admin-checks {
+  display: grid; gap: 6px var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  margin-top: 4px;
+}
+.admin-checks .admin-check { display: flex; margin: 0; }
+
 /* Sublista: los sabores y tamaños adentro de un producto */
 .admin-sublista {
   border-top: 1px solid var(--color-linea); padding-top: var(--space-3);

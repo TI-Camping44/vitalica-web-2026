@@ -128,7 +128,11 @@ $PUBLICADO = $RAIZ . '/assets/js/data-overrides.js';
    respuesta era un éxito. Corregido el 2/10/2026, junto con el aviso de
    abajo para que no vuelva a pasar en silencio. */
 const CFG_CLAVES = ['config', 'hero', 'productos', 'tiendas', 'campanas',
-                    'embajadores', 'ciencia', 'popups', 'catalogo', 'variantes'];
+                    'embajadores', 'ciencia', 'popups', 'catalogo', 'variantes',
+                    /* 04/11/2026: las metas de "¿Qué querés lograr?". Las
+                       encontró Facundo queriendo cambiarlas y no pudiendo:
+                       no estaban en el panel ni, por lo tanto, acá. */
+                    'metas'];
 
 header('Content-Type: application/json; charset=utf-8');
 

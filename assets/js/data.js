@@ -3686,6 +3686,34 @@ function aplicarOverrides(ov) {
      tres veces.
 
      No se descartan los demás cambios guardados: solo el de tiendas. */
+  /* METAS  ·  04/11/2026
+     Las cuatro tarjetas de "¿Qué querés lograr?". La lista entera, porque se
+     agregan y se quitan, igual que los gimnasios.
+
+     Se filtra lo que no tenga nombre: una fila en blanco en el panel no
+     tiene por qué convertirse en una tarjeta vacía en el home. Y se cae de
+     vuelta a las de fábrica si llega una lista vacía, para que un error del
+     panel no deje la home sin la navegación por objetivo. */
+  if (Array.isArray(ov.metas)) {
+    var metasLimpias = ov.metas.filter(function (m) {
+      return m && String(m.nombre || '').trim() !== '';
+    }).map(function (m) {
+      return {
+        id:          String(m.id || '').trim(),
+        nombre:      String(m.nombre || '').trim(),
+        accion:      String(m.accion || '').trim() || String(m.nombre || '').trim(),
+        descripcion: String(m.descripcion || '').trim(),
+        categorias:  Array.isArray(m.categorias) ? m.categorias.slice() : [],
+        foto:        String(m.foto || '').trim()
+      };
+    }).filter(function (m) { return m.id !== ''; });
+
+    if (metasLimpias.length) {
+      VITALICA_METAS.length = 0;
+      metasLimpias.forEach(function (m) { VITALICA_METAS.push(m); });
+    }
+  }
+
   if (Array.isArray(ov.tiendas) &&
       ov.tiendas.some(function (t) { return t && typeof t.direccion !== 'undefined'; })) {
     if (typeof console !== 'undefined' && console.warn) {
