@@ -132,7 +132,7 @@ const CFG_CLAVES = ['config', 'hero', 'productos', 'tiendas', 'campanas',
                     /* 04/11/2026: las metas de "¿Qué querés lograr?". Las
                        encontró Facundo queriendo cambiarlas y no pudiendo:
                        no estaban en el panel ni, por lo tanto, acá. */
-                    'metas'];
+                    'metas', 'guias', 'galeria', 'combos'];
 
 header('Content-Type: application/json; charset=utf-8');
 

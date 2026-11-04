@@ -438,6 +438,102 @@
       '<input type="hidden" class="p-icono" value="' + escAttr(p.icono) + '">' +
     '</div>';
   }
+  /* ===== LISTAS DE RENGLONES  ·  04/11/2026 ================================
+     Guias, galeria y combos guardan listas de cosas cortas: pasos, fotos,
+     preguntas. Se editan como un renglon por item, igual que el cuerpo de
+     una nota en Noticias, en vez de una fila con su boton de quitar cada
+     una.
+
+     Por que asi y no con filas: una guia tiene siete listas y hasta cinco
+     items en cada una. Con filas, un producto ocuparia la pantalla entera y
+     marketing pasaria mas tiempo agregando y borrando filas que escribiendo.
+     Un renglon por item se copia, se pega y se reordena con el teclado.
+
+     Los dos campos que son pares --que esperar y las preguntas-- usan una
+     barra: "Semanas 1-2 | Te recuperas mejor". Es el mismo separador que ya
+     usa la cita en Noticias, asi no hay dos convenciones distintas. */
+  function lineas(arr) {
+    return (Array.isArray(arr) ? arr : []).join('\n');
+  }
+  function aLineas(texto) {
+    return String(texto || '').split('\n')
+      .map(function (x) { return x.trim(); })
+      .filter(function (x) { return x !== ''; });
+  }
+  function paresALineas(arr, a, b) {
+    return (Array.isArray(arr) ? arr : []).map(function (x) {
+      return (x[a] || '') + ' | ' + (x[b] || '');
+    }).join('\n');
+  }
+  function aPares(texto, a, b) {
+    return aLineas(texto).map(function (ln) {
+      var i = ln.indexOf('|');
+      var o = {};
+      o[a] = (i === -1 ? ln : ln.slice(0, i)).trim();
+      o[b] = (i === -1 ? '' : ln.slice(i + 1)).trim();
+      return o;
+    }).filter(function (o) { return o[a] !== ''; });
+  }
+  function fLista(label, clase, valor, hint) {
+    return '<label class="admin-campo"><span class="admin-campo__label">' + label + '</span>' +
+      '<textarea class="' + clase + '" rows="4">' + escTxt(valor) + '</textarea>' +
+      '<span class="admin-hint">' + hint + '</span></label>';
+  }
+
+  function nombreProducto(id) {
+    var l = (typeof VITALICA_PRODUCTOS !== 'undefined' ? VITALICA_PRODUCTOS : []);
+    var p = l.filter(function (x) { return x.id === id; })[0];
+    return p ? p.nombre : id;
+  }
+
+  /* --- La guia de un producto (la pagina "como se toma") --- */
+  function filaGuia(id, g) {
+    g = g || {};
+    return '<div class="admin-grupo admin-guia">' +
+      barraFila(escTxt(nombreProducto(id)), 'data-del-guia') +
+      '<input type="hidden" class="g-id" value="' + escAttr(id) + '">' +
+      '<label class="admin-campo"><span class="admin-campo__label">Cómo se toma</span>' +
+        '<textarea class="g-comotomar" rows="3">' + escTxt(g.comoTomar) + '</textarea>' +
+        '<span class="admin-hint">Un párrafo. La dosis y cuándo tomarla.</span></label>' +
+      fLista('Pasos para prepararlo', 'g-pasos', lineas(g.pasos), 'Un paso por renglón.') +
+      fLista('Para qué sirve', 'g-sisirve', lineas(g.siSirve), 'Un motivo por renglón.') +
+      fLista('Para qué NO sirve', 'g-nosirve', lineas(g.noSirve), 'Un renglón por cosa. Es lo que evita devoluciones.') +
+      fLista('Qué esperar', 'g-queesperar', paresALineas(g.queEsperar, 'etapa', 'texto'),
+             'Un renglón por etapa, con barra: <code>Semanas 1-2 | Te recuperás mejor.</code>') +
+      fLista('Cuidados', 'g-cuidados', lineas(g.cuidados), 'Un cuidado por renglón. Alergias, interacciones, conservación.') +
+      fLista('Preguntas frecuentes', 'g-faqs', paresALineas(g.faqs, 'q', 'a'),
+             'Un renglón por pregunta, con barra: <code>¿Engorda? | No por sí sola.</code>') +
+    '</div>';
+  }
+
+  /* --- Las fotos extra de una presentacion (la tira bajo la foto grande) --- */
+  function filaGaleria(codigo, fotos) {
+    return '<div class="admin-grupo admin-galeria">' +
+      barraFila('Código ' + escTxt(codigo), 'data-del-galeria') +
+      '<input type="hidden" class="ga-codigo" value="' + escAttr(codigo) + '">' +
+      fLista('Fotos', 'ga-fotos', lineas(fotos),
+             'Una ruta por renglón, como <code>assets/img/products/galeria/foto.jpg</code>. ' +
+             'La primera es la que sigue a la foto principal.') +
+    '</div>';
+  }
+
+  /* --- Un grupo de productos que van juntos --- */
+  function filaCombo(grupo, n) {
+    var ids = Array.isArray(grupo) ? grupo : [];
+    var casillas = (typeof VITALICA_PRODUCTOS !== 'undefined' ? VITALICA_PRODUCTOS : []).map(function (p) {
+      return '<label class="admin-check">' +
+        '<input type="checkbox" class="c-prod" value="' + escAttr(p.id) + '"' +
+        (ids.indexOf(p.id) !== -1 ? ' checked' : '') + '> ' + escTxt(p.nombre) +
+      '</label>';
+    }).join('');
+    return '<div class="admin-grupo admin-combo">' +
+      barraFila('Grupo ' + n, 'data-del-combo') +
+      '<div class="admin-campo"><span class="admin-campo__label">Productos del grupo</span>' +
+        '<div class="admin-checks">' + casillas + '</div>' +
+        '<span class="admin-hint">En la página de cada uno aparecen los otros del grupo como "va bien con".</span></div>' +
+    '</div>';
+  }
+
   /* --- Una meta de "¿Qué querés lograr?" ·  04/11/2026 ---------------------
      Lo encontro Facundo: las cuatro tarjetas del home no se podian tocar
      desde ningun lado, solo editando data.js a mano.
@@ -739,6 +835,38 @@
         'La promo es un porcentaje que se calcula sobre el precio que manda Odoo, así funciona bien ' +
         'en todos los sabores y presentaciones.' +
       '</p>' + campHTML);
+
+    /* Guias: la pagina "como se toma" de cada producto. Solo aparecen los
+       que ya tienen guia; sumar una nueva es decision de contenido, no un
+       boton que conviene tener a mano. */
+    var guias = (typeof VITALICA_GUIAS !== 'undefined' ? VITALICA_GUIAS : {});
+    var guiasHTML = '<p class="admin-hint">Lo que se lee en la página de cada producto, en "Cómo se toma". ' +
+      'Cada renglón de las listas es un ítem.</p>' +
+      '<div data-guias>' +
+      Object.keys(guias).map(function (id) { return filaGuia(id, guias[id]); }).join('') +
+      '</div>';
+    secciones += seccion('📘 Guías de producto (' + Object.keys(guias).length + ')', guiasHTML, false, 'guias');
+
+    /* Galeria: las fotos extra de cada presentacion, la tira de miniaturas
+       debajo de la foto grande. Va por codigo de barras porque es por
+       presentacion, no por producto: el dorso del envase cambia entre un
+       pote de 700 g y un sachet. */
+    var galeria = (typeof VITALICA_GALERIA !== 'undefined' ? VITALICA_GALERIA : {});
+    var galeriaHTML = '<p class="admin-hint">Las fotos de más que se ven como miniaturas debajo de la foto principal. ' +
+      'Van por código de barras, o sea por presentación: un pote y un sachet del mismo producto pueden tener fotos distintas.</p>' +
+      '<div data-galerias>' +
+      Object.keys(galeria).map(function (c) { return filaGaleria(c, galeria[c]); }).join('') +
+      '</div>' + botonAgregar('data-add-galeria', 'Agregar presentación');
+    secciones += seccion('🖼️ Fotos extra de producto (' + Object.keys(galeria).length + ')', galeriaHTML, false, 'galeria');
+
+    /* Combos: que productos se recomiendan entre si. */
+    var combos = (typeof VITALICA_COMBOS !== 'undefined' ? VITALICA_COMBOS : []);
+    var combosHTML = '<p class="admin-hint">Los productos de un mismo grupo se recomiendan entre ellos ' +
+      'en la página de cada uno. Un producto que no esté en ningún grupo no recomienda nada.</p>' +
+      '<div data-combos>' +
+      combos.map(function (g, i) { return filaCombo(g, i + 1); }).join('') +
+      '</div>' + botonAgregar('data-add-combo', 'Agregar grupo');
+    secciones += seccion('🔗 Productos que van juntos (' + combos.length + ' grupos)', combosHTML, false, 'combos');
 
     // Tiendas
     var tiendasHTML = '<div data-tiendas>' +
@@ -1075,6 +1203,43 @@
       });
     });
     ov.metas = metas;
+
+    // Guias (una por producto, por id)
+    var guiasOv = {};
+    app.querySelectorAll('.admin-guia').forEach(function (row) {
+      var id = (row.querySelector('.g-id').value || '').trim();
+      if (!id) return;
+      guiasOv[id] = {
+        comoTomar:  row.querySelector('.g-comotomar').value.trim(),
+        pasos:      aLineas(row.querySelector('.g-pasos').value),
+        siSirve:    aLineas(row.querySelector('.g-sisirve').value),
+        noSirve:    aLineas(row.querySelector('.g-nosirve').value),
+        queEsperar: aPares(row.querySelector('.g-queesperar').value, 'etapa', 'texto'),
+        cuidados:   aLineas(row.querySelector('.g-cuidados').value),
+        faqs:       aPares(row.querySelector('.g-faqs').value, 'q', 'a')
+      };
+    });
+    ov.guias = guiasOv;
+
+    // Galeria (fotos por codigo de barras)
+    var galeriaOv = {};
+    app.querySelectorAll('.admin-galeria').forEach(function (row) {
+      var c = (row.querySelector('.ga-codigo').value || '').trim();
+      if (!c) return;
+      var fotos = aLineas(row.querySelector('.ga-fotos').value);
+      if (fotos.length) galeriaOv[c] = fotos;
+    });
+    ov.galeria = galeriaOv;
+
+    /* Combos. Un grupo con menos de dos productos no es un combo: no tiene
+       con que recomendar, asi que se descarta en vez de publicarse vacio. */
+    var combosOv = [];
+    app.querySelectorAll('.admin-combo').forEach(function (row) {
+      var ids = [];
+      row.querySelectorAll('.c-prod:checked').forEach(function (c) { ids.push(c.value); });
+      if (ids.length >= 2) combosOv.push(ids);
+    });
+    ov.combos = combosOv;
 
     // Tiendas (lista dinámica)
     var tiendas = [];
@@ -2026,6 +2191,18 @@
       else if (e.target.closest('[data-reset]')) restablecer();
       else if (e.target.closest('[data-add-tienda]')) {
         app.querySelector('[data-tiendas]').insertAdjacentHTML('beforeend', filaTienda({}));
+      }
+      else if (e.target.closest('[data-add-galeria]')) {
+        var cod = window.prompt('Código de barras de la presentación:');
+        if (cod && cod.trim()) {
+          app.querySelector('[data-galerias]')
+             .insertAdjacentHTML('beforeend', filaGaleria(cod.trim(), []));
+        }
+      }
+      else if (e.target.closest('[data-add-combo]')) {
+        var cuantos = app.querySelectorAll('.admin-combo').length;
+        app.querySelector('[data-combos]')
+           .insertAdjacentHTML('beforeend', filaCombo([], cuantos + 1));
       }
       else if (e.target.closest('[data-add-meta]')) {
         app.querySelector('[data-metas]').insertAdjacentHTML('beforeend', filaMeta(null));

@@ -3686,6 +3686,49 @@ function aplicarOverrides(ov) {
      tres veces.
 
      No se descartan los demás cambios guardados: solo el de tiendas. */
+  /* GUIAS, FOTOS EXTRA Y COMBOS  ·  04/11/2026
+     Las tres se publican enteras desde el panel, no campo por campo: son
+     listas donde se agrega y se quita, y mezclar lo publicado con lo de
+     fabrica dejaria items borrados vivos para siempre.
+
+     La guardia es la misma en las tres: si llega vacio, se deja lo de
+     fabrica. Un objeto vacio casi siempre significa que algo fallo en el
+     camino, y quedarse sin las guias de los diez productos por eso seria
+     mucho peor que ignorar la publicacion. */
+  if (ov.guias && typeof ov.guias === 'object' && Object.keys(ov.guias).length) {
+    Object.keys(ov.guias).forEach(function (id) {
+      var g = ov.guias[id];
+      if (!g || typeof g !== 'object') return;
+      VITALICA_GUIAS[id] = {
+        comoTomar:  String(g.comoTomar || ''),
+        pasos:      Array.isArray(g.pasos)      ? g.pasos.slice()      : [],
+        siSirve:    Array.isArray(g.siSirve)    ? g.siSirve.slice()    : [],
+        noSirve:    Array.isArray(g.noSirve)    ? g.noSirve.slice()    : [],
+        queEsperar: Array.isArray(g.queEsperar) ? g.queEsperar.slice() : [],
+        cuidados:   Array.isArray(g.cuidados)   ? g.cuidados.slice()   : [],
+        faqs:       Array.isArray(g.faqs)       ? g.faqs.slice()       : []
+      };
+    });
+  }
+
+  if (ov.galeria && typeof ov.galeria === 'object' && Object.keys(ov.galeria).length) {
+    Object.keys(VITALICA_GALERIA).forEach(function (k) { delete VITALICA_GALERIA[k]; });
+    Object.keys(ov.galeria).forEach(function (c) {
+      var fotos = ov.galeria[c];
+      if (Array.isArray(fotos) && fotos.length) VITALICA_GALERIA[c] = fotos.slice();
+    });
+  }
+
+  if (Array.isArray(ov.combos) && ov.combos.length) {
+    var gruposLimpios = ov.combos.filter(function (g) {
+      return Array.isArray(g) && g.length >= 2;
+    }).map(function (g) { return g.slice(); });
+    if (gruposLimpios.length) {
+      VITALICA_COMBOS.length = 0;
+      gruposLimpios.forEach(function (g) { VITALICA_COMBOS.push(g); });
+    }
+  }
+
   /* METAS  ·  04/11/2026
      Las cuatro tarjetas de "¿Qué querés lograr?". La lista entera, porque se
      agregan y se quitan, igual que los gimnasios.
