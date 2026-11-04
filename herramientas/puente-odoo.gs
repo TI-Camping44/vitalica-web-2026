@@ -1019,45 +1019,53 @@ function puenteMarcaDeTarjeta_(marca) {
 }
 
 /**
- * "OTRO" NUNCA PUEDE IR VACIO  ·  02/11/2026
+ * LA DESCRIPCION DE LA TARJETA TIENE TOPE: 20 CARACTERES  ·  04/11/2026
  * ---------------------------------------------------------------------------
- * Lo encontro Facundo el 02/11, cuando la factura del primer pedido web a un
- * gimnasio no se podia enviar. Odoo la frenaba asi:
+ * Este campo ya rompio dos facturas, por motivos opuestos.
  *
- *   "La factura 001-001-0000683 no puede generar el XML: el pago
- *    PDTC/2026/00111 usa la denominacion de tarjeta 98 - Otro, pero no tiene
- *    descripcion. Complete el campo Describir Otros del pago."
+ * El 02/11 iba VACIO y la factura 001-001-0000683 no generaba el XML. Lo
+ * llene, y escribi aca que era "texto libre y cualquier cosa cierta sirve".
+ * Era falso. El 04/11 la factura 001-001-0000692 volvio a caer, ahora por
+ * pasarse de largo:
  *
- * Sin XML no hay DTE, y sin DTE la factura no se puede mandar. O sea que el
- * cliente se queda sin su factura, y en el panel figura como "sin enviar"
- * como si alguien se hubiera olvidado de apretar un boton.
+ *   XML malformado: 'Tarjeta procesada por Bancard vPOS - Boleta 5839359199'
+ *   is not a valid value of union type 'tdDesDenTarj'
  *
- * La causa: la marca de la tarjeta se escribia SOLO si Bancard la mandaba
- * --'if (ped.pagoMarca)'--. Cuando no viene, tipo_tarjeta cae en 99 (Otro) y
- * la descripcion se queda vacia, que es justo la combinacion que SIFEN
- * rechaza. Y que la marca no venga no es raro: la boleta y la autorizacion de
- * ese cobro llegaron perfectas, la marca no.
+ * El Manual Tecnico de la DNIT, grupo E7.1.1, lo dice en una sola linea:
  *
- * Asi que cuando el codigo es 99 la descripcion se escribe SIEMPRE, con lo
- * que se sepa. Es un campo de texto libre --"Describir Otros"-- y cualquier
- * cosa cierta sirve; lo unico que no sirve es que este vacio.
+ *   dDesDenTarj  Descripcion de denominacion de la tarjeta  A  4-20  1-1
+ *
+ * Alfanumerico, de 4 a 20. Ni vacio ni largo. Y para los codigos 1 a 6 el
+ * manual fija el texto exacto --1= "Visa", 2= "Mastercard"...-- asi que
+ * tampoco sirve inventarlo: la marca sola, sin el numero enmascarado. Ese
+ * numero antes se pegaba aca y hacia 21 caracteres, uno de mas; habria
+ * roto la primera factura que llegara con marca.
+ *
+ * El numero de boleta no se pierde: va en x_studio_nro_boleta_tarjeta, que
+ * es el campo que administracion mira para cotejar el cobro.
  */
+var PUENTE_DESC_TARJETA_MAX = 20;
+
+var PUENTE_NOMBRE_TARJETA = {
+  '1': 'Visa',
+  '2': 'Mastercard',
+  '3': 'American Express',
+  '4': 'Maestro',
+  '5': 'Panal',
+  '6': 'Cabal'
+};
+
 function puenteDescripcionTarjeta_(ped) {
-  var marca   = String(ped.pagoMarca || '').trim();
-  var numero  = String(ped.pagoTarjeta || '').trim();
+  var codigo = puenteMarcaDeTarjeta_(ped.pagoMarca);
 
-  /* Con marca conocida, el texto es la marca y el numero enmascarado:
-     "VISA 490786******0016". Son los primeros seis y los ultimos cuatro, no
-     el numero de la tarjeta, y es lo que administracion usa para cotejar el
-     cobro con su voucher. */
-  if (marca) return (marca + ' ' + numero).trim();
+  /* Sin marca el codigo es 99 y el texto es libre, pero con el mismo tope.
+     "Bancard vPOS" dice lo unico que se sabe con certeza de ese cobro. */
+  var t = PUENTE_NOMBRE_TARJETA[codigo] || 'Bancard vPOS';
 
-  /* Sin marca, se dice lo que si se sabe. El numero de boleta es lo que mas
-     sirve: con eso se encuentra el cobro en el portal de Bancard. */
-  var t = 'Tarjeta procesada por Bancard vPOS';
-  if (numero)         t += ' - ' + numero;
-  if (ped.pagoTicket) t += ' - Boleta ' + String(ped.pagoTicket);
-  return t;
+  /* El corte no deberia hacer nada --ninguno de los textos de arriba llega a
+     20-- y esta justamente para que siga sin hacer nada el dia que alguien
+     agregue uno mas largo. */
+  return t.slice(0, PUENTE_DESC_TARJETA_MAX);
 }
 
 
