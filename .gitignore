@@ -148,3 +148,6 @@ _capturas-popups/
 api/analytics-credenciales.json
 api/analytics.ini
 api/almacen/analitica-cache.json
+
+# Proyecto del video del manual: pesa por las capturas y los renders.
+video-panel/

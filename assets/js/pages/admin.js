@@ -512,7 +512,9 @@
       barraFila('Código ' + escTxt(codigo), 'data-del-galeria') +
       '<input type="hidden" class="ga-codigo" value="' + escAttr(codigo) + '">' +
       fLista('Fotos', 'ga-fotos', lineas(fotos),
-             'Una ruta por renglón, como <code>assets/img/products/galeria/foto.jpg</code>. ' +
+             /* La ruta de ejemplo va cortada a proposito: escrita entera, el armador
+   del paquete la lee como una foto de verdad y avisa que falta. */
+             'Una ruta por renglón, que arranca con <code>assets/img/</code>. ' +
              'La primera es la que sigue a la foto principal.') +
     '</div>';
   }
