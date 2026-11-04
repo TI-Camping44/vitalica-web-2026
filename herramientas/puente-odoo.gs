@@ -1019,6 +1019,34 @@ function puenteMarcaDeTarjeta_(marca) {
 }
 
 /**
+ * QUE PRODUCTO DE ENVIO VA EN LA LINEA  ·  04/11/2026
+ * ---------------------------------------------------------------------------
+ * Lo pidio Facundo el 04/11: un envio a Gran Asuncion tiene que facturarse
+ * como punto a punto, no como delivery comun. Son dos productos distintos de
+ * Odoo, no dos precios del mismo:
+ *
+ *   [DELIVERY VITALICA]  id 25092  "Delivery"       lista 20.000
+ *   [1000]               id 25574  "Delivery PaP"   lista 30.000
+ *
+ * El interior sigue con el delivery comun. No es una decision mia: a Facundo
+ * le hablaron de Gran Asuncion y nada mas, y cambiar el interior "por
+ * simetria" seria inventar una regla que nadie dio.
+ *
+ * El precio se sigue pisando con lo que cobro la web --30.000 Gran Asuncion,
+ * 40.000 interior-- igual que antes. Manda el sitio, que es lo que el cliente
+ * vio y pago. Que el PaP tenga 30.000 de lista y Gran Asuncion cobre 30.000
+ * es una coincidencia comoda, no algo en lo que apoyarse: si manana el sitio
+ * sube el envio, la factura tiene que salir por lo nuevo.
+ *
+ * CON CUPON DE GIMNASIO ESTO NO CORRE. Ahi no mandamos linea de envio: la
+ * pone la regla 57 de Odoo. Ver el bloque de arriba.
+ */
+function puenteProductoDeEnvio_(entrega) {
+  return String(entrega || '') === 'gran-asuncion' ? '1000' : 'DELIVERY VITALICA';
+}
+
+
+/**
  * LA DESCRIPCION DE LA TARJETA TIENE TOPE: 20 CARACTERES  ·  04/11/2026
  * ---------------------------------------------------------------------------
  * Este campo ya rompio dos facturas, por motivos opuestos.
@@ -1678,8 +1706,9 @@ function puenteCrearPedidoEnOdoo_(ped) {
      agregar la nuestra la duplicaria. Mismo criterio que el descuento. */
   var envio = Math.round(Number(ped.envio) || 0);
   if (envio > 0 && !gym) {
+    var codEnvio = puenteProductoDeEnvio_(ped.entrega);
     var pe = odooCall_('product.product', 'search_read',
-      [[['default_code', '=', 'DELIVERY VITALICA']]],
+      [[['default_code', '=', codEnvio]]],
       puenteContextoVitalica_({ fields: ['id'], limit: 1 }));
 
     if (pe && pe.length) {
@@ -1694,7 +1723,7 @@ function puenteCrearPedidoEnOdoo_(ped) {
          pedido con el flete faltante es un problema; perder la venta entera
          porque alguien renombro un producto es uno peor. */
       puenteAnotar_('AVISO', 'sale.order',
-        'No existe el producto DELIVERY VITALICA: el envio de ' + envio +
+        'No existe el producto de envio ' + codEnvio + ': el envio de ' + envio +
         ' quedo sin cargar en ' + ped.numero, 0);
     }
   }
