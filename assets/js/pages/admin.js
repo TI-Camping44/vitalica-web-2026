@@ -2008,6 +2008,43 @@
     img.src = dataUrl;
   }
 
+  /* Manda la imagen a api/subir-imagen.php y devuelve su ruta.
+     ----------------------------------------------------------------------
+     Va como archivo (FormData) y no como texto JSON a proposito: el base64
+     infla un tercio, asi que una foto de 750 KB viajaria como 1 MB y
+     chocaria contra el mismo tope que estamos tratando de esquivar.
+
+     SI FALLA, NO SE PIERDE NADA. Se vuelve al data: de siempre, que es como
+     funcionaba hasta hoy. Asi el panel sigue sirviendo aunque este archivo
+     todavia no este subido al servidor, y la unica diferencia es que vuelve
+     el limite de peso al publicar. */
+  function subirFoto(dataUrl, listo) {
+    var blob;
+    try {
+      var partes = String(dataUrl).split(',');
+      var mime = (partes[0].match(/:(.*?);/) || [])[1] || 'image/jpeg';
+      var bin = atob(partes[1]);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      blob = new Blob([bytes], { type: mime });
+    } catch (e) { listo(''); return; }
+
+    var fd = new FormData();
+    fd.append('foto', blob, 'panel.' + (blob.type === 'image/png' ? 'png' : 'jpg'));
+
+    fetch('api/subir-imagen.php', { method: 'POST', credentials: 'same-origin', body: fd })
+      .then(function (r) { return r.json().catch(function () { return null; }); })
+      .then(function (d) {
+        if (d && d.ok && d.ruta) { listo(d.ruta); return; }
+        if (d && d.error) {
+          toast('⚠ No pude guardar la imagen en el servidor (' + d.error + '). ' +
+                'Queda incrustada en la configuración, que pesa más al publicar.');
+        }
+        listo('');
+      })
+      .catch(function () { listo(''); });
+  }
+
   function procesarImagen(archivo, id) {
     if (!archivo || !/^image\//.test(archivo.type || '')) {
       toast('✗ Eso no es una imagen. Se aceptan JPG, PNG o WEBP.');
@@ -2130,15 +2167,22 @@
               } catch (e) { /* si el navegador no deja, va la original */ }
             }
 
-            if (hidden) hidden.value = dato;
-            if (prev) prev.src = dato;
+            /* LA FOTO SE SUBE COMO ARCHIVO, NO COMO TEXTO  ·  05/11/2026
+               ------------------------------------------------------------
+               Antes acá se guardaba el data: entero en el campo, y de ahí
+               viajaba adentro de la configuracion en cada publicacion. Con
+               cuatro fotos el envio pasa el megabyte que acepta el servidor
+               y publicar deja de funcionar, que es lo que le paso a Martin.
 
-            var kb = Math.round(dato.length * 0.75 / 1024);
-            if (kb > 900) {
-              toast('⚠ Esa imagen pesa ' + kb + ' KB aun achicada. Si al publicar da error ' +
-                    'de tamaño, probá con una más chica.');
-            }
-            medir(hidden, prev);
+               La vista previa se pone al instante con el data: --para que no
+               haya un hueco mientras sube-- y el campo recibe la ruta recien
+               cuando el servidor confirma. */
+            if (prev) prev.src = dato;
+            subirFoto(dato, function (ruta) {
+              if (hidden) hidden.value = ruta || dato;
+              if (prev && ruta) prev.src = ruta;
+              medir(hidden, prev);
+            });
           };
           medidor.onerror = function () {
             if (hidden) hidden.value = original;
