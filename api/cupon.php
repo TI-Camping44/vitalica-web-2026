@@ -120,18 +120,37 @@ $marcas[] = (string)$ahora;
    --------------------------------------------------------------------------- */
 $gimnasio = cupones_gym($codigo);
 if ($gimnasio !== '') {
+    /* ¿Es de staff y quien pregunta está habilitado?  ·  05/11/2026
+       Va antes de calcular nada: si no puede usarlo, el número no importa.
+       api/pedido.php vuelve a preguntar lo mismo al guardar, porque esto
+       llega del navegador y el navegador se edita. */
+    $vedado = cupones_staff_bloqueado($codigo, $documento);
+    if ($vedado !== '') {
+        @file_put_contents($carpeta . '/cupones.log',
+            date('c') . " · $ip · $codigo · STAFF-NO-HABILITADO
+", FILE_APPEND | LOCK_EX);
+        cupon_responder(['ok' => false, 'error' => 'staff', 'mensaje' => $vedado]);
+    }
+
     $pap = (int)($cfg['envio_pap'] ?? 30000);
-    $desc = (int)floor($subtotal * 0.10);
+    /* El porcentaje lo manda Odoo por el sync: 10 los de convenio, 15 los de
+       staff. Estaba escrito acá como 0.10 y con dos valores distintos eso
+       obliga a tocar código cada vez que cambie uno. */
+    $pct  = cupones_gym_porcentaje($codigo);
+    $desc = (int)floor($subtotal * $pct / 100);
 
     cupon_responder([
         'ok'        => true,
         'codigo'    => strtoupper($codigo),
         'descuento' => $desc,
-        'etiqueta'  => '10%',
+        'etiqueta'  => $pct . '%',
         /* 'gym' es la bandera que el checkout mira para cambiar las opciones
            de entrega. Sin ella trataría este cupón como cualquier otro. */
         'gym'       => true,
         'gimnasio'  => $gimnasio,
+        /* El checkout lo usa para decirlo en pantalla: un 15% que aparece sin
+           explicación se lee como un error de cuenta. */
+        'staff'     => cupones_gym_es_staff($codigo),
         'entregas'  => [
             /* "Lo retirás del gym" y no "lo dejamos en el gimnasio" · 29/10/2026
                Dice quién hace qué. La frase anterior contaba lo que hacemos

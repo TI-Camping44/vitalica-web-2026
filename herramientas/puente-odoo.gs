@@ -2357,14 +2357,66 @@ function puenteSyncCupones() {
 
   var prog = odooCall_('loyalty.program', 'search_read',
     [[['id', 'in', ids]]],
-    puenteContextoVitalica_({ fields: ['id', 'name'], limit: 200 }));
+    puenteContextoVitalica_({ fields: ['id', 'name', 'reward_ids'], limit: 200 }));
 
-  var nombre = {};
+  var nombre = {}, esStaff = {}, premios = [];
   for (var j = 0; j < prog.length; j++) {
-    /* "GTC Mariscal . Miembros" se muestra como "GTC Mariscal": el sufijo es
-       para el vendedor en Odoo, al cliente no le dice nada. */
-    nombre[prog[j].id] = String(prog[j].name || '')
-      .replace(/\s*·\s*Miembros\s*$/i, '').trim();
+    var nom = String(prog[j].name || '').trim();
+    /* "GTC Luque · Miembros" se muestra como "GTC Luque": el sufijo es para
+       el vendedor en Odoo, al cliente no le dice nada. Lo mismo con "Staff",
+       que ademas es lo que marca que el cupon es del personal. */
+    esStaff[prog[j].id] = /·\s*Staff\s*$/i.test(nom);
+    nombre[prog[j].id] = nom.replace(/\s*·\s*(Miembros|Staff)\s*$/i, '').trim();
+    premios = premios.concat(prog[j].reward_ids || []);
+  }
+
+  /* EL PORCENTAJE SALE DE ODOO, NO DE LA WEB  ·  05/11/2026
+     Los catorce de convenio son 10% y los de staff 15%. Hasta hoy el 10%
+     estaba escrito a mano en api/cupon.php; con dos valores distintos eso
+     obliga a tocar codigo cada vez que cambie uno, y a que alguien se
+     acuerde. Lo que manda es el premio del programa. */
+  var pct = {};
+  if (premios.length) {
+    var rew = odooCall_('loyalty.reward', 'read',
+      [premios, ['program_id', 'discount', 'discount_mode']],
+      puenteContextoVitalica_({}));
+    for (var q = 0; q < rew.length; q++) {
+      var rp = Array.isArray(rew[q].program_id) ? rew[q].program_id[0] : 0;
+      if (rp && rew[q].discount_mode === 'percent' && !pct[rp]) {
+        pct[rp] = Math.round(Number(rew[q].discount) || 0);
+      }
+    }
+  }
+
+  /* QUIENES PUEDEN USAR UN CODIGO DE STAFF
+     --------------------------------------------------------------------
+     Los contactos con la etiqueta "Staff gimnasio". La lista es UNA SOLA y
+     vale para todos los codigos de staff, no una por gimnasio.
+
+     POR QUE NO SE ATA CADA UNO A SU GIMNASIO: el contacto tiene el campo
+     "Gimnasio:" (x_studio_gimnasio) y el programa tiene su nombre, pero no
+     coinciden. Medido el 5/11: de los 14 gimnasios con convenio, 6 no
+     existen en la lista x_gimnasios --Villa Elisa, Asuncion Centro,
+     Fernando Norte, Fernando Sur, RM Lambare-- y Mariscal figura como
+     "GTC - Mariscal Lopez". Atar el control a ese campo dejaria afuera al
+     staff de seis gimnasios sin motivo visible.
+
+     Cual codigo use decide a que gimnasio se le atribuye la venta, y de eso
+     se encarga Odoo con el programa. Cuando x_gimnasios este completo se
+     puede ajustar: acá y en api/cupones.php, un lugar cada uno. */
+  var documentos = [];
+  var etiquetas = odooCall_('res.partner.category', 'search_read',
+    [[['name', '=ilike', 'Staff gimnasio']]],
+    puenteContextoVitalica_({ fields: ['id'], limit: 5 }));
+
+  if (etiquetas.length) {
+    var gente = odooCall_('res.partner', 'search_read',
+      [[['category_id', 'in', etiquetas.map(function (e) { return e.id; })]]],
+      puenteContextoVitalica_({ fields: ['vat'], limit: 500 }));
+    for (var g = 0; g < gente.length; g++) {
+      var vat = String(gente[g].vat || '').replace(/\D/g, '');
+      if (vat.length >= 5) documentos.push(vat);
+    }
   }
 
   var filas = [];
@@ -2373,7 +2425,23 @@ function puenteSyncCupones() {
     var pid = Array.isArray(r.program_id) ? r.program_id[0] : 0;
     var cod = String(r.code || '').toUpperCase().trim();
     if (!cod || !pid || !nombre[pid]) continue;
-    filas.push({ codigo: cod, gimnasio: nombre[pid], programa: pid });
+
+    var fila = { codigo: cod, gimnasio: nombre[pid], programa: pid };
+    if (pct[pid]) fila.porcentaje = pct[pid];
+    if (esStaff[pid]) {
+      fila.staff = true;
+      fila.documentos = documentos;
+    } else if (pct[pid] && pct[pid] !== 10) {
+      /* Un programa que descuenta distinto del 10% y no dice "Staff" en el
+         nombre es, casi seguro, un cupon de staff mal nombrado. Y ese error
+         es caro: sin la marca, la web lo trata como cupon de convenio y lo
+         acepta de cualquiera. Se avisa en vez de dejarlo pasar callado. */
+      puenteAnotar_('AVISO', 'cupones',
+        'El cupon ' + cod + ' (' + nombre[pid] + ') descuenta ' + pct[pid] +
+        '% y no esta marcado como Staff. Si es del personal, al nombre del ' +
+        'programa en Odoo le falta terminar en " · Staff".', 0);
+    }
+    filas.push(fila);
   }
 
   var res = puenteMandarDatos_('cupones', filas);

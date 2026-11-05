@@ -167,6 +167,91 @@ function cupones_gym_ficha(string $codigo): ?array
     return is_array($f) ? $f : null;
 }
 
+/* ===========================================================================
+   CUPONES DE STAFF  ·  05/11/2026
+   ---------------------------------------------------------------------------
+   Son cupones de gimnasio con dos diferencias: descuentan 15% en vez de 10%,
+   y solo los puede usar gente concreta, marcada en su contacto de Odoo con la
+   etiqueta "Staff gimnasio".
+
+   POR QUÉ LA WEB TIENE QUE CONTROLARLO
+   Odoo no puede. Se verificó el 5/11: loyalty.rule solo filtra por producto
+   --product_domain-- y no tiene forma de limitar un código a ciertos
+   contactos. Si la web no controla, el código funciona para cualquiera que lo
+   tenga, y un código corto circula solo.
+
+   EL GIMNASIO NO SE VERIFICA, Y ES A PROPÓSITO
+   La idea original era que el staff de GTC Luque pudiera usar solo GTCLUQSTA.
+   No se puede hoy: de los 14 gimnasios con convenio, 6 no existen en la lista
+   x_gimnasios que tienen cargada los contactos --Villa Elisa, Asunción Centro,
+   Fernando Norte, Fernando Sur, RM Lambaré-- y Mariscal figura con otro
+   nombre. Atar el control a ese campo dejaría afuera al staff de seis
+   gimnasios sin que nadie entienda por qué.
+
+   Entonces la marca manda: quien está en la lista puede usar un código de
+   staff. Cuál use decide a qué gimnasio se le atribuye la venta, y eso lo
+   resuelve Odoo con el programa. Cuando x_gimnasios esté completo se puede
+   ajustar acá y en el puente, en un solo lugar cada uno.
+   =========================================================================== */
+
+/** ¿Este código es de staff? */
+function cupones_gym_es_staff(string $codigo): bool
+{
+    $c = cupones_gym_ficha($codigo);
+    return $c ? !empty($c['staff']) : false;
+}
+
+/**
+ * Qué porcentaje descuenta este cupón de gimnasio.
+ *
+ * Lo manda Odoo por el sync. El 10% estaba escrito a mano en api/cupon.php y
+ * con dos porcentajes distintos eso obliga a tocar código cada vez que cambie
+ * uno. Si no vino nada se usa 10, que es lo que tenían los catorce.
+ */
+function cupones_gym_porcentaje(string $codigo): int
+{
+    $c = cupones_gym_ficha($codigo);
+    $p = $c ? (int)($c['porcentaje'] ?? 0) : 0;
+    return ($p > 0 && $p <= 100) ? $p : 10;
+}
+
+/**
+ * ¿Esta persona puede usar este cupón de staff?
+ *
+ * Devuelve '' si puede, o el motivo para mostrar.
+ *
+ * ANTE LA DUDA SE NIEGA, al revés que cupones_ya_uso(). Allá, ante un error de
+ * infraestructura, dejar pasar un cupón repetido es más barato que frenar una
+ * venta. Acá no: dejar pasar significa regalar un 15% a cualquiera que tenga
+ * el código. Si la lista no bajó o llegó vacía, el código no funciona y
+ * alguien se entera enseguida; es el error que se arregla, no el que se paga.
+ */
+function cupones_staff_bloqueado(string $codigo, string $documento): string
+{
+    if (!cupones_gym_es_staff($codigo)) return '';
+
+    $doc = cupones_persona($documento);
+    if ($doc === '') {
+        return 'Ese código es para el staff. Completá tu cédula o RUC para poder usarlo.';
+    }
+
+    $c = cupones_gym_ficha($codigo);
+    $lista = is_array($c['documentos'] ?? null) ? $c['documentos'] : [];
+    if (!$lista) {
+        return 'Ese código es para el staff y todavía no hay nadie habilitado. '
+             . 'Avisanos y lo revisamos.';
+    }
+
+    foreach ($lista as $d) {
+        if (cupones_persona((string)$d) === $doc) return '';
+    }
+
+    /* No se dice "no estás en la lista de staff": eso le confirmaría a
+       cualquiera que el código existe y que hay una lista. Se dice lo mismo
+       que para un código que no sirve. */
+    return 'Ese código no corresponde a esta compra.';
+}
+
 function cupones_bloqueado_por_lista(string $documento = ''): string
 {
     /* EL DOCUMENTO TAMBIEN CUENTA, NO SOLO LA SESION  ·  21/10/2026

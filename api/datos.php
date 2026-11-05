@@ -198,7 +198,44 @@ case 'cupones': {
         $prog   = (int)($f['programa'] ?? 0);
         if ($codigo === '' || $gim === '' || $prog <= 0) continue;
 
-        $filas[$codigo] = ['gimnasio' => $gim, 'programa' => $prog];
+        $fila = ['gimnasio' => $gim, 'programa' => $prog];
+
+        /* CUPONES DE STAFF  ·  05/11/2026
+           --------------------------------------------------------------
+           Son como los de convenio pero con dos diferencias: descuentan 15%
+           en vez de 10%, y solo los puede usar gente concreta.
+
+           La lista de autorizados viaja ACÁ y no se consulta en el momento
+           porque la web no llega a Odoo: SATI bloquea la salida. Es el mismo
+           motivo por el que los códigos mismos bajan por este sync.
+
+           EL PORCENTAJE TAMBIÉN VIAJA. Antes el 10% estaba escrito en
+           api/cupon.php. Con dos porcentajes distintos, dejarlo escrito
+           obliga a tocar código cada vez que Odoo cambie uno, y a que
+           alguien se acuerde. Lo que manda es el programa de Odoo.
+
+           Se guardan los documentos, no los nombres ni los ids: es lo que
+           el checkout tiene a mano cuando alguien escribe el código, y es
+           con lo que ya se controla el "uno por persona". */
+        if (!empty($f['staff'])) {
+            $fila['staff'] = true;
+
+            $docs = [];
+            foreach ((array)($f['documentos'] ?? []) as $d) {
+                /* Mismo formato que usa cupones_persona(): solo dígitos, sin
+                   puntos ni guiones, para que 4.914.363-8 y 49143638 sean la
+                   misma persona. El dígito verificador se descarta: en la web
+                   se escribe separado y a veces no se escribe. */
+                $d = preg_replace('/\D/', '', (string)$d);
+                if ($d !== '' && strlen($d) >= 5) $docs[] = $d;
+            }
+            $fila['documentos'] = array_values(array_unique($docs));
+        }
+
+        $pct = (int)($f['porcentaje'] ?? 0);
+        if ($pct > 0 && $pct <= 100) $fila['porcentaje'] = $pct;
+
+        $filas[$codigo] = $fila;
     }
 
     /* Son 14. Menos de 5 es un sync a medias: mejor quedarse con la copia de

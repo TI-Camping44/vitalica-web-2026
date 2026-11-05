@@ -297,9 +297,23 @@ if ($codigoCupon !== '' && $pedido['subtotal'] !== null) {
        los tres que hay que explicarle al cliente--. */
     $bloqueoLista = cupones_bloqueado_por_lista($docCupon);
 
-    if ($gimCupon !== '' && $bloqueoLista === '') {
+    /* ¿CÓDIGO DE STAFF Y PERSONA HABILITADA?  ·  05/11/2026
+       -------------------------------------------------------------------
+       ESTA es la verificación que cuenta. La de api/cupon.php muestra el
+       descuento mientras la persona completa el formulario, y lo que llega
+       de allá sale del navegador, que se edita. Un 15% regalado por confiar
+       en el navegador no se recupera después.
+
+       Se usa el documento que vino en ESTE pedido, no el que se consultó
+       antes: entre una cosa y la otra se puede haber cambiado. */
+    $bloqueoStaff = cupones_staff_bloqueado($codigoCupon, $docCupon);
+
+    if ($gimCupon !== '' && $bloqueoLista === '' && $bloqueoStaff === '') {
         $pedido['cupon']     = strtoupper($codigoCupon);
-        $pedido['descuento'] = (int)floor($pedido['subtotal'] * 0.10);
+        /* El porcentaje sale del sync: 10 los de convenio, 15 los de staff.
+           Lo que vale es lo que dice el programa de Odoo, no un número
+           escrito acá. */
+        $pedido['descuento'] = (int)floor($pedido['subtotal'] * cupones_gym_porcentaje($codigoCupon) / 100);
         $pedido['total']     = $pedido['subtotal'] - $pedido['descuento']
                              + (float)($pedido['envio'] ?? 0);
         $pedido['cuponGimnasio'] = $gimCupon;
@@ -308,10 +322,18 @@ if ($codigoCupon !== '' && $pedido['subtotal'] !== null) {
            definicion --los comparten todos los socios del gimnasio--. */
         $ev = ['ok' => false, 'yaResuelto' => true];
     } else {
-        $ev = $bloqueoLista !== ''
-            ? ['ok' => false, 'mensaje' => 'ya tiene precios acordados, no se suma']
-            : cupones_evaluar($codigoCupon, (int)round($pedido['subtotal']),
-                              $docCupon, $mailCupon);
+        /* Tres motivos distintos y cada uno se dice distinto, porque quien
+           atiende el pedido tiene que saber cual fue: uno se le explica al
+           cliente, otro se revisa con el gimnasio, el tercero es un codigo
+           que no sirve. */
+        if ($bloqueoStaff !== '') {
+            $ev = ['ok' => false, 'mensaje' => 'código de staff y la persona no está habilitada'];
+        } elseif ($bloqueoLista !== '') {
+            $ev = ['ok' => false, 'mensaje' => 'ya tiene precios acordados, no se suma'];
+        } else {
+            $ev = cupones_evaluar($codigoCupon, (int)round($pedido['subtotal']),
+                                  $docCupon, $mailCupon);
+        }
     }
 
     if (!empty($ev['ok'])) {
