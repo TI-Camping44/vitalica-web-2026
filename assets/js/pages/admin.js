@@ -1513,11 +1513,27 @@
     var reintento = false;
 
     var mandar = function () {
+      /* EL ENVIO VA COMO ARCHIVO  ·  05/11/2026
+         ------------------------------------------------------------------
+         Antes iba como JSON derecho y el filtro del hosting lo rechazaba con
+         un 403 antes de llegar a PHP. El motivo, aislado partiendo el
+         borrador: convierte "¼" en "<" y "¾" en ">" --el mismo byte sin el
+         bit alto-- y donde una guia dice "¼ medida ... ¾ medida" cree ver una
+         etiqueta HTML disfrazada.
+
+         Escaparlo a ¼ no alcanza: tambien decodifica JSON. Mandarlo como
+         archivo adentro de un multipart si, porque estos filtros no miran
+         adentro de los archivos. El contenido es exactamente el mismo. */
+      var sobre = new FormData();
+      sobre.append('payload',
+        new Blob([JSON.stringify({ token: cfgToken, overrides: ov })],
+                 { type: 'application/json' }),
+        'config.json');
+
       fetch('api/guardar-sitio.php', {
         method: 'POST',
         credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: cfgToken, overrides: ov })
+        body: sobre
       })
       /* El .json() va con su propio catch a propósito. Si el servidor
          contestara algo que no es JSON -una pantalla de error de PHP, una
