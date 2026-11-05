@@ -38,12 +38,42 @@
     }
     cur[parts[parts.length - 1]] = value;
   }
-  function toast(msg) {
+  /* UN ERROR NO SE VA SOLO  ·  05/11/2026
+     ---------------------------------------------------------------------
+     Todos los avisos duraban 2,8 segundos. Para "✓ Publicado" esta bien;
+     para un error esta mal, y Martin lo sufrio: publico, el servidor
+     contesto 403, el cartel aparecio y se fue mientras el miraba otra cosa,
+     y lo que nos reporto fue "el panel no muestra ningun error".
+
+     Un error hay que poder leerlo dos veces y copiarlo para reenviarlo. Los
+     que empiezan con la cruz se quedan hasta que se los cierra. */
+  function toast(msg, duracion) {
+    var malo = msg.indexOf('✗') === 0 || msg.indexOf('⚠') === 0;
     var t = document.createElement('div');
-    t.className = 'toast'; t.textContent = msg;
+    t.className = 'toast' + (malo ? ' toast--malo' : '');
+    t.textContent = msg;
+
+    if (malo) {
+      var x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'toast__cerrar';
+      x.setAttribute('aria-label', 'Cerrar el aviso');
+      x.textContent = '✕';
+      x.addEventListener('click', function () { t.remove(); });
+      t.appendChild(x);
+      /* Que el lector de pantalla lo anuncie, y que se pueda seleccionar
+         con el mouse para copiarlo y pegarlo en un mensaje. */
+      t.setAttribute('role', 'alert');
+    }
+
     document.body.appendChild(t);
     requestAnimationFrame(function () { t.classList.add('visible'); });
-    setTimeout(function () { t.classList.remove('visible'); setTimeout(function () { t.remove(); }, 300); }, 2800);
+
+    if (malo) return;
+    setTimeout(function () {
+      t.classList.remove('visible');
+      setTimeout(function () { t.remove(); }, 300);
+    }, duracion || 2800);
   }
 
   /* ---------- Builders de campos ---------- */
@@ -1399,6 +1429,7 @@
      preparada para que su navegador publique cambios sin que se entere.
      ------------------------------------------------------------------ */
   var cfgToken = '';
+  var cfgTope = 0;   // lo informa el servidor en el GET del token
 
   function pedirToken(listo) {
     /* cache: 'no-store' no es un adorno. Esta respuesta lleva el token, que
@@ -1407,7 +1438,11 @@
        fallando y volver a entrar no arreglaba nada. */
     fetch('api/guardar-sitio.php', { credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { return r.json(); })
-      .then(function (d) { cfgToken = (d && d.token) || ''; listo(); })
+      .then(function (d) {
+        cfgToken = (d && d.token) || '';
+        if (d && d.tope) cfgTope = Number(d.tope) || 0;
+        listo();
+      })
       .catch(function () { cfgToken = ''; listo(); });
   }
 
@@ -1444,8 +1479,20 @@
        enterarse despues de esperar la subida de varios MB es peor, y el
        mensaje del servidor no puede decir cual seccion pesa porque recibe
        todo junto. */
-    if (JSON.stringify(ov).length > 2.6 * 1024 * 1024) {
-      toast('✗ Esto pesa ' + pesoMB(ov) + ' MB y el servidor acepta hasta 3. ' +
+    /* El tope lo dice el servidor, no este archivo  ·  05/11/2026
+       ------------------------------------------------------------------
+       Acá decía 2,6 MB y el texto prometía que el servidor aceptaba 3.
+       Los dos números eran inventados: Hostipy corta en 1 MB. Por eso el
+       panel dejó pasar el envío de 1,4 MB de Martín y el rechazo vino del
+       servidor, con un 413 en HTML y sin explicación.
+
+       cfgTope lo trae el GET del token. Si todavía no llegó se usa 900 KB,
+       que es lo más chico que vimos, porque quedarse corto solo cuesta un
+       aviso de más y pasarse cuesta una publicación perdida. */
+    var tope = cfgTope || 900 * 1024;
+    if (JSON.stringify(ov).length > tope * 0.95) {
+      toast('✗ Esto pesa ' + pesoMB(ov) + ' MB y este servidor acepta hasta ' +
+            (Math.round(tope / 1024 / 102.4) / 10) + ' MB. ' +
             'Lo más pesado es ' + masPesada(ov) + ': cambiá esa imagen por una más chica. ' +
             'No se publicó nada; tus cambios siguen guardados acá.');
       return;
@@ -1520,6 +1567,23 @@
           return;
         }
 
+        /* EL ORDEN DE ESTOS IF IMPORTA  ·  05/11/2026
+           ------------------------------------------------------------------
+           El 403 sin cuerpo --el que pone el hosting cuando corta antes de
+           PHP-- tenia su propio mensaje mas abajo, y era CODIGO MUERTO: el
+           if de "401 o 403" que venia antes se lo quedaba siempre. Asi que
+           quien chocaba con una regla del servidor leia "se cerro tu sesion"
+           y se iba a buscar el problema donde no estaba.
+
+           Ahora lo especifico va primero y lo generico despues, que es el
+           unico orden que funciona. */
+        if (res.estado === 403 && !res.d) {
+          toast('✗ El servidor bloqueó el pedido antes de procesarlo (403 sin respuesta). '
+              + 'No es tu sesión ni tus cambios: es una regla del hosting. '
+              + 'Copiá este mensaje y pasalo a quien administra el servidor.');
+          return;
+        }
+
         if (res.d && res.d.error) { toast('✗ ' + res.d.error); return; }
 
         /* 413 = el pedido pesa demasiado. PHP tiene su propio tope además del
@@ -1534,15 +1598,6 @@
         }
         if (res.estado === 401 || res.estado === 403) {
           toast('✗ Se cerró tu sesión. Entrá de nuevo y volvé a publicar: lo que editaste no se perdió.');
-          return;
-        }
-        /* Un 403 con el cuerpo vacío no viene de PHP: viene del servidor web,
-           que corta antes. Pasó con el nombre del endpoint —ver el comentario
-           arriba de api/guardar-sitio.php— y el mensaje genérico mandó a todo
-           el mundo a buscar el problema en la sesión, donde no estaba. */
-        if (res.estado === 403 && !res.d) {
-          toast('✗ El servidor bloqueó el pedido antes de procesarlo (403 vacío). '
-              + 'No es tu sesión: es una regla del hosting. Avisá y pasame esta frase.');
           return;
         }
         toast('✗ El servidor contestó algo que no entiendo (código ' + res.estado + '). '

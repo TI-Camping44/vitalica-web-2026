@@ -109,7 +109,46 @@ if (!sesion_es_admin()) {
     exit;
 }
 
-const CFG_MAX = 3 * 1024 * 1024;   // 3 MB: los logos viajan adentro como data:
+/* CUANTO ACEPTA ESTE SERVIDOR, DE VERDAD  ·  05/11/2026
+   ---------------------------------------------------------------------------
+   Acá decía 3 MB, escrito a mano. Era mentira: Hostipy corta en 1 MB, y lo
+   corta ANTES de que PHP vea nada, contestando un 413 en HTML que este
+   archivo nunca llega a producir.
+
+   Lo encontró Martín publicando cuatro fotos nuevas en "¿Qué querés lograr?":
+   el envío pesaba 1,4 MB, el panel lo dejó pasar porque avisaba recién a los
+   2,6 MB, y el servidor lo rechazó. Medido contra produccion el 5/11:
+
+       1000 KB -> llega a PHP
+       1200 KB -> 413 del servidor web
+
+   Un número escrito a mano no puede saber en qué servidor va a correr. Ahora
+   se lee de la configuración de PHP, que es la que manda, con un margen para
+   las cabeceras y la cookie. Si mañana el hosting sube el tope, esto lo
+   acompaña solo; si lo baja, también.
+
+   El GET devuelve este número para que el panel avise con el tope de verdad
+   en lugar de con uno inventado. */
+function cfg_bytes_ini(string $clave): int
+{
+    $v = trim((string)ini_get($clave));
+    if ($v === '') return 0;
+    $n = (int)$v;
+    switch (strtolower(substr($v, -1))) {
+        case 'g': $n *= 1024; // y sigue
+        case 'm': $n *= 1024; // y sigue
+        case 'k': $n *= 1024;
+    }
+    return $n;
+}
+
+function cfg_tope(): int
+{
+    $p = cfg_bytes_ini('post_max_size');
+    if ($p <= 0) $p = 1024 * 1024;        // sin dato, se supone lo peor
+    return max(128 * 1024, $p - 64 * 1024);
+}
+
 
 $RAIZ      = dirname(__DIR__);
 $ARCHIVO   = __DIR__ . '/almacen/overrides.json';
@@ -160,6 +199,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
         'token'     => $_SESSION['cfg_token'],
         'overrides' => is_array($datos) ? $datos : new stdClass(),
         'publicado' => is_file($ARCHIVO) ? gmdate('c', (int)filemtime($ARCHIVO)) : null,
+        /* El tope de ESTE servidor, para que el panel avise con el numero
+           real. Antes el panel llevaba el suyo escrito a mano y dejaba pasar
+           envios que el servidor iba a rechazar. */
+        'tope'      => cfg_tope(),
     ]);
 }
 
@@ -169,10 +212,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
 
 $crudo = (string)file_get_contents('php://input');
 
-if (strlen($crudo) > CFG_MAX) {
+if (strlen($crudo) > cfg_tope()) {
     cfg_responder(['ok' => false,
-        'error' => 'La configuración pesa demasiado. Suele ser un logo muy grande: '
-                 . 'subilo en PNG de menos de 300 KB.'], 413);
+        'error' => 'Lo que mandaste pesa ' . round(strlen($crudo) / 1024) . ' KB y este '
+                 . 'servidor acepta hasta ' . round(cfg_tope() / 1024) . ' KB. '
+                 . 'Casi siempre es una imagen: subila más chica. '
+                 . 'No se publicó nada y tus cambios siguen guardados.'], 413);
 }
 
 $entra = json_decode($crudo, true);

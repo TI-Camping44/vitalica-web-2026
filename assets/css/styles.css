@@ -1078,6 +1078,35 @@ p { color: var(--color-tinta); }
 }
 .toast.visible { opacity: 1; transform: translate(-50%, 0); }
 
+/* EL CARTEL DE ERROR SE QUEDA Y SE PUEDE COPIAR  ·  05/11/2026
+   El aviso normal dura 2,8 segundos y no recibe el mouse. Un error hay que
+   poder leerlo dos veces, seleccionarlo y pegarlo en un mensaje para quien
+   administra el servidor, asi que este si recibe el mouse y trae su cruz
+   para cerrarlo. Se ensancha porque los mensajes utiles son largos: el del
+   413 dice cuanto pesaba y cuanto acepta el servidor. */
+.toast--malo {
+  background: var(--color-error, #A3342F);
+  border-radius: var(--radio);
+  padding: 14px 44px 14px 18px;
+  max-width: min(560px, calc(100vw - 32px));
+  text-align: left;
+  line-height: 1.5;
+  font-weight: 500;
+  pointer-events: auto;
+  user-select: text;
+}
+.toast__cerrar {
+  position: absolute;
+  top: 8px; right: 8px;
+  width: 26px; height: 26px;
+  display: grid; place-items: center;
+  background: transparent; color: inherit;
+  border: 0; border-radius: 50%;
+  font-size: 15px; line-height: 1; cursor: pointer;
+}
+.toast__cerrar:hover { background: rgba(255, 255, 255, 0.18); }
+.toast__cerrar:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+
 
 /* ==========================================================================
    17. RESPONSIVE — ajustes para mobile / tablet
