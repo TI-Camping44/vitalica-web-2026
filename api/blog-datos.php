@@ -285,7 +285,13 @@ function subir_imagen(array $f, string $destino, int $max): array {
         @file_put_contents($guardia,
             "# Esta carpeta guarda imágenes subidas desde el panel.\n" .
             "# Nada de acá se ejecuta: solo se sirve como archivo.\n" .
-            "php_flag engine off\n" .
+            /* SIN php_flag  ·  05/11/2026. En este hosting PHP corre por FPM y
+               php_flag es de mod_php: Apache devuelve 500 para TODO lo que haya
+               en la carpeta. Acá nunca se noto --assets/img/blog no existe en
+               produccion-- pero la misma linea, copiada a api/subir-imagen.php,
+               dejo sin abrir las cuatro fotos que subio Martin el 5/11.
+               RemoveHandler y RemoveType alcanzan; la proteccion de verdad es
+               el getimagesize() de mas arriba. */
             "RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .phps\n" .
             "RemoveType .php .phtml .php3 .php4 .php5 .php7 .phps\n");
     }

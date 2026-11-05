@@ -1525,9 +1525,24 @@
          los dos terminaban diciendo "¿Seguís conectado?", que era mentira
          la mitad de las veces. Acá se distingue y se muestra el código. */
       .then(function (r) {
-        return r.json()
-          .then(function (d) { return { ok: r.ok, estado: r.status, d: d }; })
-          .catch(function () { return { ok: false, estado: r.status, d: null }; });
+        /* SI NO ES JSON, GUARDAMOS LO QUE SI ES  ·  05/11/2026
+           ----------------------------------------------------------------
+           Cuando el servidor corta antes de PHP contesta HTML, .json() falla
+           y hasta hoy ese cuerpo se tiraba. Quedaba un "403" pelado y nadie
+           podia avanzar: ni yo reproduciendolo desde afuera --sin la sesion
+           de la persona el pedido ni siquiera llega al mismo lugar-- ni
+           Martin, que solo veia el numero.
+
+           Los bloqueos de mod_security traen adentro un id de referencia.
+           Ese id es lo que el hosting necesita para decir que regla salto.
+           Asi que se lee el texto y se guarda un pedazo. */
+        return r.text().then(function (txt) {
+          var d = null;
+          try { d = JSON.parse(txt); } catch (e) { d = null; }
+          return { ok: r.ok, estado: r.status, d: d, crudo: txt || '' };
+        }).catch(function () {
+          return { ok: false, estado: r.status, d: null, crudo: '' };
+        });
       })
       .then(function (res) {
         if (res.ok && res.d && res.d.ok) {
@@ -1578,9 +1593,18 @@
            Ahora lo especifico va primero y lo generico despues, que es el
            unico orden que funciona. */
         if (res.estado === 403 && !res.d) {
+          /* Lo util del HTML del hosting es el id de referencia y poco mas.
+             Se limpian las etiquetas y se recorta: un cartel con media
+             pagina de HTML no lo copia nadie. */
+          var pista = String(res.crudo || '')
+            .replace(/<[^>]*>/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 300);
           toast('✗ El servidor bloqueó el pedido antes de procesarlo (403 sin respuesta). '
               + 'No es tu sesión ni tus cambios: es una regla del hosting. '
-              + 'Copiá este mensaje y pasalo a quien administra el servidor.');
+              + 'Copiá TODO esto y pasalo a soporte:  '
+              + (pista || '(el servidor no dijo nada más)'));
           return;
         }
 

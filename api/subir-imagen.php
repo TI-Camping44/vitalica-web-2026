@@ -120,14 +120,37 @@ if (!is_dir($DESTINO) && !@mkdir($DESTINO, 0775, true)) {
     img_responder(['ok' => false, 'error' => 'No pude crear assets/img/panel.'], 500);
 }
 
+/* EL GUARDIA DE LA CARPETA, SIN php_flag  ·  05/11/2026
+   ---------------------------------------------------------------------------
+   La primera version de este archivo escribia "php_flag engine off", copiado
+   de blog-datos.php. En este hosting eso NO se puede: php_flag es una
+   directiva de mod_php, y acá PHP corre por FPM. Apache devuelve 500 para
+   TODO lo que haya en la carpeta.
+
+   Resultado: las cuatro fotos que subio Martin se guardaron bien y ninguna
+   abria. El error no estaba en las fotos sino en el .htaccess que las
+   acompanaba, y lo puse yo.
+
+   RemoveHandler y RemoveType son de mod_mime y si estan permitidas. Hacen lo
+   mismo que importa: que un .php en esta carpeta se sirva como texto en vez
+   de ejecutarse. La proteccion de verdad igual es la de mas arriba: solo
+   entra lo que getimagesize() reconoce como imagen.
+
+   SE REESCRIBE SI ESTA EL php_flag. Asi, subir una foto nueva repara una
+   carpeta que quedo rota, sin que nadie tenga que entrar por FTP. */
 $guardia = $DESTINO . '/.htaccess';
-if (!file_exists($guardia)) {
-    @file_put_contents($guardia,
-        "# Imágenes subidas desde el panel de configuración.\n" .
-        "# Nada de acá se ejecuta: solo se sirve como archivo.\n" .
-        "php_flag engine off\n" .
-        "RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .phps\n" .
-        "RemoveType .php .phtml .php3 .php4 .php5 .php7 .phps\n");
+$contenido = "# Imágenes subidas desde el panel de configuración.
+"
+           . "# Nada de acá se ejecuta: solo se sirve como archivo.
+"
+           . "RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .php8 .phps
+"
+           . "RemoveType .php .phtml .php3 .php4 .php5 .php7 .php8 .phps
+";
+
+$viejo = is_file($guardia) ? (string)@file_get_contents($guardia) : '';
+if ($viejo === '' || strpos($viejo, 'php_flag') !== false) {
+    @file_put_contents($guardia, $contenido);
 }
 
 $nombre = date('Ymd') . '-' . bin2hex(random_bytes(6)) . '.' . $ext;
