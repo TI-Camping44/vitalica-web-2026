@@ -1808,7 +1808,33 @@ function puenteCrearPedidoEnOdoo_(ped) {
        Si el programa no tiene almacen cargado, gym.almacen vale 0 y no se
        escribe nada: el pedido entra con el deposito por defecto. Ver
        puenteCuponDeGimnasio_. */
-    if (dondeRetira === 'gimnasio' && gym.almacen) venta.warehouse_id = gym.almacen;
+    if (dondeRetira === 'gimnasio' && gym.almacen) {
+      venta.warehouse_id = gym.almacen;
+
+      /* EL TILDE "VENTA DE GIMNASIO"  ·  11/11/2026
+         --------------------------------------------------------------------
+         Escribir warehouse_id NO alcanza, y durante nueve dias creimos que si.
+         La regla 57 de Odoo corre DESPUES --cuando se aplica el cupon-- y
+         vuelve a decidir el deposito desde cero:
+
+             desde_gimnasio = record.x_studio_venta_de_gimnasio
+                              and programa.almacen and not en_salon
+             almacen = programa.almacen if desde_gimnasio else CASA_CENTRAL
+
+         Sin el tilde cae en el else y PISA lo que escribimos aca. Por eso
+         S01206, S01211, S01319, S01336 y S01337 salieron de Casa Central
+         teniendo el almacen del gimnasio puesto en el create: cinco unidades
+         descontadas del deposito equivocado, y el stand del gimnasio contando
+         de mas lo que ya no estaba en la percha.
+
+         Los tres que si salieron bien --S01196, S01197, S01200-- son los que
+         un vendedor tildo a mano.
+
+         El tilde no arrastra nada mas: lo leen la regla 57 y un onchange del
+         formulario (automatizacion 45). No toca comisiones ni facturacion.
+         Verificado el 11/11/2026. */
+      venta.x_studio_venta_de_gimnasio = true;
+    }
   }
 
   /* Los campos de la cabecera que usa Vitalica para registrar un descuento
