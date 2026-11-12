@@ -569,6 +569,91 @@
     '</div>';
   }
 
+  /* --- LAS FOTOS DE LA FICHA NUEVA DE UN PRODUCTO  ·  12/11/2026 ---------
+     La ficha estilo BPN la armo Martin con un archivo a mano
+     (data-fotos-ficha.js). Mientras eso siga asi, cada producto nuevo
+     depende de que el disenador mande un archivo y alguien lo suba por
+     cPanel. Esta seccion lo saca de ahi: las mismas fotos, los mismos
+     textos, desde el panel.
+
+     EL TILDE DE ARRIBA ES EL QUE DECIDE. Sin el, el producto se sigue
+     viendo como siempre aunque tenga todas las fotos cargadas. Es a
+     proposito: marketing sube las fotos cuando las tiene y prende la ficha
+     nueva cuando el boceto esta aprobado, que son dos momentos distintos. */
+  function filaFotosFicha(id, f, activa) {
+    f = f || {};
+    var ben = Array.isArray(f.beneficios) ? f.beneficios : [];
+    var ico = Array.isArray(f.iconos) ? f.iconos : [];
+    var falta = [ben[0], ben[1], ben[2], f.bloque].filter(function (x) { return !x; }).length;
+    return '<div class="admin-grupo admin-fotosficha">' +
+      '<div class="admin-fila__barra"><h3 class="admin-grupo__t">' +
+        escTxt(nombreProducto(id)) + '<span class="admin-hint"> · ' +
+        (falta ? 'faltan ' + falta + ' de 4 fotos' : 'las 4 fotos cargadas') + '</span></h3></div>' +
+      '<input type="hidden" class="ff-id" value="' + escAttr(id) + '">' +
+      '<label class="admin-campo admin-campo--check">' +
+        '<input type="checkbox" class="ff-activa"' + (activa ? ' checked' : '') + '> ' +
+        '<span>Mostrar la ficha nueva en este producto</span>' +
+        '<span class="admin-hint">Sin el tilde se sigue viendo como hoy. ' +
+          'Conviene prenderlo recién cuando estén las cuatro fotos de abajo.</span>' +
+      '</label>' +
+      '<div class="admin-dos">' +
+        '<label class="admin-campo"><span class="admin-campo__label">Título del bloque "Cómo se toma"</span>' +
+          '<input type="text" class="ff-titulo" value="' + escAttr(f.titulo) + '" placeholder="1 scoop, 26 g de proteína">' +
+          '<span class="admin-hint">Opcional. Vacío dice "Cómo se toma".</span></label>' +
+        '<label class="admin-campo"><span class="admin-campo__label">Título de la franja oscura</span>' +
+          '<input type="text" class="ff-bandatitulo" value="' + escAttr(f.bandaTitulo) + '" placeholder="Es proteína de grado farmacéutico europeo">' +
+          '<span class="admin-hint">Opcional. Vacío usa la frase de siempre.</span></label>' +
+      '</div>' +
+      '<h4 class="admin-grupo__t">Las tres fotos de "¿Qué hace por vos?"</h4>' +
+      fImgLibre('Beneficio 1', 'ff-ben1', ben[0] || '', 'Cuadrada, 800x800.') +
+      fImgLibre('Beneficio 2', 'ff-ben2', ben[1] || '', 'Cuadrada, 800x800.') +
+      fImgLibre('Beneficio 3', 'ff-ben3', ben[2] || '', 'Cuadrada, 800x800.') +
+      '<h4 class="admin-grupo__t">Las fotos grandes</h4>' +
+      fImgLibre('Bloque "Cómo se toma"', 'ff-bloque', f.bloque || '', 'Apaisada, 1400x1000. Es la única obligatoria además de los beneficios.') +
+      fImgLibre('Invitación a bajar', 'ff-invitacion', f.invitacion || '', 'Vertical. Va debajo de la galería, solo en computadora. Vacío usa la del bloque.') +
+      fImgLibre('Fondo de la franja oscura', 'ff-banda', f.banda || '', 'Apaisada, 1600x500. Vacío deja la foto general del sitio.') +
+      '<label class="admin-campo"><span class="admin-campo__label">Cómo se encuadra esa franja</span>' +
+        '<select class="ff-bandamodo">' +
+          '<option value=""' + (f.bandaModo ? '' : ' selected') + '>Recortada para cubrir todo el ancho</option>' +
+          '<option value="izquierda"' + (f.bandaModo === 'izquierda' ? ' selected' : '') + '>Entera a la izquierda, el texto a la derecha</option>' +
+        '</select>' +
+        '<span class="admin-hint">La segunda es para fotos con el producto de un lado y el resto negro.</span></label>' +
+      '<h4 class="admin-grupo__t">Íconos de los cuatro diferenciales</h4>' +
+      '<p class="admin-hint">Los del catálogo, PNG blancos con fondo transparente, en el mismo orden que los diferenciales de la ficha técnica. Si faltan, la franja muestra la frase partida con íconos genéricos.</p>' +
+      fImgLibre('Ícono 1', 'ff-ico1', ico[0] || '', '') +
+      fImgLibre('Ícono 2', 'ff-ico2', ico[1] || '', '') +
+      fImgLibre('Ícono 3', 'ff-ico3', ico[2] || '', '') +
+      fImgLibre('Ícono 4', 'ff-ico4', ico[3] || '', '') +
+    '</div>';
+  }
+
+  /* --- LAS TRES FOTOS DE ENTRENAMIENTO DE UNA CATEGORIA ------------------
+     Son compartidas: las usan todos los productos de esa categoria. La
+     franja aparece recien cuando estan las TRES; con una o dos no se
+     muestra, para que no quede a medio armar. */
+  function filaFotosEntreno(cat, nombre, fotos) {
+    fotos = Array.isArray(fotos) ? fotos : [];
+    function src(i) { return (fotos[i] && fotos[i].src) || ''; }
+    function alt(i) { return (fotos[i] && fotos[i].alt) || ''; }
+    var hay = [src(0), src(1), src(2)].filter(Boolean).length;
+    return '<div class="admin-grupo admin-fotosentreno">' +
+      '<div class="admin-fila__barra"><h3 class="admin-grupo__t">' +
+        escTxt(nombre) + '<span class="admin-hint"> · ' + hay + ' de 3' +
+        (hay >= 3 ? '' : ' · todavía no se muestra') + '</span></h3></div>' +
+      '<input type="hidden" class="fe-cat" value="' + escAttr(cat) + '">' +
+      fImgLibre('Foto 1', 'fe-src1', src(0), 'Vertical, 800x1200.') +
+      '<label class="admin-campo"><span class="admin-campo__label">Qué se ve en la foto 1</span>' +
+        '<input type="text" class="fe-alt1" value="' + escAttr(alt(0)) + '" placeholder="Hombre haciendo curl de bíceps con mancuerna">' +
+        '<span class="admin-hint">Lo lee quien usa lector de pantalla y lo usa Google.</span></label>' +
+      fImgLibre('Foto 2', 'fe-src2', src(1), 'Vertical, 800x1200.') +
+      '<label class="admin-campo"><span class="admin-campo__label">Qué se ve en la foto 2</span>' +
+        '<input type="text" class="fe-alt2" value="' + escAttr(alt(1)) + '"></label>' +
+      fImgLibre('Foto 3', 'fe-src3', src(2), 'Vertical, 800x1200.') +
+      '<label class="admin-campo"><span class="admin-campo__label">Qué se ve en la foto 3</span>' +
+        '<input type="text" class="fe-alt3" value="' + escAttr(alt(2)) + '"></label>' +
+    '</div>';
+  }
+
   /* --- La guia de un producto (la pagina "como se toma") --- */
   function filaGuia(id, g) {
     g = g || {};
@@ -950,6 +1035,42 @@
       Object.keys(guias).map(function (id) { return filaGuia(id, guias[id]); }).join('') +
       '</div>';
     secciones += seccion('📘 Guías de producto (' + Object.keys(guias).length + ')', guiasHTML, false, 'guias');
+
+    /* FOTOS DE LA FICHA NUEVA  ·  12/11/2026
+       Aparecen TODOS los productos, no solo los que ya tienen fotos: el
+       sentido de la seccion es poder cargar uno nuevo sin pedirle un
+       archivo a nadie. */
+    var ffAll  = (typeof VITALICA_FOTOS_FICHA !== 'undefined' ? VITALICA_FOTOS_FICHA : {});
+    var ffNuev = (typeof VITALICA_FICHA_NUEVA !== 'undefined' ? VITALICA_FICHA_NUEVA : []);
+    var prods  = (typeof VITALICA_PRODUCTOS !== 'undefined' ? VITALICA_PRODUCTOS : []);
+    var ffHTML = '<p class="admin-hint">La parte de abajo de la página de producto: la foto que invita a bajar, ' +
+      'la franja oscura con los diferenciales, las tres fotos de "¿Qué hace por vos?" y la foto grande de ' +
+      '"Cómo se toma". <strong>Cada producto se prende por separado</strong> con el tilde de arriba de todo; ' +
+      'los que no estén prendidos se siguen viendo como hoy.</p>' +
+      '<div data-fotosficha>' +
+      prods.map(function (pr) {
+        return filaFotosFicha(pr.id, ffAll[pr.id], ffNuev.indexOf(pr.id) >= 0);
+      }).join('') +
+      '</div>';
+    secciones += seccion('📸 Fotos de la ficha nueva (' + ffNuev.length + ' de ' + prods.length + ' prendidos)',
+                         ffHTML, false, 'fotosficha');
+
+    /* FOTOS DE ENTRENAMIENTO, POR CATEGORIA
+       Van aparte porque son compartidas: no son de un producto sino de una
+       categoria entera, y cambiarlas cambia la franja de todos sus productos. */
+    var feAll = (typeof VITALICA_FOTOS_ENTRENO !== 'undefined' ? VITALICA_FOTOS_ENTRENO : {});
+    var cats  = (typeof VITALICA_CATEGORIAS !== 'undefined' ? VITALICA_CATEGORIAS : []);
+    var completas = cats.filter(function (c) {
+      var l = feAll[c.id]; return Array.isArray(l) && l.filter(function (x) { return x && x.src; }).length >= 3;
+    }).length;
+    var feHTML = '<p class="admin-hint">La franja "Para tu entrenamiento" de la página de producto. ' +
+      'Son <strong>por categoria</strong>, las comparten todos los productos de esa categoria. ' +
+      'La franja aparece recien cuando la categoria tiene las <strong>tres</strong> fotos.</p>' +
+      '<div data-fotosentreno>' +
+      cats.map(function (c) { return filaFotosEntreno(c.id, c.nombre, feAll[c.id]); }).join('') +
+      '</div>';
+    secciones += seccion('🏋️ Fotos de entrenamiento (' + completas + ' de ' + cats.length + ' categorías completas)',
+                         feHTML, false, 'fotosentreno');
 
     /* Galeria: las fotos extra de cada presentacion, la tira de miniaturas
        debajo de la foto grande. Va por codigo de barras porque es por
@@ -1343,6 +1464,51 @@
       };
     });
     ov.fichasTecnicas = ftOv;
+
+    /* Fotos de la ficha nueva. Se guarda el producto SOLO si tiene algo
+       cargado: una ficha vacia para los dieciseis productos engordaria la
+       configuracion sin decir nada. */
+    var ffOv = {}, ffLista = [];
+    app.querySelectorAll('.admin-fotosficha').forEach(function (row) {
+      var id = (row.querySelector('.ff-id').value || '').trim();
+      if (!id) return;
+      function v(c) { var e = row.querySelector(c); return e ? (e.value || '').trim() : ''; }
+      var ben = [v('.ff-ben1'), v('.ff-ben2'), v('.ff-ben3')];
+      var ico = [v('.ff-ico1'), v('.ff-ico2'), v('.ff-ico3'), v('.ff-ico4')];
+      var d = {
+        titulo:      v('.ff-titulo'),
+        bandaTitulo: v('.ff-bandatitulo'),
+        beneficios:  ben,
+        bloque:      v('.ff-bloque'),
+        invitacion:  v('.ff-invitacion'),
+        banda:       v('.ff-banda'),
+        bandaModo:   v('.ff-bandamodo'),
+        iconos:      ico
+      };
+      var tieneAlgo = ben.concat(ico).concat([d.bloque, d.invitacion, d.banda, d.titulo, d.bandaTitulo])
+                         .some(function (x) { return !!x; });
+      if (tieneAlgo) ffOv[id] = d;
+      var tilde = row.querySelector('.ff-activa');
+      if (tilde && tilde.checked) ffLista.push(id);
+    });
+    ffOv._activos = ffLista;
+    ov.fotosFicha = ffOv;
+
+    // Fotos de entrenamiento, por categoria
+    var feOv = {};
+    app.querySelectorAll('.admin-fotosentreno').forEach(function (row) {
+      var cat = (row.querySelector('.fe-cat').value || '').trim();
+      if (!cat) return;
+      function v(c) { var e = row.querySelector(c); return e ? (e.value || '').trim() : ''; }
+      var lista = [];
+      [['.fe-src1', '.fe-alt1'], ['.fe-src2', '.fe-alt2'], ['.fe-src3', '.fe-alt3']].forEach(function (par) {
+        var src = v(par[0]);
+        if (src) lista.push({ src: src, alt: v(par[1]) });
+      });
+      feOv[cat] = lista;
+    });
+    ov.fotosEntreno = feOv;
+
 
     // Guias (una por producto, por id)
     var guiasOv = {};

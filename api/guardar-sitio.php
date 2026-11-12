@@ -172,7 +172,11 @@ const CFG_CLAVES = ['config', 'hero', 'productos', 'tiendas', 'campanas',
                        encontró Facundo queriendo cambiarlas y no pudiendo:
                        no estaban en el panel ni, por lo tanto, acá. */
                     'metas', 'guias', 'galeria', 'combos',
-                    'precauciones', 'fichasTecnicas'];
+                    'precauciones', 'fichasTecnicas',
+                    /* 12/11/2026: la ficha nueva estilo BPN. 'fotosFicha'
+                       lleva ademas la clave _activos, que es la lista de
+                       productos que la tienen prendida. */
+                    'fotosFicha', 'fotosEntreno'];
 
 header('Content-Type: application/json; charset=utf-8');
 

@@ -115,6 +115,9 @@ sesion_exigir_admin();
   <!-- Las fichas tecnicas y las precauciones viven en su propio archivo.
        El panel no lo cargaba, asi que esas dos secciones salian vacias. -->
   <script src="assets/js/data-fichas.js?v=207"></script>
+  <!-- NUEVO: las fotos de la ficha estilo BPN, para poder editarlas -->
+  <script src="assets/js/data-fotos-ficha.js?v=208"></script>
+  <script src="assets/js/data-fotos-ficha-panel.js?v=209"></script>
   <script src="assets/js/pages/admin.js?v=207"></script>
 
 </body>
