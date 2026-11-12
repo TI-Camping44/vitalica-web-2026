@@ -196,6 +196,11 @@ const PUENTE_EMPRESA = 2;
    e-commerce. El texto tiene que coincidir EXACTO con el de Odoo. */
 const PUENTE_MODALIDAD = 'Pedidos Web Vitalica';
 
+/* Quien se ocupa de las ventas por transferencia. Es un id y no un nombre a
+   proposito: si manana Osmar cambia de apellido en Odoo, esto sigue andando;
+   si cambia la persona, se cambia aca y en ningun lado mas. */
+const PUENTE_VENDEDOR_TRANSFERENCIA = 116;   // Osmar Andres Falcon Romero
+
 /* Nombre de la hoja donde queda el registro. Se crea sola la primera vez. */
 const PUENTE_HOJA = 'puente';
 
@@ -1743,6 +1748,25 @@ function puenteCrearPedidoEnOdoo_(ped) {
 
   var termino = puenteTerminoDePago_(ped.pagoId);
   if (termino) venta.payment_term_id = termino;
+
+  /* LAS TRANSFERENCIAS LE CAEN A OSMAR  ·  12/11/2026
+     --------------------------------------------------------------------
+     Una venta por transferencia no termina cuando entra el pedido: hay que
+     pasarle la cuenta al cliente, esperar el comprobante, mirar el extracto
+     y recien ahi confirmar. Eso lo hace Osmar.
+
+     Hasta hoy el pedido entraba a nombre del usuario del puente --Facundo--
+     y alguien tenia que acordarse de reasignarselo. Se hacia: de las tres
+     transferencias que habia, dos ya estaban pasadas a Osmar a mano. Esto
+     es automatizar lo que ya venian haciendo, no una decision nueva.
+
+     POR QUE NO CAMBIA EL EQUIPO NI LAS COMISIONES: Osmar no tiene equipo de
+     ventas por defecto, asi que el pedido queda en el mismo equipo que
+     hoy. Cambia a quien se le atribuye, no si comisiona.
+
+     Los demas medios de pago no se tocan: con tarjeta la plata ya entro y
+     no hay nada que gestionar. */
+  if (String(ped.pagoId || '') === 'transferencia') venta.user_id = PUENTE_VENDEDOR_TRANSFERENCIA;
 
   /* MODALIDAD DE ENTREGA  ·  20/10/2026
      --------------------------------------------------------------------
