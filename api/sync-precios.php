@@ -176,9 +176,16 @@ function leer_lista_precios(array $c, int $uid): array {
     $items = odoo_ejecutar($c, $uid, 'product.pricelist.item', 'search_read',
         [[['pricelist_id', '=', $lista['id']]]],
         ['fields' => ['product_tmpl_id', 'fixed_price', 'compute_price',
-                      'min_quantity', 'date_start', 'date_end'], 'limit' => 2000]);
+                      'min_quantity', 'date_start', 'date_end'], 'limit' => 2000,
+         // Mismo orden con el que Odoo elige la regla: la primera que aplica gana.
+         // Así una regla con fecha (ej. Black Friday) le gana a la regla fija
+         // más vieja del mismo producto.
+         'order' => 'applied_on, min_quantity desc, categ_id desc, id desc']);
 
-    $hoy = date('Y-m-d');
+    // Odoo guarda date_start/date_end en UTC con hora: se compara con fecha y
+    // hora UTC, no solo con el día (una promo que arranca a las 08:00 de
+    // Paraguay no tiene que verse desde las 00:00).
+    $ahora = gmdate('Y-m-d H:i:s');
     $precios = [];
     $ignoradas = 0;
 
@@ -187,12 +194,12 @@ function leer_lista_precios(array $c, int $uid): array {
         if ((float)($it['min_quantity'] ?? 0) > 1) continue;          // mayorista
         $ini = $it['date_start'] ?? '';
         $fin = $it['date_end'] ?? '';
-        if ($ini && substr((string)$ini, 0, 10) > $hoy) continue;      // todavía no rige
-        if ($fin && substr((string)$fin, 0, 10) < $hoy) continue;      // vencida
+        if ($ini && (string)$ini > $ahora) continue;      // todavía no rige
+        if ($fin && (string)$fin < $ahora) continue;      // vencida
 
         $tmpl = $it['product_tmpl_id'] ?? null;
-        if (is_array($tmpl) && isset($tmpl[0])) {
-            $precios[(int)$tmpl[0]] = (float)($it['fixed_price'] ?? 0);
+        if (is_array($tmpl) && isset($tmpl[0]) && !isset($precios[(int)$tmpl[0]])) {
+            $precios[(int)$tmpl[0]] = (float)($it['fixed_price'] ?? 0);   // gana la primera
         }
     }
 

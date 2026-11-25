@@ -39,7 +39,7 @@ import json
 import sys
 import re
 import xmlrpc.client
-from datetime import datetime
+from datetime import datetime, timezone
 
 # ============================================================================
 # 1) CONFIGURACIÓN
@@ -212,10 +212,14 @@ def leer_lista_precios(uid, modelos):
         [[('pricelist_id', '=', lista['id'])]],
         {'fields': ['product_tmpl_id', 'product_id', 'fixed_price', 'compute_price',
                     'applied_on', 'min_quantity', 'date_start', 'date_end'],
-         'limit': 2000}
+         'limit': 2000,
+         # Mismo orden con el que Odoo elige la regla: la primera que aplica
+         # gana (una regla con fecha, ej. Black Friday, le gana a la fija vieja).
+         'order': 'applied_on, min_quantity desc, categ_id desc, id desc'}
     )
 
-    hoy = datetime.now().strftime('%Y-%m-%d')
+    # Odoo guarda las fechas de las reglas en UTC y con hora.
+    ahora = datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
     # Se indexa por product_tmpl_id porque los productos se leen de
     # 'product.template'. Odoo completa product_tmpl_id también en las reglas
     # que apuntan a una variante puntual, así que esta única clave cubre los
@@ -233,13 +237,13 @@ def leer_lista_precios(uid, modelos):
         if (it.get('min_quantity') or 0) > 1:
             continue
         # Reglas vencidas o todavía no vigentes.
-        if it.get('date_start') and str(it['date_start'])[:10] > hoy:
+        if it.get('date_start') and str(it['date_start']) > ahora:
             continue
-        if it.get('date_end') and str(it['date_end'])[:10] < hoy:
+        if it.get('date_end') and str(it['date_end']) < ahora:
             continue
 
         tmpl = it.get('product_tmpl_id')
-        if tmpl:
+        if tmpl and tmpl[0] not in precios:
             precios[tmpl[0]] = it.get('fixed_price') or 0
 
     if ignoradas:
