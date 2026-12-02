@@ -161,7 +161,11 @@ ul, ol { list-style: none; padding: 0; }
 /* ==========================================================================
    03. TIPOGRAFÍA
    ========================================================================== */
-h1, h2, h3, h4 {
+/* .hero__titulo entra aca porque en el hero las diapositivas 2 y 3 son <p>
+   --un documento tiene un solo h1-- y tienen que verse igual que la primera.
+   Va en la regla y no copiado abajo: dos listas de propiedades iguales se
+   separan sin que nadie se entere la primera vez que alguien toca una. */
+h1, h2, h3, h4, .hero__titulo {
   font-family: var(--fuente-titulo);
   line-height: 1.15;
   font-weight: 800;
@@ -1721,6 +1725,23 @@ p { color: var(--color-tinta); }
 .campos-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
 .campo { display: flex; flex-direction: column; gap: 6px; margin-bottom: var(--space-3); }
 .campo:last-child { margin-bottom: 0; }
+
+/* EL RENGLON DE ERROR DE UN CAMPO  ·  13/11/2026
+   Va debajo del campo, en rojo, y aparece recien cuando el formulario se
+   manda mal. El color NO es lo unico que avisa --el texto dice que pasa--
+   porque un borde rojo solo no lo ve quien no distingue el rojo. */
+.campo__error {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--color-error, #A3342F);
+  text-wrap: pretty;
+}
+.campo input[aria-invalid="true"],
+.campo select[aria-invalid="true"],
+.campo textarea[aria-invalid="true"] {
+  border-color: var(--color-error, #A3342F);
+}
 .campo label { font-size: var(--fs-sm); font-weight: 600; }
 .campo input, .campo select, .campo textarea {
   padding: 0.7em 0.9em;
@@ -2228,6 +2249,97 @@ p { color: var(--color-tinta); }
   background: #FEF6E9; border: 1px solid #F3D9A9; color: #6b4e16;
   border-radius: var(--radio); padding: var(--space-4) var(--space-5); font-size: var(--fs-sm);
 }
+/* --------------------------------------------------------------------------
+   PANEL · BITACORA (auditoria) y el cuadro que pide quien publica
+   --------------------------------------------------------------------------
+   Agregado el 14/11/2026. El panel no dejaba rastro de quien cambiaba que, y
+   averiguar cuando se habia publicado por ultima vez obligaba a entrar al
+   cPanel y leerle la cabecera al archivo. Ver assets/js/pages/admin.js.
+   -------------------------------------------------------------------------- */
+
+/* El cuadro del nombre. Es un <dialog> nativo: el navegador se encarga del
+   fondo, de Escape y de no dejar salir el foco, que escrito a mano son
+   cuarenta lineas y tres errores de accesibilidad. */
+/* El margin:auto NO es decorativo: un <dialog> modal se centra con el margen
+   automatico del navegador, y el reset de arriba --* { margin: 0 }-- se lo
+   saca. Sin esta linea el cuadro aparece pegado al angulo superior izquierdo
+   de la pantalla, tapando el menu. */
+.admin-dlg { border: 0; padding: 0; background: transparent;
+             max-width: min(92vw, 460px); margin: auto; }
+.admin-dlg::backdrop { background: rgba(15, 15, 16, 0.45); }
+.admin-dlg__caja {
+  background: var(--color-fondo); border-radius: var(--radio-lg);
+  padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-2);
+  box-shadow: 0 18px 50px rgba(15, 15, 16, 0.25);
+}
+.admin-dlg__titulo { font-family: var(--fuente-titulo); font-size: var(--fs-lg); margin: 0; }
+.admin-dlg__texto  { font-size: var(--fs-sm); color: var(--color-tinta-suave); margin: 0 0 var(--space-2); }
+.admin-dlg__label  { font-size: var(--fs-sm); font-weight: 700; }
+.admin-dlg__input {
+  font: inherit; padding: 0.7em 0.9em; border: 1px solid var(--color-linea);
+  border-radius: var(--radio-sm); background: var(--color-fondo);
+}
+.admin-dlg__input[aria-invalid="true"] { border-color: var(--color-alerta); }
+.admin-dlg__error { font-size: var(--fs-sm); color: var(--color-alerta); margin: 0; }
+.admin-dlg__pie { display: flex; gap: var(--space-2); justify-content: flex-end; margin-top: var(--space-3); }
+
+/* Lo que esta publicado, arriba de todo y destacado: es el dato que se viene
+   a buscar cuando algo "no se ve". */
+.aud-ahora {
+  background: var(--color-secundario-tinte); border: 1px solid #CBDDF2;
+  border-radius: var(--radio); padding: var(--space-4); margin-bottom: var(--space-4);
+}
+.aud-ahora__t { font-size: var(--fs-xs); font-weight: 800; letter-spacing: .04em;
+                text-transform: uppercase; color: var(--color-secundario-oscuro); margin: 0 0 2px; }
+.aud-ahora__v { margin: 0; font-size: var(--fs-md); }
+
+.aud-h { font-family: var(--fuente-titulo); font-size: var(--fs-base);
+         margin: var(--space-5) 0 var(--space-2); }
+.aud-h:first-of-type { margin-top: 0; }
+
+/* Los borradores pendientes. Rojizo como el aviso de borrador de arriba del
+   panel, a proposito: es la misma cosa, vista desde el otro lado. */
+.aud-borr { list-style: none; margin: 0; padding: 0; display: flex;
+            flex-direction: column; gap: var(--space-2); }
+.aud-borr__i {
+  background: #FBECEB; border: 1px solid #E8B4B0; border-radius: var(--radio);
+  padding: var(--space-3) var(--space-4); font-size: var(--fs-sm); color: #7a2b25;
+}
+.aud-borr__c { margin-left: var(--space-2); font-weight: 700; }
+.aud-borr__d { display: block; color: #8d5450; font-size: var(--fs-xs); margin-top: 2px; }
+
+.aud-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.aud-chip {
+  display: inline-block; font-size: var(--fs-xs); font-weight: 700;
+  padding: 2px 8px; border-radius: var(--radio-pill);
+  background: var(--color-fondo-suave); border: 1px solid var(--color-linea);
+  color: var(--color-tinta);
+}
+.aud-chip--nueva   { background: #E8F6EE; border-color: #B6E0C6; color: #16663c; }
+.aud-chip--quitada { background: #FBECEB; border-color: #E8B4B0; color: #7a2b25; }
+.aud-vacio { font-size: var(--fs-sm); color: var(--color-tinta-suave); }
+
+/* La tabla del historial. El marco con scroll propio es para el celular: sin
+   el, cuatro columnas en 390 px desbordan la pagina entera y aparece el scroll
+   horizontal en todo el panel. */
+.aud-tabla-marco { overflow-x: auto; border: 1px solid var(--color-linea);
+                   border-radius: var(--radio); }
+.aud-tabla { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.aud-tabla th, .aud-tabla td {
+  text-align: left; padding: var(--space-3); border-bottom: 1px solid var(--color-linea);
+  vertical-align: top;
+}
+.aud-tabla thead th {
+  background: var(--color-fondo-suave); font-size: var(--fs-xs);
+  text-transform: uppercase; letter-spacing: .04em; color: var(--color-tinta-suave);
+  position: sticky; top: 0;
+}
+.aud-tabla tbody tr:last-child td { border-bottom: 0; }
+.aud-td-f { white-space: nowrap; }
+.aud-td-p { white-space: nowrap; text-align: right; color: var(--color-tinta-suave); }
+.aud-sesion { display: block; font-size: var(--fs-xs); color: var(--color-tinta-suave); }
+.aud-ignorado { margin: 4px 0 0; font-size: var(--fs-xs); color: var(--color-alerta); }
+
 
 .admin-form { max-width: 920px; margin-inline: auto; padding: var(--space-5) var(--space-5) var(--space-9); display: flex; flex-direction: column; gap: var(--space-4); }
 
@@ -2443,6 +2555,17 @@ p { color: var(--color-tinta); }
 .admin-agregar:hover { background: var(--color-primario); color: #fff; border-style: solid; }
 .admin-agregar--mini { font-size: var(--fs-xs); padding: 0.4em 0.9em; }
 
+/* AGREGAR UNA FILA ELIGIENDO DE UNA LISTA  ·  16/11/2026
+   --------------------------------------------------------------------------
+   Lo usa "Agregar guia": el selector del producto y el boton van juntos en un
+   renglon, no uno debajo del otro, porque son un solo gesto. En celular se
+   apilan solos: el selector ocupa el ancho y el boton queda abajo. */
+.admin-agregar-fila {
+  display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap;
+}
+.admin-campo--enlinea { flex: 1 1 220px; min-width: 0; }
+.admin-agregar-fila .admin-agregar { flex: 0 0 auto; }
+
 .admin-quitar {
   background: none; border: 1px solid var(--color-linea);
   color: var(--color-alerta); font-weight: 700; font-size: var(--fs-xs);
@@ -2471,6 +2594,16 @@ p { color: var(--color-tinta); }
   display: flex; flex-direction: column; gap: var(--space-2);
 }
 .admin-sublista__t { font-size: var(--fs-sm); margin: 0; text-transform: uppercase; letter-spacing: .04em; color: var(--color-tinta-suave); }
+
+/* Una de las tres tarjetas de "¿Qué hace por vos?" en el panel · 16/11/2026.
+   Las tres van separadas con una línea fina: sin eso, seis campos seguidos
+   se leen como una lista y no se ve dónde termina una tarjeta y empieza la
+   siguiente. */
+.admin-benef {
+  display: flex; flex-direction: column; gap: var(--space-2);
+  padding-bottom: var(--space-3); border-bottom: 1px dashed var(--color-linea);
+}
+.admin-benef:last-child { padding-bottom: 0; border-bottom: 0; }
 .admin-variante {
   display: grid; grid-template-columns: auto 1.6fr 1.4fr 60px 1fr auto;
   gap: var(--space-2); align-items: center;
@@ -2664,7 +2797,14 @@ p { color: var(--color-tinta); }
   border-radius: var(--radio-pill);
   padding: 0.3em 0.5em 0.3em 1em;
 }
-.buscador__inner:focus-within { border-color: var(--color-secundario); }
+/* El input de adentro lleva outline:none, asi que el aro de foco lo pone la
+   caja. Con cambiar el color del borde no alcanzaba: 1 px de otro color se
+   pierde, sobre todo con el teclado, que es justo quien lo necesita. */
+.buscador__inner:focus-within {
+  border-color: var(--color-secundario);
+  outline: 2px solid var(--color-secundario);
+  outline-offset: 2px;
+}
 .buscador__inner svg { width: 20px; height: 20px; color: var(--color-tinta-suave); flex-shrink: 0; }
 .buscador__inner input { flex: 1; border: none; outline: none; background: transparent; font-size: 16px; padding: 0.5em 0; }
 .buscador__cerrar { font-size: 1.6rem; line-height: 1; color: var(--color-tinta-suave); padding: 0.15em 0.45em; border-radius: var(--radio-pill); }
@@ -3330,6 +3470,87 @@ p { color: var(--color-tinta); }
   white-space: nowrap;
 }
 .cupon__btn:disabled { opacity: .55; cursor: default; }
+/* EL AVISO DE CUPON FALTANTE  ·  25/11/2026
+   Va adentro de la caja del cupon, debajo del campo, para que el codigo se
+   escriba sin moverse de lugar. Naranja y no rojo: no es un error, es una
+   oportunidad que se esta perdiendo. */
+.cupon__falta {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #FDF1E7;
+  border: 1px solid #F0C9A6;
+}
+.cupon__falta__t {
+  margin: 0 0 4px;
+  font-weight: 700;
+  font-size: 14.5px;
+  color: #8A4412;
+}
+.cupon__falta__p {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #6B4A33;
+}
+.cupon__falta__btn {
+  font: 600 13px/1 inherit;
+  padding: 9px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  background: #fff;
+  color: #8A4412;
+  border: 1px solid #D9A77C;
+}
+.cupon__falta__btn:hover { background: #FBE7D7; }
+
+/* EL AVISO DE "ESTO NO ESTÁ EN TU GIMNASIO"  ·  28/11/2026
+   --------------------------------------------------------------------------
+   Mismo lenguaje visual que el aviso del cupón, que está dos renglones más
+   arriba y vive en el mismo formulario: los dos interrumpen para pedir una
+   decisión, y que se parezcan es la idea. Clases propias y no las del cupón
+   porque no tienen nada que ver entre sí, y el día que una cambie no hay que
+   averiguar a quién más le pega. */
+.sinstock {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #FDF1E7;
+  border: 1px solid #F0C9A6;
+}
+.sinstock__t {
+  margin: 0 0 6px;
+  font-weight: 700;
+  font-size: 14.5px;
+  color: #8A4412;
+}
+.sinstock__p {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #6B4A33;
+}
+.sinstock__btn {
+  font: 600 13px/1 inherit;
+  padding: 9px 14px;
+  margin: 0 6px 8px 0;
+  border-radius: 8px;
+  cursor: pointer;
+  background: #fff;
+  color: #8A4412;
+  border: 1px solid #D9A77C;
+}
+.sinstock__btn:hover:not(:disabled) { background: #FBE7D7; }
+.sinstock__btn:disabled { opacity: .55; cursor: default; }
+.sinstock__pie { margin-top: 4px; }
+.sinstock__ok {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: #2F6B3A;
+}
+
 .cupon__aviso { margin: 6px 0 0; font-size: var(--fs-xs); min-height: 1em; }
 .cupon__aviso--ok  { color: var(--color-exito); }
 .cupon__aviso--mal { color: var(--color-alerta); }
@@ -4725,6 +4946,34 @@ p { color: var(--color-tinta); }
    selector de orden del catálogo, que se ve como una lista desplegable pero
    no dice de qué. No se usa display:none porque eso también lo oculta del
    lector, que es justo lo contrario de lo que se busca. */
+/* El enlace para saltar el encabezado. Fuera de la pantalla hasta que recibe
+   el foco; ahi baja y se ve como un boton. No se usa display:none ni
+   visibility:hidden porque eso lo saca del orden de tabulacion, que es
+   exactamente para lo que existe.
+   El foco NO se marca con outline solo: este enlace aparece sobre contenido
+   que no controlamos, asi que trae su propio fondo solido. */
+.saltar-al-contenido {
+  position: fixed;
+  top: 0; left: 0;
+  z-index: 1000;
+  transform: translateY(-120%);
+  padding: 12px 20px;
+  background: var(--color-tinta, #14161A);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom-right-radius: 10px;
+}
+.saltar-al-contenido:focus,
+.saltar-al-contenido:focus-visible {
+  transform: translateY(0);
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+/* El destino no debe quedar tapado por el encabezado pegajoso. */
+#contenido { scroll-margin-top: var(--space-6, 32px); }
+#contenido:focus { outline: none; }
+
 .visualmente-oculto {
   position: absolute;
   width: 1px; height: 1px;
@@ -5450,6 +5699,42 @@ body.con-visor { overflow: hidden; }
 .btn--bloque { width: 100%; justify-content: center; }
 
 /* --- Con sesión ---------------------------------------------------------- */
+
+/* RECIEN CREASTE LA CUENTA  ·  17/11/2026
+   --------------------------------------------------------------------------
+   El cartel que dice que ya está y ofrece a dónde ir. Verde como el aviso de
+   "Datos guardados" y no naranja: es una confirmación, no una promoción.
+   Aparece una sola vez, justo después de registrarse. Ver cuenta.js. */
+.cuenta__listo {
+  margin-bottom: var(--space-6);
+  padding: var(--space-5);
+  border: 1px solid #B6E0C6;
+  border-left: 3px solid var(--color-exito);
+  border-radius: var(--radio-lg);
+  background: #E6F1EB;
+}
+.cuenta__listo__t {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-md);
+  color: #16663c;
+}
+.cuenta__listo__p { margin: 0 0 var(--space-4); color: #1F6B4A; }
+.cuenta__listo__acciones {
+  display: flex; flex-wrap: wrap; gap: var(--space-3);
+}
+/* En el celular los botones ocupan el ancho: con el pulgar, dos botones
+   angostos uno al lado del otro se tocan mal. */
+@media (max-width: 480px) {
+  .cuenta__listo__acciones { flex-direction: column; }
+  .cuenta__listo__acciones .btn { width: 100%; justify-content: center; }
+}
+.cuenta__listo__pie {
+  margin: var(--space-4) 0 0;
+  font-size: var(--fs-sm);
+  color: #1F6B4A;
+  opacity: .85;
+}
+
 .cuenta__cabecera { margin-bottom: var(--space-6); }
 .cuenta__cabecera h1 { margin: 0; }
 
@@ -6095,4 +6380,300 @@ body.con-visor { overflow: hidden; }
   color: var(--color-tinta);
   font-weight: 700;
   box-shadow: inset 0 0 0 1px var(--color-linea);
+}
+
+/* ==========================================================================
+   BLACK FRIDAY  ·  25/11/2026
+   --------------------------------------------------------------------------
+   Todo lo de esta seccion aparece y desaparece SOLO. El sitio no tiene
+   ninguna fecha escrita: si el sync publico una promocion en precios.js, el
+   JavaScript dibuja estos bloques; si no, no los dibuja. El lunes se apaga
+   sin que nadie suba nada.
+
+   Negro de fondo y el naranja de la marca de acento, como pidio el pedido
+   TI-0146. El naranja NO se usa para texto chico sobre negro: para eso esta
+   --bf-naranja-claro, que tiene contraste suficiente.
+   ========================================================================== */
+:root {
+  --bf-negro:         #0B0B0C;
+  --bf-negro-suave:   #1A1A1D;
+  --bf-naranja:       var(--color-primario);
+  --bf-naranja-claro: #FFB36B;
+  /* El rojo del precio rebajado. No es un color de la marca a proposito. */
+  --bf-rojo:          #C8102E;
+}
+
+/* La etiqueta, en la tarjeta y en la ficha */
+.tag-bf {
+  display: inline-block;
+  background: var(--bf-negro);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.3em 0.7em;
+  border-radius: 999px;
+  white-space: nowrap;
+  line-height: 1.3;
+}
+
+/* En la tarjeta va abajo a la izquierda, para no pelearse con "Nuevo",
+   que ocupa arriba a la izquierda (.card-producto__tag). */
+.card-producto__bf {
+  position: absolute;
+  right: var(--space-3);
+  top: var(--space-3);
+  z-index: 1;
+}
+
+/* En la ficha, suelta arriba del precio */
+[data-bf-ficha] .tag-bf { margin-bottom: 0.5rem; }
+[data-bf-ficha]:empty { display: none; }
+
+/* La franja de arriba del sitio */
+.barra-anuncios--bf {
+  background: var(--bf-negro);
+  color: #fff;
+}
+.barra-anuncios--bf .barra-anuncios__item {
+  color: #fff;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+/* EL ORDEN EN LA PORTADA  ·  25/11/2026
+   main#contenido es un flex y cada seccion se ubica por 'order', no por
+   donde esta en el HTML. Sin esto el banner caia al fondo de la pagina, con
+   el order 6 que hereda cualquier seccion sin regla propia. El hero tiene
+   order 1, asi que el banner va en 0: arriba de todo. */
+[data-bf-banner] { order: 0; }
+[data-bf-banner]:empty { display: none; }
+
+/* El banner de la portada */
+.bf-banner {
+  background: var(--bf-negro);
+  background-image:
+    radial-gradient(120% 140% at 85% 0%, rgba(239,125,42,0.22) 0%, rgba(11,11,12,0) 60%);
+  color: #fff;
+}
+.bf-banner__inner {
+  max-width: var(--ancho-contenido, 1200px);
+  margin: 0 auto;
+  padding: clamp(2rem, 6vw, 4rem) var(--space-4);
+  text-align: center;
+}
+.bf-banner__kicker {
+  margin: 0 0 0.5rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--bf-naranja-claro);
+  font-weight: 700;
+}
+.bf-banner__titulo {
+  margin: 0;
+  font-size: clamp(1.9rem, 6vw, 3.6rem);
+  line-height: 1.05;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  color: #fff;
+}
+.bf-banner__hasta {
+  margin: 0.7rem 0 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: 0.01em;
+}
+.bf-banner__bajada {
+  margin: 0.9rem auto 0;
+  max-width: 46ch;
+  color: rgba(255,255,255,0.78);
+  font-size: 0.98rem;
+  line-height: 1.5;
+}
+
+/* La cuenta regresiva */
+.bf-cuenta {
+  margin: 1.4rem 0 0.2rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+}
+.bf-cuenta__lbl {
+  font-size: 0.7rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.6);
+}
+.bf-cuenta__reloj {
+  font-variant-numeric: tabular-nums;
+  font-weight: 900;
+  font-size: clamp(1.6rem, 5vw, 2.4rem);
+  color: var(--bf-naranja-claro);
+  letter-spacing: 0.02em;
+}
+
+.btn--bf {
+  margin-top: 1.3rem;
+  background: var(--bf-naranja);
+  color: #121212;
+  border: none;
+  font-weight: 800;
+}
+.btn--bf:hover { filter: brightness(1.08); }
+
+/* EL AVISO DE BLACK FRIDAY  ·  25/11/2026
+   --------------------------------------------------------------------------
+   Misma estructura que cualquier aviso de campaña --no se toca popups.js ni
+   el html-- y solo cambia la piel: negro, con el naranja de la marca de
+   acento y el reloj en grande, que es lo que da la urgencia.
+
+   La cuenta regresiva usa tabular-nums: sin eso, los dígitos cambian de
+   ancho cada segundo y el reloj "salta", que es de las cosas que se notan
+   aunque nadie sepa decir qué es. */
+.popup--bf .popup__panel,
+.popup__panel.popup--bf {
+  background-color: var(--bf-negro);
+  color: #fff;
+  text-align: center;
+  border: none;
+  position: relative;
+  isolation: isolate;
+}
+
+/* EL OSCURECIDO VA EN UN ::before, NO EN background-image  ·  25/11/2026
+   El modo placa escribe la foto en el style del panel, y un background-image
+   del css no le gana a un style inline. Con una capa aparte el texto se lee
+   siempre, sea cual sea la foto que ponga marketing. */
+.popup__panel.popup--bf::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(180deg, rgba(11,11,12,0.62) 0%, rgba(11,11,12,0.88) 100%),
+    radial-gradient(120% 140% at 85% 0%, rgba(239,125,42,0.28) 0%, rgba(11,11,12,0) 60%);
+}
+.popup--bf .popup__cerrar {
+  background: rgba(255,255,255,0.12);
+  color: #fff;
+}
+.popup--bf .popup__cerrar:hover { background: rgba(255,255,255,0.24); }
+
+.popup--bf .popup__etiqueta {
+  color: var(--bf-naranja-claro);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  font-weight: 700;
+  font-size: 0.7rem;
+}
+.popup--bf .popup__titulo {
+  color: #fff;
+  text-transform: uppercase;
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+}
+.popup--bf .popup__texto {
+  color: rgba(255,255,255,0.78);
+  max-width: 42ch;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.popup__cuenta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 1.1rem 0 0.2rem;
+}
+.popup__cuenta__lbl {
+  font-size: 0.68rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.6);
+}
+.popup__cuenta__reloj {
+  font-variant-numeric: tabular-nums;
+  font-weight: 900;
+  font-size: clamp(1.7rem, 6vw, 2.5rem);
+  color: var(--bf-naranja-claro);
+  line-height: 1.1;
+}
+.popup--bf .popup__acciones { justify-content: center; }
+.popup--bf .popup__acciones .btn {
+  background: var(--bf-naranja);
+  color: #121212;
+  border: none;
+  font-weight: 800;
+}
+.popup--bf .popup__acciones .btn:hover { filter: brightness(1.08); }
+
+/* La sombra de texto es la red por si la foto tiene una zona clara justo
+   detras de una palabra. No se nota cuando no hace falta. */
+.popup--bf .popup__titulo,
+.popup--bf .popup__etiqueta,
+.popup--bf .popup__cuenta__reloj { text-shadow: 0 2px 14px rgba(0,0,0,0.55); }
+
+/* EL PRECIO DE PROMOCION  ·  25/11/2026
+   --------------------------------------------------------------------------
+   Dos renglones: arriba el de antes tachado con el porcentaje al lado, abajo
+   el que se paga. El rojo se usa SOLO aca: no es un color de la marca, y esa
+   es justamente la gracia -- se lee como algo temporal, no como el sitio de
+   siempre. */
+.precio-promo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  align-items: flex-start;
+}
+.precio-promo__antes {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  line-height: 1;
+}
+.precio-promo__antes s {
+  color: var(--color-texto-suave, #6B7280);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration-thickness: 1px;
+}
+.precio-promo__chip {
+  background: var(--bf-rojo);
+  color: #fff;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  padding: 0.2em 0.45em;
+  border-radius: 4px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+/* El precio que se paga, en rojo y mas pesado que el normal. El !important
+   es para ganarle a .card-producto__precio .precio--promo, que lo pinta del
+   naranja de las campanas del panel. */
+.precio-promo .precio--promo {
+  color: var(--bf-rojo) !important;
+  font-weight: 800;
+}
+
+/* En la ficha el bloque respira un poco mas que en la tarjeta. */
+.producto__precio .precio-promo { gap: 0.25rem; }
+.producto__precio .precio-promo__antes s { font-size: 1.05rem; }
+.producto__precio .precio-promo__chip { font-size: 0.74rem; }
+
+/* El ahorro, en el carrito y en el checkout */
+.resumen-linea--ahorro {
+  color: var(--color-primario-texto);
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bf-banner { background-image: none; }
 }

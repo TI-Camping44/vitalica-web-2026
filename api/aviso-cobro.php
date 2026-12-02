@@ -63,6 +63,23 @@ function avisoTipoTarjeta(string $t): string {
             'account_debit' => 'débito en cuenta'][$t] ?? ($t ?: '—');
 }
 
+/* LA MARCA, Y QUE DICE ODOO CUANDO NO HAY  ·  02/12/2026
+   --------------------------------------------------------------------------
+   Bancard no siempre informa la marca: el 27/11 llegaron dos cobros sin ella.
+   La columna mostraba un guion, y un guion se lee como "falta un dato", no
+   como "este cobro no tiene marca y nunca la va a tener".
+
+   Peor: en Odoo esos cobros quedan con la denominacion "Otro" (codigo 99),
+   que es lo que exige la DNIT para poder generar el XML. O sea que el correo
+   decia una cosa y Odoo otra, y quien concilia no tenia forma de saber si el
+   cobro estaba bien cargado.
+
+   Ahora dice lo mismo que Odoo. Ver puenteDatosTarjeta_ en el puente. */
+function avisoMarcaTarjeta(array $p): string {
+    $m = trim((string)($p['pago_marca'] ?? '') . ' ' . (string)($p['pago_tarjeta'] ?? ''));
+    return $m !== '' ? $m : 'Otro (99)';
+}
+
 function avisoDiario(string $tipo): string {
     return 'Diario de Tarjetas de ' . ($tipo === 'debit' ? 'Débito' : 'Crédito');
 }
@@ -107,7 +124,7 @@ function avisoCobroIndividual(array $cfg, array $p): bool {
     if (!$para) return false;
 
     $tipo    = (string)($p['pago_tipo'] ?? '');
-    $tarjeta = trim(($p['pago_marca'] ?? '') . ' ' . ($p['pago_tarjeta'] ?? ''));
+    $tarjeta = avisoMarcaTarjeta($p);
     $quien   = trim((string)($p['cliente_nombre'] ?? ''));
     $factura = trim((string)($p['factura'] ?? ''));
 
@@ -123,7 +140,7 @@ function avisoCobroIndividual(array $cfg, array $p): bool {
     if (($p['email'] ?? '') !== '')  $L[] = 'Correo         ' . $p['email'];
     if (trim((string)($p['resumen'] ?? '')) !== '') $L[] = 'Compró         ' . $p['resumen'];
     $L[] = '';
-    $L[] = 'Tarjeta        ' . ($tarjeta ?: '—') . '  (' . avisoTipoTarjeta($tipo) . ')';
+    $L[] = 'Tarjeta        ' . $tarjeta . '  (' . avisoTipoTarjeta($tipo) . ')';
     $L[] = 'Autorización   ' . (($p['pago_aut'] ?? '') ?: '—');
     $L[] = 'Boleta         ' . (($p['pago_ticket'] ?? '') ?: '—');
     $L[] = '';
@@ -142,7 +159,7 @@ function avisoCobroIndividual(array $cfg, array $p): bool {
         'CLIENTE'   => $quien !== '' ? $quien : (($p['email'] ?? '') ?: 'Sin datos'),
         'CORREO'    => $quien !== '' ? (string)($p['email'] ?? '') : '',
         'COMPRA'    => trim((string)($p['resumen'] ?? '')) ?: '—',
-        'TARJETA'   => $tarjeta ?: '—',
+        'TARJETA'   => $tarjeta,
         'TIPO'      => avisoTipoTarjeta($tipo),
         'AUTORIZA'  => ($p['pago_aut'] ?? '') ?: '—',
         'BOLETA'    => ($p['pago_ticket'] ?? '') ?: '—',
@@ -185,7 +202,7 @@ function avisoCobroSinFactura(array $cfg, array $p, string $motivo, string $odoo
     if (!$para) return false;
 
     $quien   = trim((string)($p['cliente_nombre'] ?? ''));
-    $tarjeta = trim(($p['pago_marca'] ?? '') . ' ' . ($p['pago_tarjeta'] ?? ''));
+    $tarjeta = avisoMarcaTarjeta($p);
     $enOdoo  = trim($odoo);
 
     /* Los dos casos piden cosas distintas, y decir "hubo un error" sin decir
@@ -214,7 +231,7 @@ function avisoCobroSinFactura(array $cfg, array $p, string $motivo, string $odoo
     if (trim((string)($p['resumen'] ?? '')) !== '') $L[] = 'Compró         ' . $p['resumen'];
     $L[] = '';
     $L[] = 'El cobro sí se hizo:';
-    $L[] = 'Tarjeta        ' . ($tarjeta ?: '—');
+    $L[] = 'Tarjeta        ' . $tarjeta;
     $L[] = 'Autorización   ' . (($p['pago_aut'] ?? '') ?: '—');
     $L[] = 'Boleta         ' . (($p['pago_ticket'] ?? '') ?: '—');
 
@@ -259,7 +276,7 @@ function avisoCobroResumen(array $cfg, array $filas): bool {
     foreach ($filas as $f) {
         $total += (int)$f['total'];
         if (trim((string)($f['factura'] ?? '')) === '') $sinFactura++;
-        $marca  = trim(($f['pago_marca'] ?? '') . ' ' . ($f['pago_tarjeta'] ?? ''));
+        $marca  = avisoMarcaTarjeta($f);
 
         $tex[] = sprintf('%-11s  %-17s  %-18s  %-9s  %12s',
             avisoHora((string)$f['creado'], 'd/m H:i'),
@@ -280,7 +297,7 @@ function avisoCobroResumen(array $cfg, array $filas): bool {
               '<td style="padding:9px 10px;border-bottom:1px solid #EFF0F3;font-size:12px;color:#16191D">'
                 . $e($f['factura'] ?: '—') . '</td>' .
               '<td style="padding:9px 10px;border-bottom:1px solid #EFF0F3;font-size:12px;color:#565C66">'
-                . $e($marca ?: '—')
+                . $e($marca)
                 . '<br><span style="font-family:Consolas,monospace">aut. ' . $e(($f['pago_aut'] ?? '') ?: '—') . '</span>'
                 . '</td>' .
               '<td style="padding:9px 10px;border-bottom:1px solid #EFF0F3;font-size:13px;color:#16191D;text-align:right;font-weight:bold;white-space:nowrap">'

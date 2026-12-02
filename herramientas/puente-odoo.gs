@@ -626,6 +626,10 @@ function puenteEmpujarPedidos() {
      Las dos mitades son independientes y las dos tienen que correr siempre.
      Por eso ahora el bucle se saltea solo si no hay nada, en vez de cortar
      la función entera. */
+  /* Si alguno fue retiro en el gimnasio, al final se vuelve a sincronizar el
+     stock de los stands. Ver el porque abajo del bucle. */
+  var huboRetiroEnGimnasio = false;
+
   for (var i = 0; i < pend.pedidos.length; i++) {
     var ped = pend.pedidos[i];
     var t0 = Date.now();
@@ -647,6 +651,8 @@ function puenteEmpujarPedidos() {
          busca S01073 en Odoo, no 22993. */
       puenteWebPost_(url, { secreto: sec, accion: 'hecho', numero: ped.numero,
                             odoo_id: id, odoo_nombre: nombre });
+      if (String(ped.entregaTipo || '') === 'gimnasio') huboRetiroEnGimnasio = true;
+
       puenteAnotar_('PEDIDO', ped.numero, 'creado en Odoo como ' + nombre, Date.now() - t0);
       Logger.log('  ' + ped.numero + ' → ' + nombre + ' en Odoo');
 
@@ -703,6 +709,34 @@ function puenteEmpujarPedidos() {
     }
   }
   Logger.log('Listo.');
+
+  /* EL STOCK DEL GIMNASIO SE REFRESCA AHORA, NO DENTRO DE QUINCE MINUTOS
+     ------------------------------------------------------------------------
+     Recien se creo una venta que reserva mercaderia en el almacen de un
+     gimnasio. Hasta que el sync de stands vuelva a correr, la web sigue
+     ofreciendo esas unidades: es justo la ventana por la que entro el segundo
+     pedido de Flex Xplode, cuatro minutos despues del primero.
+
+     Del lado de la web eso ya lo tapa el apartado de api/pedido.php, que
+     descuenta en el momento. Esto es la otra mitad: en cuanto Odoo tiene la
+     reserva de verdad, el archivo publicado la refleja y el apartado se
+     puede soltar sin que el descuento se cuente dos veces.
+
+     Se dispara SOLO cuando hubo un pedido de gimnasio --son pocos por dia--
+     asi que no cambia en nada el gasto del script, y por eso no hizo falta
+     bajar el disparador de quince minutos y arriesgar la cuota diaria de
+     Apps Script, de la que tambien vive el empuje de pedidos.
+
+     Va en su propio try: el stock es un aviso, los pedidos son la plata. */
+  if (huboRetiroEnGimnasio) {
+    try {
+      puenteSyncStockStands();
+    } catch (e) {
+      puenteAnotar_('AVISO', 'stock stands',
+        'No se pudo refrescar el stock despues de un pedido de gimnasio: ' +
+        String(e.message || e), 0);
+    }
+  }
 
   /* Y antes de irse, la vuelta: qué pasó en Odoo con los que ya mandamos. */
   puenteTraerEstados_(url, sec);
@@ -846,6 +880,58 @@ function puenteTraerEstados_(url, sec) {
  *
  * Devuelve { programa, nombre } o null.
  */
+/**
+ * El programa de convenio de un gimnasio, buscado POR NOMBRE.
+ *
+ * Hermano de puenteCuponDeGimnasio_(), que busca por codigo. Este existe
+ * para los pedidos que piden entrega en el gimnasio SIN cupon: ahi lo unico
+ * que tenemos es el nombre que la web guardo en la cuenta del cliente.
+ *
+ * Usa EL MISMO dominio que el sync de cupones --programa de Vitalica, activo,
+ * con "Sucursal de entrega" cargada-- asi que no puede devolver un programa
+ * que la web no considere de convenio.
+ *
+ * El nombre se compara sin el sufijo " · Miembros" / " · Staff", que es el
+ * mismo recorte que hace puenteSyncCupones() antes de mandarle el nombre a la
+ * web. Por eso lo que llega de la web coincide con lo que hay aca.
+ *
+ * Devuelve { programa, nombre, almacen } o null. Si el programa no tiene
+ * almacen cargado devuelve null a proposito: sin almacen no aporta nada y es
+ * preferible que el pedido siga el camino de siempre.
+ */
+function puenteGimnasioPorNombre_(nombre) {
+  var n = String(nombre || '').trim();
+  if (!n) return null;
+
+  var reglas = odooCall_('loyalty.rule', 'search_read',
+    [[['mode', '=', 'with_code'],
+      ['program_id.company_id', '=', PUENTE_EMPRESA],
+      ['program_id.active', '=', true],
+      ['program_id.x_studio_sucursal_de_entrega', '!=', false]]],
+    puenteContextoVitalica_({ fields: ['program_id'], limit: 200 }));
+
+  var ids = [];
+  for (var i = 0; i < reglas.length; i++) {
+    var pid = Array.isArray(reglas[i].program_id) ? reglas[i].program_id[0] : 0;
+    if (pid && ids.indexOf(pid) === -1) ids.push(pid);
+  }
+  if (!ids.length) return null;
+
+  var prog = odooCall_('loyalty.program', 'read',
+    [ids, ['id', 'name', 'x_studio_almacen_del_gimnasio']],
+    puenteContextoVitalica_({}));
+
+  for (var j = 0; j < prog.length; j++) {
+    var limpio = String(prog[j].name || '')
+      .replace(/\s*\u00b7\s*(Miembros|Staff)\s*$/i, '').trim();
+    if (limpio.toLowerCase() !== n.toLowerCase()) continue;
+    var alm = Array.isArray(prog[j].x_studio_almacen_del_gimnasio)
+      ? prog[j].x_studio_almacen_del_gimnasio[0] : 0;
+    if (alm) return { programa: prog[j].id, nombre: limpio, almacen: alm };
+  }
+  return null;
+}
+
 function puenteCuponDeGimnasio_(codigo) {
   var cod = String(codigo || '').toUpperCase().trim();
   if (!cod) return null;
@@ -906,6 +992,34 @@ function puenteCuponDeGimnasio_(codigo) {
  *
  * Devuelve el descuento que quedó, en guaraníes y positivo. 0 si no se logró.
  */
+/**
+ * Este pedido trae un cupon que NO descuenta nada, por estar todo en promocion?
+ *
+ * La web manda baseCupon: la parte del subtotal sobre la que corrio el cupon.
+ * Si es menor que el subtotal, hubo una promocion de por medio; si ademas el
+ * descuento quedo en cero, es que TODO el pedido estaba en promocion y el
+ * cupon no tenia sobre que aplicarse.
+ *
+ * Importa por lo que se hace despues: en ese caso no se aplica la recompensa.
+ * Aplicarla descontaria sobre un precio que ya tiene el 25% adentro, y la
+ * factura de Odoo dejaria de coincidir con lo que cobro Bancard.
+ *
+ * Un pedido MEZCLADO --algo en promocion y algo no-- devuelve false y sigue
+ * el camino de siempre: ahi el cupon si descuenta, sobre lo que quedo afuera,
+ * y Odoo recalcula la linea al confirmar hasta el mismo numero.
+ *
+ * Un pedido viejo, de antes de que la web mandara baseCupon, tambien devuelve
+ * false: sin el dato no se cambia el comportamiento.
+ */
+function puenteCuponSinDescuentoExtra_(ped) {
+  if (!ped || !ped.cupon) return false;
+  var base = Number(ped.baseCupon);
+  var sub  = Number(ped.subtotal);
+  if (!isFinite(base) || !isFinite(sub) || sub <= 0) return false;
+  if (base >= sub) return false;                       // no hubo promocion
+  return Math.round(Number(ped.descuento) || 0) === 0; // y no descuento nada
+}
+
 function puenteAplicarCuponGym_(pedidoId, codigo, programaId) {
   var ctx = puenteContextoVitalica_({});
 
@@ -998,6 +1112,7 @@ const FACT_TALONARIO   = 44;    // VITALICA - FACTURA 001 (Consumidor Final) -> 
 const FACT_EQUIPO      = 30;    // Sin Comisiones
 const FACT_DIARIO_CRED = 99;    // Diario de Tarjetas de Credito
 const FACT_DIARIO_DEB  = 100;   // Diario de Tarjetas de Debito
+const FACT_DIARIO_QR_DEB = 145;   // Diario QR Bancard Debito (QR sin tarjeta, 23/11/2026)
 
 
 /* La marca que manda Bancard, traducida al desplegable de Odoo.
@@ -1099,6 +1214,72 @@ function puenteDescripcionTarjeta_(ped) {
      20-- y esta justamente para que siga sin hacer nada el dia que alguien
      agregue uno mas largo. */
   return t.slice(0, PUENTE_DESC_TARJETA_MAX);
+}
+
+
+/* ==========================================================================
+   LOS DATOS DE LA TARJETA, DE UNA SOLA FUENTE  ·  02/12/2026
+   --------------------------------------------------------------------------
+   SIN tipo_tarjeta NO HAY FACTURA ELECTRONICA. El modulo paraguayo valida
+   "tiene una denominacion de tarjeta invalida (sin valor)" y el cron "Enviar
+   Facturas No Enviadas" saltea esa factura PARA SIEMPRE: no reintenta, no
+   avisa, y la factura se queda fuera de SIFEN sin que nadie se entere. Es el
+   peor tipo de error: silencioso y permanente.
+
+   POR QUE HABIA DOS LUGARES Y AHORA HAY UNO
+   --------------------------------------------------------------------------
+   Los mismos campos se llaman distinto en el asistente de registrar pago y en
+   el pago que queda creado:
+
+       asistente                          pago creado
+       x_codigo_autorizacion_tarjeta  ->  x_studio_codigo_autorizacion_tarjeta
+       x_nro_boleta_tarjeta           ->  x_studio_nro_boleta_tarjeta
+       tipo_tarjeta                   ->  tipo_tarjeta
+       descripcion_tipo_tarjeta       ->  descripcion_tipo_tarjeta
+
+   Por eso el codigo ya escribia los datos DOS veces: una en el asistente y
+   otra sobre el pago. Pero la segunda escritura no incluia tipo_tarjeta --se
+   daba por hecho que el asistente lo trasladaba-- y los dos primeros campos
+   de la tabla demuestran que el asistente no traslada todo.
+
+   Ahora los tres salen de aca y los dos caminos escriben lo mismo. Agregar un
+   campo nuevo es tocar una funcion, no acordarse de dos lugares.
+   ========================================================================== */
+function puenteDatosTarjeta_(ped) {
+  /* '99' = "Otro". puenteMarcaDeTarjeta_ ya devuelve 99 cuando no hay marca;
+     el || es el cinturon sobre los tirantes, porque un '' aca es una factura
+     que no sale. */
+  return {
+    tipo:   puenteMarcaDeTarjeta_(ped.pagoMarca) || '99',
+    desc:   puenteDescripcionTarjeta_(ped),
+    aut:    ped.pagoAut    ? String(ped.pagoAut)    : '',
+    boleta: ped.pagoTicket ? String(ped.pagoTicket) : ''
+  };
+}
+
+/** Los mismos datos, con los nombres que usa el ASISTENTE de registrar pago. */
+function puenteTarjetaParaAsistente_(ped) {
+  var t = puenteDatosTarjeta_(ped);
+  var v = {
+    tipo_tarjeta:             t.tipo,
+    descripcion_tipo_tarjeta: t.desc,
+    x_entidad_tarjeta:        'bancard'
+  };
+  if (t.aut)    v.x_codigo_autorizacion_tarjeta = t.aut;
+  if (t.boleta) v.x_nro_boleta_tarjeta          = t.boleta;
+  return v;
+}
+
+/** Y con los nombres que tienen esos mismos campos en el PAGO ya creado. */
+function puenteTarjetaParaPago_(ped) {
+  var t = puenteDatosTarjeta_(ped);
+  var v = {
+    tipo_tarjeta:             t.tipo,
+    descripcion_tipo_tarjeta: t.desc
+  };
+  if (t.aut)    v.x_studio_codigo_autorizacion_tarjeta = t.aut;
+  if (t.boleta) v.x_studio_nro_boleta_tarjeta          = t.boleta;
+  return v;
 }
 
 
@@ -1246,18 +1427,37 @@ function puenteCobrarYFacturar_(pedidoId, ped) {
      api/bancard.php ya se lo pide a Bancard y api/bancard-confirmar.php lo
      anota entero en bancard.log. Con el primer cobro por QR que entre, el
      valor queda escrito y se puede mapear los cuatro diarios de una. */
-  if (String(ped.pagoTipo || '').toLowerCase() === 'account_debit') {
-    puenteAnotar_('AVISO', 'account.move',
-      'El pedido ' + ped.numero + ' se cobro con un debito en cuenta sin ' +
-      'tarjeta (account_debit): QR o PIX. La factura ' + f.name + ' se emitio, ' +
-      'pero el pago NO se registro porque no corresponde a un diario de ' +
-      'tarjetas. Registrarlo a mano en QR Debito o QR Credito. Ver el valor de ' +
-      'payment_origin en bancard.log.', 0);
-    return f.name + ' (emitida, SIN cobrar: fue QR o PIX, va a otro diario)';
-  }
+  /* QR SIN TARJETA VA SOLO A "QR BANCARD DEBITO"  ·  23/11/2026
+     ------------------------------------------------------------------------
+     Antes un debito en cuenta (account_debit: QR desde la app del banco o
+     PIX) se dejaba SIN cobrar para registrarlo a mano. Facundo definio el
+     23/11 que va al diario QR Bancard Debito (id 145), asi que se registra
+     solo, igual que una tarjeta. Asi la factura queda pagada y el envio a
+     SIFEN (que solo manda las de contado ya cobradas) sale sin esperar a
+     nadie.
 
-  var diario = (String(ped.pagoTipo || '').toLowerCase() === 'debit')
-             ? FACT_DIARIO_DEB : FACT_DIARIO_CRED;
+     El tipo se normaliza porque no sabemos con que palabra exacta lo manda
+     la web: se aceptan las variantes en ingles y en castellano. */
+  var tipoPago = String(ped.pagoTipo || '').toLowerCase()
+                   .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z_]/g, '');
+  var diario;
+  if (tipoPago === 'account_debit' || tipoPago === 'accountdebit' ||
+      tipoPago === 'debito_en_cuenta' || tipoPago === 'debitoencuenta' ||
+      tipoPago === 'qr' || tipoPago === 'pix') {
+    diario = FACT_DIARIO_QR_DEB;
+  } else if (tipoPago === 'debit' || tipoPago === 'debito' || tipoPago === 'td') {
+    diario = FACT_DIARIO_DEB;
+  } else {
+    diario = FACT_DIARIO_CRED;
+    /* Sin tipo, no hay forma de saber si fue debito: queda en credito (como
+       siempre) pero anotado, para revisarlo contra Bancard. */
+    if (!tipoPago) {
+      puenteAnotar_('AVISO', 'account.payment',
+        'El pedido ' + ped.numero + ' llego sin tipo de pago de Bancard ' +
+        '(credito/debito/QR). Se registro en Tarjetas de Credito: revisar ' +
+        'contra el portal de Bancard.', 0);
+    }
+  }
 
   /* La referencia, con el mismo formato que escribe el equipo en el mostrador:
      factura/ticket/autorizacion. Asi un cobro automatico se lee igual que uno
@@ -1290,14 +1490,15 @@ function puenteCobrarYFacturar_(pedidoId, ped) {
        este mismo diario, lo tiene marcado sin que nadie lo tocara. Escribir un
        campo de solo lectura puede hacer fallar la creacion entera del pago, y
        perder un cobro por un campo que se llena solo seria absurdo. */
-    tipo_tarjeta:  puenteMarcaDeTarjeta_(ped.pagoMarca),
     x_entidad_tarjeta: 'bancard'
   };
-  if (ped.pagoAut)    cobro.x_codigo_autorizacion_tarjeta = String(ped.pagoAut);
-  if (ped.pagoTicket) cobro.x_nro_boleta_tarjeta           = String(ped.pagoTicket);
-  /* La descripcion va SIEMPRE, no solo cuando Bancard manda la marca: con
-     "Otro" vacio la factura no genera el XML. Ver puenteDescripcionTarjeta_. */
-  cobro.descripcion_tipo_tarjeta = puenteDescripcionTarjeta_(ped);
+
+  /* TODOS los campos de la tarjeta salen de una sola funcion, con los nombres
+     que entiende el asistente. Ver puenteDatosTarjeta_. */
+  var tarjetaWiz = puenteTarjetaParaAsistente_(ped);
+  for (var kw in tarjetaWiz) {
+    if (Object.prototype.hasOwnProperty.call(tarjetaWiz, kw)) cobro[kw] = tarjetaWiz[kw];
+  }
 
   var wp = odooCall_('account.payment.register', 'create', [cobro], ctxPago);
   odooCall_('account.payment.register', 'action_create_payments', [[wp]], ctxPago);
@@ -1314,24 +1515,73 @@ function puenteCobrarYFacturar_(pedidoId, ped) {
      va a buscar. Si falla, se anota y no se corta: el pago ya esta hecho y
      la factura cobrada, y perder eso por un campo informativo seria un mal
      negocio. */
+  var pagoCreadoId = 0;
   try {
     var creado = odooCall_('account.payment', 'search_read',
       [[['ref', '=', ref]]],
       puenteContextoVitalica_({ fields: ['id'], order: 'id desc', limit: 1 }));
 
     if (creado && creado.length) {
-      var extra = {};
-      if (ped.pagoAut)    extra.x_studio_codigo_autorizacion_tarjeta = String(ped.pagoAut);
-      if (ped.pagoTicket) extra.x_studio_nro_boleta_tarjeta           = String(ped.pagoTicket);
-      extra.descripcion_tipo_tarjeta = puenteDescripcionTarjeta_(ped);
-      if (Object.keys(extra).length) {
-        odooCall_('account.payment', 'write', [[creado[0].id], extra], ctx);
-      }
+      pagoCreadoId = creado[0].id;
+      /* AHORA TAMBIEN VA tipo_tarjeta. Antes no estaba: se confiaba en que el
+         asistente lo trasladara, y los otros dos campos de esta misma lista
+         prueban que el asistente no traslada todo. */
+      odooCall_('account.payment', 'write',
+                [[pagoCreadoId], puenteTarjetaParaPago_(ped)], ctx);
+    } else {
+      puenteAnotar_('AVISO', 'account.payment',
+        'No se encontro el cobro del pedido ' + ped.numero + ' por su referencia ' +
+        '"' + ref + '", asi que no se le pudieron escribir los datos de la ' +
+        'tarjeta. REVISAR: sin denominacion la factura no sale a SIFEN.', 0);
     }
   } catch (e) {
     puenteAnotar_('AVISO', 'account.payment',
       'El cobro del pedido ' + ped.numero + ' quedo hecho pero sin los datos ' +
       'del voucher: ' + String(e.message || e), 0);
+  }
+
+  /* --- Y SE COMPRUEBA QUE HAYA QUEDADO  ·  02/12/2026 --------------------
+     Escribir no es lo mismo que haber escrito. Este campo decide si la
+     factura llega o no a SIFEN, y el modo en que falla --el cron la saltea
+     callado, para siempre-- hace que nadie se entere hasta que alguien
+     concilia semanas despues. Asi que se relee y, si no quedo, se reintenta
+     una vez y se grita.
+
+     Se usa search_read y no read porque la lista blanca de este puente solo
+     habilita search_read y write sobre account.payment. Ver PUENTE_PERMITIDO. */
+  if (pagoCreadoId) {
+    try {
+      var comoQuedo = odooCall_('account.payment', 'search_read',
+        [[['id', '=', pagoCreadoId]]],
+        puenteContextoVitalica_({ fields: ['name', 'tipo_tarjeta'], limit: 1 }))[0];
+
+      if (!comoQuedo || !comoQuedo.tipo_tarjeta) {
+        odooCall_('account.payment', 'write',
+                  [[pagoCreadoId], { tipo_tarjeta: puenteDatosTarjeta_(ped).tipo }], ctx);
+
+        var reintento = odooCall_('account.payment', 'search_read',
+          [[['id', '=', pagoCreadoId]]],
+          puenteContextoVitalica_({ fields: ['name', 'tipo_tarjeta'], limit: 1 }))[0];
+
+        if (reintento && reintento.tipo_tarjeta) {
+          puenteAnotar_('AVISO', 'account.payment',
+            'El cobro ' + reintento.name + ' del pedido ' + ped.numero + ' quedo ' +
+            'sin denominacion de tarjeta y se corrigio en el segundo intento.', 0);
+        } else {
+          /* ERROR y no AVISO: esta factura NO va a salir a SIFEN hasta que
+             alguien le cargue la denominacion a mano. */
+          puenteAnotar_('ERROR', ped.numero,
+            'El cobro de la factura ' + f.name + ' quedo SIN denominacion de ' +
+            'tarjeta y no se pudo corregir. La factura no va a salir a SIFEN: ' +
+            'hay que abrir el pago en Odoo y cargarle "Denominacion de la ' +
+            'tarjeta" a mano.', 0);
+        }
+      }
+    } catch (e2) {
+      puenteAnotar_('AVISO', 'account.payment',
+        'No se pudo comprobar la denominacion de tarjeta del cobro del pedido ' +
+        ped.numero + ': ' + String(e2.message || e2), 0);
+    }
   }
 
   var fin = odooCall_('account.move', 'read',
@@ -1424,7 +1674,16 @@ function puenteDatosFiscales_(docTipo, documento) {
      pasa una de cada once veces, pero combinado con el largo no pasa nunca,
      porque una base de nueve digitos no existe. */
   var dvPegado = '';
-  if (partes.length === 1 && base.length > 8 &&
+  /* Y EL DE 8 DIGITOS  ·  23/11/2026
+     El 18/11 un cliente escribio 51486130: su RUC 5148613-0 con el digito
+     pegado. Como eran 8 digitos (no 9) no se corto, se guardo 51486130-4,
+     SIFEN rechazo la factura y se creo un contacto duplicado (el suyo ya
+     existia). Con RUC de persona de 8 digitos que NO empieza con 8 (los de
+     empresas, 80xxxxxx, si tienen 8 de base) y cuyo ultimo digito es el
+     verificador de los 7 primeros, se toma como digito pegado. */
+  var rucOcho = (String(docTipo) === 'ruc' && base.length === 8 &&
+                 base.charAt(0) !== '8');
+  if (partes.length === 1 && (base.length > 8 || rucOcho) &&
       String(puenteDv_(base.slice(0, -1))) === base.slice(-1)) {
     dvPegado = base.slice(-1);
     base     = base.slice(0, -1);
@@ -1437,7 +1696,7 @@ function puenteDatosFiscales_(docTipo, documento) {
          : (dvPegado !== '' ? dvPegado : String(puenteDv_(base)));
 
   var esRuc = String(docTipo) === 'ruc';
-  return {
+  var out = {
     vat:    base + '-' + dv,
     ruc:    base,
     dv:     dv,
@@ -1447,6 +1706,15 @@ function puenteDatosFiscales_(docTipo, documento) {
     naturaleza_receptor: esRuc ? '1' : '2',
     tipo_operacion:      '2'
   };
+  /* CEDULA: TIPO DE DOCUMENTO DEL RECEPTOR  ·  23/11/2026
+     Sin "Tipo Documento Receptor" Odoo no arma el XML de SIFEN de un cliente
+     que no tiene RUC ("Debe completar el Tipo de Documento del receptor").
+     Paso con S01363 (11/11) y S01408 (19/11): cobradas y sin factura. */
+  if (!esRuc) {
+    out.tipo_documento_receptor = '1';   // Cedula paraguaya
+    out.nro_documento = base;
+  }
+  return out;
 }
 
 function puenteCrearPedidoEnOdoo_(ped) {
@@ -1480,7 +1748,8 @@ function puenteCrearPedidoEnOdoo_(ped) {
     var hay = odooCall_('res.partner', 'search_read', [dominio],
                         puenteContextoVitalica_({ fields: ['id', 'name', 'company_id',
                           'vat', 'ruc', 'dv', 'rucdv', 'tipo_identificacion',
-                          'situacion', 'naturaleza_receptor'], limit: 1 }));
+                          'situacion', 'naturaleza_receptor', 'tipo_documento_receptor',
+                                'nro_documento'], limit: 1 }));
     if (hay && hay.length) {
       partnerId = hay[0].id;
       puenteContactoCompartido_(hay[0]);
@@ -1524,6 +1793,12 @@ function puenteCrearPedidoEnOdoo_(ped) {
         pedido entero: mejor que quede en la cola con el motivo escrito a que
         entre a Odoo a la mitad y alguien facture de menos. */
   var lineas = [];
+
+  /* Lo mismo que las lineas pero en crudo, para el control de stock del
+     gimnasio de mas abajo. Ahi hacen falta el id de Odoo y la cantidad, y
+     volver a buscarlos por codigo de barras serian N llamadas repetidas. */
+  var paraStock = [];
+
   for (var i = 0; i < ped.items.length; i++) {
     var it = ped.items[i];
     if (!it.codigo) throw new Error('El ítem "' + it.nombre + '" no tiene código de barras.');
@@ -1537,8 +1812,30 @@ function puenteCrearPedidoEnOdoo_(ped) {
     lineas.push([0, 0, {
       product_id:   prod[0].id,
       product_uom_qty: it.cantidad,
-      price_unit:   it.precio_unit
+      price_unit:   it.precio_unit,
+      /* EL DESCUENTO EN CERO, SIEMPRE  ·  28/11/2026
+         ------------------------------------------------------------------
+         price_unit ya es el precio que la web le cobro al cliente. Si ademas
+         queda un % en 'discount', Odoo descuenta DOS VECES.
+
+         No era teorico. La tarifa Publico esta en "mostrar el descuento
+         aparte" (discount_policy = without_discount): con las reglas de
+         Black Friday al 75%, Odoo calcula la linea como precio de lista con
+         25% de descuento. El puente le pisaba el price_unit con el precio ya
+         rebajado y dejaba el 25% puesto.
+
+         Resultado del 27/11/2026: a Manu Girett (S01495) Bancard le cobro
+         412.500 --correcto, 2 x 206.250-- y la factura 001-001-0000802 salio
+         por 309.375. La empresa facturo 103.125 de menos. Lo mismo con
+         S01497. El cliente NO pago de mas: la factura salio corta.
+
+         Fuera de una promocion esto no cambia nada: ahi el descuento ya era
+         cero. Lo que hace es que no pueda volver a aparecer uno. */
+      discount:     0
     }]);
+
+    paraStock.push({ id: prod[0].id, cantidad: Number(it.cantidad) || 0,
+                     nombre: String(it.nombre || it.codigo || '') });
   }
 
   /* 3) DONDE SE ESCRIBE LA ENTREGA Y EL PAGO  ·  reescrito el 20/10/2026
@@ -1601,9 +1898,15 @@ function puenteCrearPedidoEnOdoo_(ped) {
     /* Con cupon de gimnasio el monto NO se escribe en el renglon: lo pone
        Odoo y escribirlo aca seria arriesgarse a que los dos numeros no
        coincidan. Se nombra el gimnasio, que es lo que Mario necesita. */
-    renglon.push(gym
-      ? ('Cupón ' + ped.cupon + ' · ' + gym.nombre)
-      : ('Cupón ' + ped.cupon + ' (-' + ped.descuento + ')'));
+    /* CON BLACK FRIDAY SE DICE QUE NO HUBO DESCUENTO EXTRA  ·  25/11/2026
+       Si no, quien lee la nota ve un cupon de convenio y espera encontrar un
+       10% que no esta, y lo busca o lo agrega a mano. */
+    var sinExtra = puenteCuponSinDescuentoExtra_(ped);
+    renglon.push(sinExtra
+      ? ('Cupón: ' + ped.cupon + ' (Black Friday, sin descuento extra)')
+      : (gym
+          ? ('Cupón ' + ped.cupon + ' · ' + gym.nombre)
+          : ('Cupón ' + ped.cupon + ' (-' + ped.descuento + ')')));
   }
 
   /* La de 'note' se arma igual que antes, en una sola linea: ahi el formato
@@ -1711,7 +2014,20 @@ function puenteCrearPedidoEnOdoo_(ped) {
      agregar la nuestra la duplicaria. Mismo criterio que el descuento. */
   var envio = Math.round(Number(ped.envio) || 0);
   if (envio > 0 && !gym) {
-    var codEnvio = puenteProductoDeEnvio_(ped.entrega);
+    /* VA ped.entregaTipo, NO ped.entrega  ·  12/11/2026
+     ---------------------------------------------------------------------
+     ped.entrega es la ETIQUETA que ve el cliente --"Envio a Gran Asuncion"--
+     y nunca podia ser igual a 'gran-asuncion'. Con el label la comparacion
+     daba falso siempre y TODO envio salia como Delivery comun: desde el
+     04/11 ningun pedido de Gran Asuncion se facturo como PaP (S01275 y
+     S01287 son los dos que pasaron). El monto estaba bien --se pisa con lo
+     que cobro la web-- pero el producto no, y es el producto el que dice
+     que ese pedido hay que mandarlo por punto a punto.
+
+     api/cola.php ya lo deja escrito donde arma el dato: entregaTipo existe
+     justamente para decidir con un valor fijo y no con un texto que
+     marketing puede reescribir desde el panel. Era una palabra. */
+  var codEnvio = puenteProductoDeEnvio_(ped.entregaTipo);
     var pe = odooCall_('product.product', 'search_read',
       [[['default_code', '=', codEnvio]]],
       puenteContextoVitalica_({ fields: ['id'], limit: 1 }));
@@ -1748,6 +2064,28 @@ function puenteCrearPedidoEnOdoo_(ped) {
 
   var termino = puenteTerminoDePago_(ped.pagoId);
   if (termino) venta.payment_term_id = termino;
+
+  /* LA TARIFA LA PONE LA WEB  ·  01/12/2026
+     ------------------------------------------------------------------------
+     Antes no se escribia, y entonces la elegia Odoo desde la ficha del
+     cliente. El 30/11 el pedido VIT-261130-7480 salio en "Embajadores"
+     mientras la web le cobraba precio de Black Friday de la tarifa Publico:
+     la cabecera y la linea decian cosas distintas y hubo que arreglarlo a
+     mano.
+
+     Quien cobro fue la web, asi que es la web la que dice con que tarifa.
+     Ver api/pedido.php. Si el nombre no existe en Odoo no se escribe nada y
+     el pedido entra como entraba antes. */
+  if (ped.lista) {
+    var tarifaId = puenteTarifaPorNombre_(ped.lista);
+    if (tarifaId) {
+      venta.pricelist_id = tarifaId;
+    } else {
+      puenteAnotar_('AVISO', ped.numero || 'pedido',
+        'La tarifa "' + ped.lista + '" no existe en Odoo. El pedido entra con ' +
+        'la de la ficha del cliente, que es como entraba antes.', 0);
+    }
+  }
 
   /* LAS TRANSFERENCIAS LE CAEN A OSMAR  ·  12/11/2026
      --------------------------------------------------------------------
@@ -1790,7 +2128,26 @@ function puenteCrearPedidoEnOdoo_(ped) {
      siempre, "Pedidos Web Vitalica". */
   venta.x_studio_modalidad_de_entrega = gym ? 'Convenio VITALICA' : PUENTE_MODALIDAD;
 
-  if (gym) {
+  /* CON CUPON O SIN EL  ·  28/11/2026
+     ------------------------------------------------------------------------
+     Este bloque entraba solo con cupon --`if (gym)`-- y adentro habia un
+     camino escrito el 25/11 para el socio que retira en su gimnasio SIN
+     cupon. Ese camino no podia correr nunca: empieza con `if (!gymStand)` y
+     gymStand arranca valiendo gym, que ahi dentro siempre es distinto de
+     null. Codigo muerto.
+
+     Mientras tanto api/cola.php si mandaba el dato --'entregaTipo' y
+     'gimnasio'-- y lo dice en su propio comentario. O sea que la web avisaba
+     de que gimnasio era y el puente no lo escuchaba: esos pedidos salieron
+     del deposito de Casa Central con una nota que decia "Entrega en el
+     gimnasio".
+
+     Ahora se entra por las dos puertas. Los campos del flujo de convenio
+     siguen siendo solo del cupon; el deposito no, porque no depende de que
+     haya cupon sino de donde va a ir el cliente a buscarlo. */
+  var retiraEnStand = String(ped.entregaTipo || '') === 'gimnasio';
+
+  if (gym || retiraEnStand) {
     /* Donde se entrega. Vacio significa gimnasio para Odoo, pero se manda
        explicito: lo eligio el cliente en el checkout y dejarlo vacio seria
        confiar en un valor por defecto que manana puede cambiar.
@@ -1805,7 +2162,43 @@ function puenteCrearPedidoEnOdoo_(ped) {
        diciendo cosas distintas. */
     var dondeRetira = (donde === 'salon' || donde === 'domicilio')
       ? donde : 'gimnasio';
-    venta.x_studio_entrega_cupon = dondeRetira;
+
+    /* x_studio_entrega_cupon ES del flujo de convenio: escribirlo en un pedido
+       sin cupon le dejaria puesta una modalidad que despues nadie sabe de
+       donde salio. Sin cupon el campo no se toca y lo unico que cambia es el
+       deposito, que es de lo que se trata. */
+    if (gym) venta.x_studio_entrega_cupon = dondeRetira;
+
+    /* EL GIMNASIO CUANDO NO HAY CUPON  ·  25/11/2026
+       ------------------------------------------------------------------
+       Desde la version 218 de la web, un socio puede pedir entrega en su
+       gimnasio SIN cupon: el gimnasio sale de su cuenta y api/pedido.php lo
+       valida contra la lista de convenio antes de aceptar el pedido.
+
+       Hasta hoy el puente solo sabia de gimnasios por el cupon, asi que
+       esos pedidos salian del deposito por defecto. Eso fue el pedido
+       VIT-261124-8329: el cliente retiro en GTC-Fernando Zona Sur y la
+       entrega se armo desde Casa Central. Hubo que cancelarla y rehacerla.
+
+       SE USA UNA VARIABLE APARTE, no se pisa gym. gym significa "este
+       pedido trae un cupon de convenio" y mas abajo decide si se aplica el
+       codigo. Si lo pisaramos aca, un pedido sin cupon intentaria aplicar
+       un codigo vacio. gymStand sirve para UNA sola cosa: de que deposito
+       sale la mercaderia.
+
+       SI LA BUSQUEDA FALLA, gymStand queda en null y el pedido entra como
+       entraba hasta ayer: por el deposito por defecto. Nunca peor. */
+    var gymStand = gym;
+    if (!gymStand && dondeRetira === 'gimnasio' && ped.gimnasio) {
+      try {
+        gymStand = puenteGimnasioPorNombre_(ped.gimnasio);
+      } catch (e) {
+        gymStand = null;
+        puenteAnotar_('AVISO', 'sale.order',
+          'No se pudo resolver el gimnasio "' + ped.gimnasio + '" del pedido ' +
+          (ped.numero || '') + ': ' + String(e.message || e), 0);
+      }
+    }
 
     /* DE DONDE SALE EL STOCK  ·  02/11/2026, corregido el 03/11
        --------------------------------------------------------------------
@@ -1832,8 +2225,8 @@ function puenteCrearPedidoEnOdoo_(ped) {
        Si el programa no tiene almacen cargado, gym.almacen vale 0 y no se
        escribe nada: el pedido entra con el deposito por defecto. Ver
        puenteCuponDeGimnasio_. */
-    if (dondeRetira === 'gimnasio' && gym.almacen) {
-      venta.warehouse_id = gym.almacen;
+    if (dondeRetira === 'gimnasio' && gymStand && gymStand.almacen) {
+      venta.warehouse_id = gymStand.almacen;
 
       /* EL TILDE "VENTA DE GIMNASIO"  ·  11/11/2026
          --------------------------------------------------------------------
@@ -1858,6 +2251,31 @@ function puenteCrearPedidoEnOdoo_(ped) {
          formulario (automatizacion 45). No toca comisiones ni facturacion.
          Verificado el 11/11/2026. */
       venta.x_studio_venta_de_gimnasio = true;
+
+      /* Y SE MIRA SI DE VERDAD HAY  ·  28/11/2026
+         --------------------------------------------------------------------
+         Esta es la ultima lectura y la unica que ve Odoo en el momento. La
+         web ya aviso al cliente con el stock publicado y ya aparto lo que
+         vendio ella misma, pero ninguna de las dos cosas ve lo que se vendio
+         en el mostrador del propio gimnasio entre una sincronizacion y la
+         siguiente.
+
+         NO BLOQUEA. A esta altura el cliente ya cerro el pedido y, si pago
+         con tarjeta, ya pago: cortar aca seria cobrar y no entregar. Lo que
+         hace es dejarlo escrito arriba de todo, para que quien prepara la
+         entrega se entere ahora y no el cliente en el mostrador. */
+      var avisoStock = puenteAvisoStockGimnasio_(gymStand, paraStock, ped);
+      if (avisoStock) {
+        for (var ln = 0; ln < lineas.length; ln++) {
+          if (lineas[ln][2] && lineas[ln][2].display_type === 'line_note') {
+            lineas[ln][2].name += '\n' + avisoStock;
+            break;
+          }
+        }
+        puenteAnotar_('AVISO', ped.numero || 'pedido',
+          'Sin stock en ' + (gymStand.nombre || 'el gimnasio') +
+          ': el pedido entro con la nota de reposicion.', 0);
+      }
     }
   }
 
@@ -1883,7 +2301,58 @@ function puenteCrearPedidoEnOdoo_(ped) {
      la planilla del puente para que alguien lo complete a mano. Tirar el
      pedido entero porque no se pudo aplicar un descuento seria cambiar una
      venta por un descuento. */
+  /* EL SOCIO DEL GIMNASIO, SIEMPRE  ·  25/11/2026
+     De este campo sale la comision del gimnasio. Normalmente lo completa la
+     automatizacion de Odoo leyendo la linea del cupon, pero cuando la
+     recompensa no se aplica --todo el pedido en promocion-- esa linea no
+     existe y el gimnasio se quedaria sin su venta registrada. Asi que se
+     escribe desde aca, que es donde se sabe.
+
+     Si falla, se anota y el pedido sigue: una comision sin registrar se
+     arregla despues; un pedido perdido, no. */
   if (gym && pedidoId) {
+    try {
+      /* LAS DOS COLUMNAS DEL CUPON, TAMBIEN  ·  26/11/2026
+         --------------------------------------------------------------
+         'Cupón' y 'Código de cupón' son las columnas con las que se filtra
+         en Odoo. Las llena una automatizacion a partir de la LINEA de
+         recompensa del cupon, y durante el Black Friday esa linea no
+         existe: el cupon no descuenta. Sin esto, los pedidos del fin de
+         semana saldrian sin codigo de cupon y no habria forma comoda de
+         saber quien uso el suyo.
+
+         Los dos campos son x_ de Studio, ALMACENADOS y escribibles --el
+         'solo lectura' que se ve en el formulario es de la vista, no del
+         modelo: comprobado en Ajustes > Tecnico > Campos el 26/11/2026--
+         asi que se pueden escribir por aca.
+
+         'manual' es el valor que usa la propia automatizacion de Black
+         Friday de Odoo cuando deja el cupon sin descuento, asi que se usa
+         el mismo y no uno nuevo. Cuando SI se aplica la recompensa no se
+         toca el estado: lo pone Odoo en 'con_cupon' y es correcto. */
+      var marcas = { x_studio_gimnasio_del_socio: gym.programa };
+      if (ped.cupon) marcas.x_cupon_codigo = String(ped.cupon).toUpperCase();
+      if (puenteCuponSinDescuentoExtra_(ped)) marcas.x_cupon_estado = 'manual';
+
+      odooCall_('sale.order', 'write', [[pedidoId], marcas], ctx);
+    } catch (e) {
+      puenteAnotar_('AVISO', 'sale.order',
+        'No se pudo marcar el gimnasio del socio en el pedido ' + pedidoId +
+        ' (' + gym.nombre + '): ' + String(e.message || e), 0);
+    }
+  }
+
+  if (gym && pedidoId && puenteCuponSinDescuentoExtra_(ped)) {
+    /* TODO EL PEDIDO ESTA EN PROMOCION: EL CUPON NO SE APLICA  ·  25/11/2026
+       La web ya cobro el precio de promocion sin el 10% encima. Si acá se
+       aplicara la recompensa, Odoo facturaria menos de lo que Bancard
+       cobro, y con el dinero ya debitado eso no se arregla con un correo.
+
+       El cupon no se pierde: quedo en la nota y el gimnasio quedo escrito
+       arriba, que es lo que hace falta para la comision. */
+    Logger.log('  cupon ' + ped.cupon + ' (' + gym.nombre + ') -> Black Friday, sin descuento extra');
+
+  } else if (gym && pedidoId) {
     try {
       var aplicado = puenteAplicarCuponGym_(pedidoId, ped.cupon, gym.programa);
       Logger.log('  cupon ' + ped.cupon + ' (' + gym.nombre + ') -> descuento ' + aplicado);
@@ -1909,6 +2378,187 @@ function puenteCrearPedidoEnOdoo_(ped) {
  * entra sin término, que es como entraba hasta hoy. Un pedido no se pierde
  * por no poder completar un campo.
  */
+/* --------------------------------------------------------------------------
+   EL ID DE UNA TARIFA, POR SU NOMBRE
+   --------------------------------------------------------------------------
+   Solo lectura: product.pricelist esta en la lista blanca como search_read y
+   tiene que seguir asi. Crear o cambiar una tarifa es una decision comercial,
+   no algo que haga un pedido web.
+
+   Se guarda en memoria por nombre porque en una pasada de diez pedidos la
+   respuesta es casi siempre la misma --Publico-- y serian diez consultas
+   identicas.
+
+   Si no la encuentra devuelve 0, y quien llama no escribe nada. Perder la
+   tarifa es un renglon mal en la cabecera; tirar el pedido por eso seria
+   cambiar una venta por un detalle.
+   -------------------------------------------------------------------------- */
+function puenteTarifaPorNombre_(nombre) {
+  var n = String(nombre || '').trim();
+  if (!n) return 0;
+
+  var cache = puenteTarifaPorNombre_.cache || (puenteTarifaPorNombre_.cache = {});
+  if (Object.prototype.hasOwnProperty.call(cache, n)) return cache[n];
+
+  var r = [];
+  try {
+    r = odooCall_('product.pricelist', 'search_read', [[['name', '=', n]]],
+                  puenteContextoVitalica_({ fields: ['id', 'name'], limit: 2 }));
+  } catch (e) {
+    /* Sin tarifa el pedido sigue. No se cachea el fallo: puede ser pasajero. */
+    puenteAnotar_('AVISO', 'tarifa',
+      'No se pudo buscar la tarifa "' + n + '": ' + String(e.message || e), 0);
+    return 0;
+  }
+
+  if (r.length > 1) {
+    puenteAnotar_('AVISO', 'tarifa',
+      'Hay mas de una tarifa llamada "' + n + '" en Odoo. Se usa la primera ' +
+      '(id ' + r[0].id + '), pero conviene revisarlo.', 0);
+  }
+
+  cache[n] = r.length ? r[0].id : 0;
+  return cache[n];
+}
+
+/**
+ * De solo lectura: dice a que id resuelve cada tarifa que la web puede pedir.
+ * No crea ni modifica nada. Correla desde el editor cuando quieras comprobar
+ * que los nombres que manda la web existen en Odoo.
+ */
+function puentePruebaTarifa() {
+  var nombres = ['Público', 'Retail', 'Embajadores'];
+  for (var i = 0; i < nombres.length; i++) {
+    var id = puenteTarifaPorNombre_(nombres[i]);
+    Logger.log(nombres[i] + ' -> ' + (id ? 'id ' + id : 'NO EXISTE con ese nombre'));
+  }
+  Logger.log('Las tarifas de mayorista salen de la ficha del cliente ' +
+             '(lista_odoo), asi que sus nombres los pone Odoo y existen.');
+}
+
+/**
+ * DE SOLO LECTURA: que cobros con tarjeta quedaron sin denominacion.
+ * ---------------------------------------------------------------------------
+ * Sin tipo_tarjeta, el modulo paraguayo no arma el XML y el cron "Enviar
+ * Facturas No Enviadas" saltea esa factura PARA SIEMPRE: no reintenta ni
+ * avisa. O sea que una factura cobrada puede quedarse fuera de SIFEN sin que
+ * nadie se entere.
+ *
+ * Esto no corrige nada: solo lista. Correla desde el editor.
+ */
+function puentePruebaTarjetasSinMarca() {
+  var DIARIOS = [99, 100, 145, 146];
+
+  var base = ['name', 'date', 'ref', 'journal_id', 'amount', 'tipo_tarjeta'];
+  var extra = ['descripcion_tipo_tarjeta', 'x_studio_codigo_autorizacion_tarjeta'];
+
+  function leer(dominio, campos, limite, orden) {
+    return odooCall_('account.payment', 'search_read', [dominio],
+      puenteContextoVitalica_({ fields: campos, limit: limite, order: orden }));
+  }
+
+  /* Los campos de Studio pueden no existir con ese nombre exacto. Si fallan,
+     se sigue con los basicos en vez de quedarse sin diagnostico. */
+  var campos = base.concat(extra);
+  try {
+    leer([['id', '=', 0]], campos, 1, 'id desc');
+  } catch (e) {
+    Logger.log('AVISO: algun campo de Studio no existe. Sigo con los basicos.');
+    Logger.log('  ' + String(e.message || e));
+    campos = base;
+  }
+
+  var vacios = leer([['journal_id', 'in', DIARIOS],
+                     ['company_id', '=', PUENTE_EMPRESA],
+                     '|', ['tipo_tarjeta', '=', false], ['tipo_tarjeta', '=', '']],
+                    campos, 200, 'date desc');
+
+  Logger.log('=== COBROS CON TARJETA SIN DENOMINACION: ' + vacios.length + ' ===');
+  for (var i = 0; i < vacios.length; i++) {
+    var p = vacios[i];
+    Logger.log('  ' + p.date + '  ' + p.name + '  ' + (p.journal_id ? p.journal_id[1] : '?') +
+               '  ' + p.amount + '  ref=' + (p.ref || '(sin ref)'));
+  }
+
+  /* LA DESCRIPCION TAMBIEN ES OBLIGATORIA, y la dejan vacia los cobros que
+     el equipo registra a mano en el mostrador. Se separan por la referencia:
+     los de la web llevan "factura/ticket/autorizacion" --dos barras-- y los
+     del mostrador no. */
+  var sinDesc = leer([['journal_id', 'in', DIARIOS],
+                      ['company_id', '=', PUENTE_EMPRESA],
+                      '|', ['descripcion_tipo_tarjeta', '=', false],
+                           ['descripcion_tipo_tarjeta', '=', '']],
+                     campos, 200, 'date desc');
+
+  var deLaWeb = 0;
+  for (var d = 0; d < sinDesc.length; d++) {
+    if (String(sinDesc[d].ref || '').split('/').length >= 3) deLaWeb++;
+  }
+  Logger.log('');
+  Logger.log('=== COBROS SIN DESCRIPCION DE TARJETA: ' + sinDesc.length +
+             '  (de la web: ' + deLaWeb + ', del mostrador: ' +
+             (sinDesc.length - deLaWeb) + ') ===');
+  for (var e = 0; e < Math.min(sinDesc.length, 15); e++) {
+    var x = sinDesc[e];
+    Logger.log('  ' + x.date + '  ' + x.name + '  tipo=' + (x.tipo_tarjeta || 'VACIO') +
+               '  ref=' + (x.ref || '-'));
+  }
+
+  var ultimos = leer([['journal_id', 'in', DIARIOS],
+                      ['company_id', '=', PUENTE_EMPRESA]],
+                     campos, 12, 'date desc, id desc');
+
+  Logger.log('');
+  Logger.log('=== LOS 12 ULTIMOS COBROS CON TARJETA ===');
+  for (var j = 0; j < ultimos.length; j++) {
+    var q = ultimos[j];
+    Logger.log('  ' + q.date + '  ' + q.name +
+               '  tipo=' + (q.tipo_tarjeta || 'VACIO') +
+               '  desc=' + (q.descripcion_tipo_tarjeta || 'VACIO') +
+               '  aut=' + (q.x_studio_codigo_autorizacion_tarjeta || 'VACIO') +
+               '  ref=' + (q.ref || '-'));
+  }
+
+  /* LA PRUEBA DE QUE ESTA COMBINACION SIRVE: si la factura tiene CDC, el
+     modulo paraguayo le genero el XML. Es la misma comprobacion que haria el
+     boton "Descargar xml", pero sobre facturas reales y sin tocar nada. */
+  /* LA MEDIDA DE VERDAD: una factura validada sin CDC es una factura que no
+     genero su XML y que el cron no va a reintentar. Contarlas sobre las
+     facturas --y no sobre los cobros-- es mirar el problema donde duele. */
+  var sinCdc = odooCall_('account.move', 'search_read',
+    [[['move_type', '=', 'out_invoice'], ['state', '=', 'posted'],
+      ['company_id', '=', PUENTE_EMPRESA],
+      '|', ['cdc', '=', false], ['cdc', '=', '']]],
+    puenteContextoVitalica_({ fields: ['name', 'invoice_date', 'amount_total', 'partner_id'],
+                              limit: 400, order: 'invoice_date desc' }));
+
+  Logger.log('');
+  Logger.log('=== FACTURAS VALIDADAS SIN CDC (no generaron XML): ' + sinCdc.length + ' ===');
+  for (var c = 0; c < Math.min(sinCdc.length, 20); c++) {
+    var fc = sinCdc[c];
+    Logger.log('  ' + fc.invoice_date + '  ' + fc.name + '  ' + fc.amount_total +
+               '  ' + (fc.partner_id ? fc.partner_id[1] : '?'));
+  }
+  if (sinCdc.length > 20) Logger.log('  ... y ' + (sinCdc.length - 20) + ' mas');
+
+  var MIRAR = ['001-001-0000802', '001-001-0000803', '001-001-0000838'];
+  var fact = odooCall_('account.move', 'search_read',
+    [[['name', 'in', MIRAR], ['company_id', '=', PUENTE_EMPRESA]]],
+    puenteContextoVitalica_({ fields: ['name', 'cdc', 'payment_state', 'state',
+                                       'invoice_date', 'amount_total', 'partner_id'],
+                              limit: 20 }));
+
+  Logger.log('');
+  Logger.log('=== ESAS FACTURAS, GENERARON EL XML? ===');
+  for (var g = 0; g < fact.length; g++) {
+    var ff = fact[g];
+    Logger.log('  id=' + ff.id + '  ' + ff.name + '  ' + ff.invoice_date +
+               '  ' + ff.amount_total + '  ' + (ff.partner_id ? ff.partner_id[1] : '?') +
+               '  pago=' + ff.payment_state +
+               '  CDC=' + (ff.cdc ? 'SI' : 'NO'));
+  }
+}
+
 function puenteTerminoDePago_(pagoId) {
   var NOMBRES = {
     'efectivo-local': 'Contado',
@@ -1977,12 +2627,13 @@ function puenteContactoFiscalCompleto_(partner, fiscal) {
 
   var faltan = {};
   var campos = ['vat', 'ruc', 'dv', 'rucdv', 'tipo_identificacion',
-                'situacion', 'naturaleza_receptor'];
+                'situacion', 'naturaleza_receptor', 'tipo_documento_receptor',
+                'nro_documento'];
   for (var i = 0; i < campos.length; i++) {
     var c = partner[campos[i]];
     /* many2one vacio llega como false; texto vacio como '' o false. */
     var vacio = (c === false || c === null || c === undefined || c === '');
-    if (vacio) faltan[campos[i]] = fiscal[campos[i]];
+    if (vacio && fiscal[campos[i]]) faltan[campos[i]] = fiscal[campos[i]];
   }
 
   var lista = Object.keys(faltan);
@@ -2323,12 +2974,90 @@ function puenteSyncPrecios() {
   var prods = odooCall_('product.product', 'search_read',
     [[['barcode', 'in', codigos]]],
     puenteContextoVitalica_({
-      fields: ['barcode', 'list_price', 'qty_available'], limit: 2000 }));
+      fields: ['barcode', 'list_price', 'qty_available', 'product_tmpl_id'], limit: 2000 }));
+
+  /* EL PRECIO SALE DE LA TARIFA, NO DE list_price  ·  25/11/2026
+     ----------------------------------------------------------------------
+     Esto publicaba list_price, el precio de venta base del producto. Hoy da
+     el mismo numero que la tarifa Publico --se comparo producto por producto
+     y coincidian los 16-- y por eso nunca se noto.
+
+     Deja de coincidir en cuanto hay una promocion con fecha: las reglas del
+     Black Friday viven en la tarifa y list_price no se entera. Publicando
+     list_price, el viernes a las 08:00 la web seguiria mostrando el precio
+     de siempre por mas que Odoo tenga la promocion cargada.
+
+     Se lee con el orden propio de Odoo --primero la regla mas especifica--
+     y comparando fecha Y hora en UTC, que es como Odoo guarda date_start y
+     date_end. Comparar solo el dia prenderia la promocion a las 20:00 del
+     jueves y la dejaria viva todo el martes.
+
+     SI ALGO FALLA ACA, SE SIGUE CON list_price. Un precio viejo es malo; no
+     publicar ningun precio es peor. */
+  var tarifa = {};
+  var promoHasta = '';
+  try {
+    var listas = odooCall_('product.pricelist', 'search_read',
+      [[['name', '=', 'P\u00fablico']]],
+      puenteContextoVitalica_({ fields: ['id'], limit: 5 }));
+
+    if (listas && listas.length) {
+      var items = odooCall_('product.pricelist.item', 'search_read',
+        [[['pricelist_id', '=', listas[0].id]]],
+        puenteContextoVitalica_({
+          fields: ['product_tmpl_id', 'fixed_price', 'compute_price',
+                   'min_quantity', 'date_start', 'date_end'],
+          limit: 2000,
+          order: 'applied_on, min_quantity desc, categ_id desc, id desc' }));
+
+      var ahora = Utilities.formatDate(new Date(), 'UTC', 'yyyy-MM-dd HH:mm:ss');
+      var porTmpl = {};
+
+      for (var x = 0; x < items.length; x++) {
+        var it = items[x];
+        if (it.compute_price !== 'fixed') continue;
+        if ((Number(it.min_quantity) || 0) > 1) continue;   // mayorista
+
+        var tm = (it.product_tmpl_id && it.product_tmpl_id.length) ? it.product_tmpl_id[0] : 0;
+        if (!tm) continue;
+
+        var val = Number(it.fixed_price) || 0;
+        var ini = it.date_start ? String(it.date_start) : '';
+        var fin = it.date_end   ? String(it.date_end)   : '';
+
+        if (!porTmpl[tm]) porTmpl[tm] = { precio: null, antes: null };
+
+        /* La regla SIN fechas es el precio de siempre: el que va tachado. */
+        if (!ini && !fin && porTmpl[tm].antes === null) porTmpl[tm].antes = val;
+
+        if (ini && ini > ahora) continue;   // todavia no rige
+        if (fin && fin < ahora) continue;   // vencida
+
+        if (fin && fin > promoHasta) promoHasta = fin;
+        /* La primera que llega manda: por eso el 'order' de arriba. */
+        if (porTmpl[tm].precio === null) porTmpl[tm].precio = val;
+      }
+
+      for (var y = 0; y < prods.length; y++) {
+        var pp = prods[y];
+        var tid = (pp.product_tmpl_id && pp.product_tmpl_id.length) ? pp.product_tmpl_id[0] : 0;
+        if (tid && porTmpl[tid]) tarifa[String(pp.barcode)] = porTmpl[tid];
+      }
+    }
+  } catch (e) {
+    tarifa = {};
+    promoHasta = '';
+    puenteAnotar_('AVISO', 'precios',
+      'No se pudo leer la tarifa publica: se publican los precios base y sin ' +
+      'promocion. ' + String(e.message || e), 0);
+  }
 
   var porCodigo = {};
   for (var j = 0; j < prods.length; j++) porCodigo[String(prods[j].barcode)] = prods[j];
 
   var precios = {}, desde = {}, stock = {}, precioVar = {}, stockVar = {};
+  /* Las tablas de la promocion. Vacias cuando no hay ninguna vigente. */
+  var preciosAntes = {}, precioVarAntes = {}, promoProductos = {};
 
   for (var pid in mapa) {
     var min = null, max = null, suma = 0, hubo = false;
@@ -2338,7 +3067,17 @@ function puenteSyncPrecios() {
       var o = porCodigo[c];
       if (!o) continue;
 
-      var precio = Math.round(Number(o.list_price) || 0);
+      var regla  = tarifa[c] || null;
+      var base   = (regla && regla.precio !== null && regla.precio !== undefined)
+                     ? regla.precio : o.list_price;
+      var precio = Math.round(Number(base) || 0);
+      /* El precio de antes, solo si es MAS ALTO que el que rige: si son
+         iguales no hay nada que tachar. */
+      var antes  = (regla && regla.antes) ? Math.round(Number(regla.antes) || 0) : 0;
+      if (antes && antes > precio) {
+        precioVarAntes[c] = antes;
+        promoProductos[pid] = Math.round((1 - (precio / antes)) * 100);
+      }
       var qty = Math.max(0, Math.round(Number(o.qty_available) || 0));
 
       /* Un precio en 0 o en 1 Gs no es un precio: es una carga a medias en
@@ -2362,7 +3101,10 @@ function puenteSyncPrecios() {
 
   var r = puenteMandarDatos_('precios', {
     precios: precios, desde: desde, stock: stock,
-    precioVar: precioVar, stockVar: stockVar
+    precioVar: precioVar, stockVar: stockVar,
+    preciosAntes: preciosAntes, precioVarAntes: precioVarAntes,
+    promoProductos: promoProductos,
+    promoHasta: promoHasta ? (promoHasta.replace(' ', 'T') + 'Z') : ''
   });
 
   puenteAnotar_('SYNC', 'precios', Object.keys(precios).length + ' productos', Date.now() - t0);
@@ -2478,7 +3220,22 @@ function puenteSyncCupones() {
 
     var fila = { codigo: cod, gimnasio: nombre[pid], programa: pid };
     if (pct[pid]) fila.porcentaje = pct[pid];
-    if (esStaff[pid]) {
+    /* QUIEN PUEDE USAR UN CUPON DE STAFF LO DECIDE EL DATO  ·  25/11/2026
+       --------------------------------------------------------------------
+       El puente desplegado tenia un  var PUENTE_STAFF_LIBRE = true  puesto a
+       mano --nunca estuvo en este archivo-- para que el personal pudiera
+       comprar mientras se cargaban las etiquetas "Staff gimnasio" en Odoo.
+       Quedo prendido, y con el prendido la fila se publicaba SIN la marca de
+       staff: los quince codigos *STA daban 15% a cualquiera que los supiera.
+
+       Ahora la condicion es el dato mismo. Si sabemos quienes son --hay
+       documentos con la etiqueta-- el cupon se marca y la web exige
+       documento. Si no sabemos, no se marca, que es lo que hacia la bandera,
+       pero se arregla SOLO el dia que alguien cargue las etiquetas y mientras
+       tanto queda avisado en la planilla en vez de en silencio.
+
+       Una bandera a mano hay que acordarse de apagarla; un dato no. */
+    if (esStaff[pid] && documentos.length) {
       fila.staff = true;
       fila.documentos = documentos;
     } else if (pct[pid] && pct[pid] !== 10) {
@@ -2492,6 +3249,17 @@ function puenteSyncCupones() {
         'programa en Odoo le falta terminar en " · Staff".', 0);
     }
     filas.push(fila);
+  }
+
+  /* SI NO SABEMOS QUIENES SON, QUE SE SEPA  ·  25/11/2026
+     Sin contactos con la etiqueta "Staff gimnasio" los cupones *STA se
+     publican sin marca y los puede usar cualquiera. Es lo que pasaba en
+     silencio. Ahora queda escrito en la planilla en cada sync. */
+  if (!documentos.length) {
+    puenteAnotar_('AVISO', 'cupones',
+      'Ningun contacto tiene la etiqueta "Staff gimnasio". Los cupones de ' +
+      'staff se publican SIN control: los puede usar cualquiera que sepa el ' +
+      'codigo. Cargar las etiquetas en Odoo y volver a correr este sync.', 0);
   }
 
   var res = puenteMandarDatos_('cupones', filas);
@@ -2530,6 +3298,134 @@ function puenteSyncCupones() {
    El disponible es cantidad MENOS reservado: lo reservado ya tiene duenho,
    esta esperando que alguien lo venga a buscar.
    -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+   EL STOCK LIBRE DE UN ALMACEN, EN UNA SOLA LLAMADA
+   --------------------------------------------------------------------------
+   free_qty es el campo que Odoo calcula como "a mano menos reservado", que es
+   exactamente lo que importa: las dos unidades de Flex Xplode que habia en CG
+   Performance el 27/11 estaban a mano Y reservadas para el pedido anterior.
+   Quien mire qty_available ve dos y vende lo que ya tiene duenho.
+
+   El almacen se elige por contexto. En Odoo 17 la llave es 'warehouse'; en 18
+   paso a llamarse 'warehouse_id'. Si algun dia se actualiza la base y este
+   control empieza a devolver el stock de toda Vitalica, es esta linea.
+   -------------------------------------------------------------------------- */
+function puenteStockLibreEnAlmacen_(almacenId, ids) {
+  if (!almacenId || !ids || !ids.length) return null;
+
+  var r = odooCall_('product.product', 'read', [ids, ['free_qty']],
+    puenteContextoVitalica_({ context: { warehouse: Number(almacenId) } }));
+
+  var libre = {};
+  for (var i = 0; i < r.length; i++) libre[r[i].id] = Number(r[i].free_qty) || 0;
+  return libre;
+}
+
+/* Devuelve el texto de la nota, o '' si no falta nada. Nunca tira: un pedido
+   no se pierde porque no se haya podido mirar el stock. Si Odoo no contesta,
+   la nota lo dice, que es lo pedido: que se revise, no que se frene. */
+function puenteAvisoStockGimnasio_(gymStand, items, ped) {
+  if (!gymStand || !gymStand.almacen || !items || !items.length) return '';
+
+  /* El nombre del programa puede venir con el sufijo " . Miembros"; en una
+     nota que lee el que prepara el pedido, ese sufijo es ruido. */
+  var gimnasio = String(gymStand.nombre || '')
+    .replace(/\s*·\s*(Miembros|Staff)\s*$/i, '').trim() || 'el gimnasio';
+
+  /* El mismo producto puede venir en dos renglones. Si se preguntara por cada
+     renglon suelto, dos pedidos de 1 unidad contra 1 disponible darian los dos
+     por buenos. */
+  var pedido = {}, orden = [], nombre = {};
+  for (var i = 0; i < items.length; i++) {
+    var it = items[i];
+    if (!it.id) continue;
+    if (!pedido[it.id]) { pedido[it.id] = 0; orden.push(it.id); nombre[it.id] = it.nombre; }
+    pedido[it.id] += Number(it.cantidad) || 0;
+  }
+  if (!orden.length) return '';
+
+  var libre;
+  try {
+    libre = puenteStockLibreEnAlmacen_(gymStand.almacen, orden);
+  } catch (e) {
+    puenteAnotar_('AVISO', 'stock gimnasio',
+      'No se pudo leer el stock de ' + gimnasio + ' para el pedido ' +
+      (ped && ped.numero ? ped.numero : '') + ': ' + String(e.message || e), 0);
+    return 'STOCK NO VERIFICADO — no se pudo consultar el stock de ' + gimnasio +
+           ' al crear el pedido. Revisar antes de preparar la entrega.';
+  }
+  if (!libre) return '';
+
+  var faltan = [];
+  for (var j = 0; j < orden.length; j++) {
+    var pid = orden[j];
+    var hay = libre[pid];
+    if (hay === undefined) continue;        // el producto no existe: no es tema de stock
+    if (hay < pedido[pid]) {
+      faltan.push('· ' + (nombre[pid] || pid) + ': pedidas ' + pedido[pid] +
+                  ', libres ' + Math.max(0, Math.floor(hay)));
+    }
+  }
+  if (!faltan.length) return '';
+
+  return 'A RETIRAR CON PRÓXIMA REPOSICIÓN – sin stock en ' + gimnasio +
+         ' al momento del pedido\n' + faltan.join('\n');
+}
+
+/* --------------------------------------------------------------------------
+   QUE GIMNASIO DESPACHA DE CADA ALMACEN
+   --------------------------------------------------------------------------
+   La web conoce el gimnasio por su NOMBRE: es lo que resuelve api/pedido.php
+   y lo que queda escrito en el pedido. El stock, en cambio, viaja por
+   almacen_id. Sin este puente entre los dos, el archivo de stock no se puede
+   leer desde un pedido y el checkout no tiene con que avisar.
+
+   NO HAY NADA QUE CARGAR A MANO. La relacion ya existe en Odoo: es
+   x_studio_almacen_del_gimnasio del programa de lealtad, el mismo campo con
+   el que se elige el deposito de la venta. Un gimnasio nuevo queda
+   relacionado solo, el dia que marketing cargue su programa.
+
+   El nombre se recorta igual que en puenteSyncCupones --sin el sufijo de
+   Miembros ni el de Staff-- porque asi es como llega al pedido. Si no
+   coincidieran, el control no encontraria el almacen y dejaria pasar todo
+   en silencio.
+
+   Es una lista y no un nombre porque dos programas del mismo gimnasio
+   --Miembros y Staff-- apuntan al mismo almacen.
+   -------------------------------------------------------------------------- */
+function puenteGimnasiosPorAlmacen_() {
+  var reglas = odooCall_('loyalty.rule', 'search_read',
+    [[['mode', '=', 'with_code'],
+      ['program_id.company_id', '=', PUENTE_EMPRESA],
+      ['program_id.active', '=', true],
+      ['program_id.x_studio_sucursal_de_entrega', '!=', false]]],
+    puenteContextoVitalica_({ fields: ['program_id'], limit: 200 }));
+
+  var ids = [];
+  for (var i = 0; i < reglas.length; i++) {
+    var pid = Array.isArray(reglas[i].program_id) ? reglas[i].program_id[0] : 0;
+    if (pid && ids.indexOf(pid) === -1) ids.push(pid);
+  }
+  if (!ids.length) return {};
+
+  var prog = odooCall_('loyalty.program', 'read',
+    [ids, ['id', 'name', 'x_studio_almacen_del_gimnasio']],
+    puenteContextoVitalica_({}));
+
+  var porAlmacen = {};
+  for (var j = 0; j < prog.length; j++) {
+    var alm = Array.isArray(prog[j].x_studio_almacen_del_gimnasio)
+      ? prog[j].x_studio_almacen_del_gimnasio[0] : 0;
+    if (!alm) continue;
+    var nom = String(prog[j].name || '')
+      .replace(/\s*·\s*(Miembros|Staff)\s*$/i, '').trim();
+    if (!nom) continue;
+    if (!porAlmacen[alm]) porAlmacen[alm] = [];
+    if (porAlmacen[alm].indexOf(nom) === -1) porAlmacen[alm].push(nom);
+  }
+  return porAlmacen;
+}
+
 function puenteSyncStockStands() {
   var t0 = Date.now();
 
@@ -2542,6 +3438,22 @@ function puenteSyncStockStands() {
   var porAlmacen = {};   // almacen_id -> { producto_id: disponible }
   var idsProducto = {};
   var nombreAlmacen = {};
+
+  /* De que gimnasio es cada almacen. Viaja junto al stock porque es la unica
+     llave que la web tiene cuando valida un pedido de retiro en el stand.
+
+     Si falla, el sync sigue: la pagina del QR funciona sin esto --ahi el
+     stand ya se identifica por almacen_id-- y el control del checkout se
+     queda sin saber que almacen mirar, que es el caso "no se nada" y deja
+     comprar. Perder el aviso es malo; perder el sync entero es peor. */
+  var gimPorAlmacen = {};
+  try {
+    gimPorAlmacen = puenteGimnasiosPorAlmacen_();
+  } catch (e) {
+    puenteAnotar_('AVISO', 'stock stands',
+      'No se pudo leer que gimnasio despacha de cada almacen: ' +
+      String(e.message || e), 0);
+  }
 
   for (var i = 0; i < almacenes.length; i++) {
     var a = almacenes[i];
@@ -2621,6 +3533,7 @@ function puenteSyncStockStands() {
     almacenesSalida.push({
       almacen_id: Number(aid),
       almacen:    nombreAlmacen[aid] || '',
+      gimnasios:  gimPorAlmacen[aid] || [],
       productos:  filas
     });
   }
@@ -3188,4 +4101,61 @@ function puentePruebaFiscal() {
     ? 'TODO BIEN. Los campos coinciden con Odoo y la cedula encuentra su contacto.'
     : 'HAY ' + problemas + ' PROBLEMA(S) ARRIBA: no subir esto todavia.');
   Logger.log('Esto no modifico nada.');
+}
+
+/* ==========================================================================
+   LOS DISPARADORES DEL BLACK FRIDAY  ·  25/11/2026
+   --------------------------------------------------------------------------
+   El sync de precios corre una vez por dia, de madrugada. La promocion
+   arranca el viernes 27/11 a las 08:00 de Paraguay y termina el lunes 30/11
+   a las 23:59. Sin estos disparadores, los precios de promocion recien
+   apareceran a las 04:00 del sabado --veinte horas tarde-- y seguirian
+   puestos hasta las 04:00 del martes, cuatro horas de mas.
+
+   POR QUE TRES AL ARRANCAR Y DOS AL CERRAR. Un disparador 'una sola vez' de
+   Apps Script no cae al segundo: puede demorarse hasta un cuarto de hora.
+   Con uno solo, la promocion podria tardar quince minutos en verse. Con
+   tres repartidos, el primero que caiga ya deja los precios publicados y los
+   otros dos no hacen dano: vuelven a publicar lo mismo.
+
+   LAS HORAS VAN EN UTC a proposito. Date.UTC no depende de la zona horaria
+   que tenga configurado el proyecto, que es justo el dato que uno no mira y
+   despues explica un error de un dia entero. Paraguay esta en UTC-3.
+
+   Se corre UNA VEZ, a mano, desde el editor. Es idempotente: antes de crear
+   nada borra los disparadores de puenteSyncPrecios que ya existan.
+   ========================================================================== */
+function puenteProgramarBlackFriday() {
+  var FN = 'puenteSyncPrecios';
+
+  var viejos = ScriptApp.getProjectTriggers();
+  var borrados = 0;
+  for (var i = 0; i < viejos.length; i++) {
+    if (viejos[i].getHandlerFunction() === FN) {
+      ScriptApp.deleteTrigger(viejos[i]);
+      borrados++;
+    }
+  }
+
+  var cuando = [
+    Date.UTC(2026, 10, 27, 11,  1, 0),   // arranca: 08:01 de Paraguay
+    Date.UTC(2026, 10, 27, 11,  8, 0),
+    Date.UTC(2026, 10, 27, 11, 15, 0),
+    Date.UTC(2026, 11,  1,  3,  1, 0),   // cierra: 00:01 del martes
+    Date.UTC(2026, 11,  1,  3,  8, 0)
+  ];
+
+  var creados = [];
+  for (var j = 0; j < cuando.length; j++) {
+    var d = new Date(cuando[j]);
+    if (d.getTime() <= Date.now()) continue;   // una fecha pasada no se programa
+    ScriptApp.newTrigger(FN).timeBased().at(d).create();
+    creados.push(d.toISOString());
+  }
+
+  var msg = 'Black Friday: ' + borrados + ' disparadores viejos borrados, ' +
+            creados.length + ' creados -> ' + creados.join(' | ');
+  Logger.log(msg);
+  try { puenteAnotar_('SYNC', 'precios', msg, 0); } catch (e) {}
+  return msg;
 }

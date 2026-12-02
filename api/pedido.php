@@ -210,6 +210,22 @@ $pedido = [
     'entregaCupon'   => limpiar($p['entregaCupon'] ?? '', 16),
     'gimnasioCupon'  => limpiar($p['gimnasioCupon'] ?? '', 80),
     'entregaLabel' => limpiar($p['entregaLabel'] ?? '', 80),
+    /* SE LE OFRECIO EL CUPON Y SIGUIO IGUAL  ·  25/11/2026
+       'si' = el checkout le mostro el aviso y apreto "Seguir sin cupon".
+       'no' = la entrega es en gimnasio y no hay cupon, pero no consta que
+              haya visto el aviso --por ejemplo un pedido armado a mano--.
+       ''   = no aplica: hay cupon, o la entrega no es en gimnasio.
+       Sirve para distinguir "no se le dijo" de "se le dijo y no quiso",
+       que es la diferencia entre un error nuestro y una decision suya. */
+    'sinCuponAvisado' => limpiar($p['sinCuponAvisado'] ?? '', 4),
+    /* EL CLIENTE ELIGIO ESPERAR LA REPOSICION  ·  28/11/2026
+       'si' = el checkout le mostro que en ese gimnasio no hay lo que pide y
+              apreto "Esperar la proxima reposicion".
+       ''   = no aplica, o no eligio nada.
+       Sin esto, un pedido de gimnasio al que le falta stock se rechaza. No es
+       el navegador el que decide si hay: es el que cuenta si al cliente se le
+       dijo y aun asi quiso. Lo que hay lo cuenta el servidor mas abajo. */
+    'stockEspera' => limpiar($p['stockEspera'] ?? '', 4),
     'pago'      => limpiar($p['pago'] ?? '', 40),
     'pagoLabel' => limpiar($p['pagoLabel'] ?? '', 80),
     'subtotal'  => is_numeric($p['subtotal'] ?? null) ? (float)$p['subtotal'] : null,
@@ -313,7 +329,13 @@ if ($codigoCupon !== '' && $pedido['subtotal'] !== null) {
         /* El porcentaje sale del sync: 10 los de convenio, 15 los de staff.
            Lo que vale es lo que dice el programa de Odoo, no un número
            escrito acá. */
-        $pedido['descuento'] = (int)floor($pedido['subtotal'] * cupones_gym_porcentaje($codigoCupon) / 100);
+        /* EL 10% NO SE SUMA AL BLACK FRIDAY  ·  25/11/2026
+           La base es el subtotal MENOS lo que ya esta en promocion. Fuera de
+           una promocion las dos cosas son el mismo numero y esto se comporta
+           igual que siempre. Ver cupones_base_sin_promo(). */
+        $baseCupon = cupones_base_del_cupon($items);
+        $pedido['baseCupon'] = (int)round($baseCupon);
+        $pedido['descuento'] = (int)floor($baseCupon * cupones_gym_porcentaje($codigoCupon) / 100);
         $pedido['total']     = $pedido['subtotal'] - $pedido['descuento']
                              + (float)($pedido['envio'] ?? 0);
         $pedido['cuponGimnasio'] = $gimCupon;
@@ -339,6 +361,24 @@ if ($codigoCupon !== '' && $pedido['subtotal'] !== null) {
     if (!empty($ev['ok'])) {
         $pedido['cupon']     = (string)$ev['codigo'];
         $pedido['descuento'] = (int)$ev['descuento'];
+
+        /* Y LO MISMO PARA CUALQUIER OTRO CUPON  ·  25/11/2026
+           cupones_evaluar() calcula sobre el subtotal entero, incluida la
+           compra minima, y esta bien que lo haga: un pedido de Black Friday
+           vale lo que vale para llegar al minimo. Lo que no puede es
+           descontar sobre lo que ya tiene el 25% adentro, asi que el
+           descuento se achica en la misma proporcion que la parte no
+           promocionada. Fuera de una promocion la proporcion es 1 y no
+           cambia nada. */
+        if ($pedido['subtotal'] > 0) {
+            $baseOtros = cupones_base_del_cupon($items);
+            if ($baseOtros < $pedido['subtotal']) {
+                $pedido['baseCupon'] = (int)round($baseOtros);
+                $pedido['descuento'] = (int)floor(
+                    $pedido['descuento'] * ($baseOtros / $pedido['subtotal'])
+                );
+            }
+        }
         $pedido['total']     = $pedido['subtotal'] - $pedido['descuento']
                              + (float)($pedido['envio'] ?? 0);
         cupones_marcar_uso($pedido['cupon'], $docCupon, $mailCupon, (string)$pedido['numero']);
@@ -372,6 +412,316 @@ if ($codigoCupon !== '' && $pedido['subtotal'] !== null) {
     }
 }
 
+/* ===========================================================================
+   LA ENTREGA Y EL ENVIO LOS DECIDE EL SERVIDOR  ·  25/11/2026
+   ---------------------------------------------------------------------------
+   LO QUE PASO (pedido VIT-261124-8329, 24/11/2026)
+   Un socio de GTC-Fernando Zona Sur eligio "Entrega en el gimnasio" sin cupon.
+   El pedido llego a Odoo diciendo "Entrega en el gimnasio" A SECAS --sin decir
+   cual-- con la direccion de la casa del cliente como destino y envio 0. Nadie
+   podia saber de que stand salia: la entrega se armo desde Casa Central y hubo
+   que cancelarla y rehacerla a mano al dia siguiente.
+
+   La causa es que hasta hoy ESTE ARCHIVO creia todo lo que mandaba el
+   navegador: 'entrega', 'entregaLabel' y 'envio' entraban tal cual, y el
+   nombre del gimnasio solo aparecia si venia un cupon de convenio. El
+   navegador si mandaba el gimnasio de la cuenta --en 'gimnasio'-- pero nadie
+   lo leia.
+
+   DE ACA EN ADELANTE EL NAVEGADOR PROPONE Y EL SERVIDOR DISPONE. Lo que
+   manda es lo que se calcula aca, y es lo mismo que va al correo, al
+   comprobante, a Bancard y a Odoo: una sola cuenta, hecha una sola vez.
+
+   POR QUE SE PUEDE RECHAZAR SIN MIEDO
+   Esto corre ANTES de que Bancard cobre: con tarjeta, el pedido nace en
+   'esperando-pago' y recien despues el cliente carga la tarjeta. Un rechazo
+   aca es un cartel en pantalla, no un cobro a medias. Por eso una entrega en
+   gimnasio que no se puede resolver se rechaza en vez de dejarse pasar: el
+   cliente corrige y vuelve, que es mucho mejor que un pedido que nadie sabe
+   donde entregar.
+   =========================================================================== */
+
+/** Lo que marketing publico desde el panel. Es la misma fuente que ve el
+ *  navegador en data-overrides.js, leida del original.
+ *  Vacio si el archivo no esta: ahi mandan los valores de fabrica de abajo. */
+function pedido_config_publicada(): array
+{
+    static $cache = null;
+    if ($cache !== null) return $cache;
+
+    $cache = [];
+    $f = __DIR__ . '/almacen/overrides.json';
+    if (is_readable($f)) {
+        $j = json_decode((string)@file_get_contents($f), true);
+        if (is_array($j) && isset($j['config']) && is_array($j['config'])) {
+            $cache = $j['config'];
+        }
+    }
+    return $cache;
+}
+
+/* Los gimnasios con convenio, por nombre. El nombre ES la llave: es lo que
+   guarda la cuenta del cliente y lo que compara el checkout. */
+function pedido_gimnasios_convenio(): array
+{
+    $out = [];
+    foreach ((array)(pedido_config_publicada()['gimnasios'] ?? []) as $g) {
+        $n = trim((string)($g['nombre'] ?? ''));
+        if ($n !== '') $out[] = $n;
+    }
+    return $out;
+}
+
+/* Cuanto cuesta el envio de verdad, segun la forma de entrega.
+   Los valores salen de lo publicado; si no hay nada publicado, de los mismos
+   numeros que tiene data.js de fabrica. Que esten en dos lados es incomodo
+   --el 30/10 se cambio uno y no el otro, y el sitio cobro Gs. 5.000 de menos
+   durante un mes-- pero el servidor no puede leer un .js, asi que el valor de
+   respaldo tiene que estar escrito en PHP en alguna parte. */
+function pedido_costo_envio(string $entrega, array $cfg): ?int
+{
+    $pub = pedido_config_publicada()['envio'] ?? [];
+    $ga  = (int)($pub['granAsuncion'] ?? 30000);
+    $int = (int)($pub['interior']     ?? 40000);
+    $pap = (int)($cfg['envio_pap']    ?? 30000);
+
+    switch ($entrega) {
+        /* Sin envio: el cliente va a buscarlo. 'gimnasio' y 'salon' son del
+           flujo de cupon; 'retiro' es el de siempre. */
+        case 'gimnasio':
+        case 'salon':
+        case 'retiro':        return 0;
+        /* Punto a Punto, el que cobra Odoo cuando un pedido con cupon va a la
+           casa del cliente. */
+        case 'domicilio':     return $pap;
+        case 'gran-asuncion': return $ga;
+        case 'interior':      return $int;
+    }
+    return null;
+}
+
+$entregasValidas = ['gran-asuncion', 'interior', 'retiro', 'gimnasio', 'salon', 'domicilio'];
+
+if (!in_array($pedido['entrega'], $entregasValidas, true)) {
+    http_response_code(400);
+    echo json_encode(['ok' => false, 'error' => 'entrega_invalida',
+        'mensaje' => 'No reconocemos esa forma de entrega. Volvé a elegirla, por favor.']);
+    exit;
+}
+
+/* --- EL GIMNASIO, EN ORDEN DE CONFIANZA -----------------------------------
+   1) El del cupon. Es el mas fuerte porque Odoo lo vuelve a verificar contra
+      el programa de lealtad cuando el puente crea la venta.
+   2) El guardado en la cuenta, PERO solo si sigue teniendo convenio. Se
+      compara contra la lista publicada y no contra lo que diga la cuenta: si
+      marketing saca un gimnasio del acuerdo, el beneficio se corta solo.
+   No hay una tercera. Si no sale de ninguna de las dos, no sabemos a donde
+   mandar el pedido y no se acepta. */
+$pedido['gimnasio'] = '';
+
+if ($pedido['entrega'] === 'gimnasio') {
+    if ($codigoCupon !== '') {
+        /* El require va aca y no se da por hecho: el bloque del cupon de mas
+           arriba solo lo carga si ademas hay subtotal, y un pedido sin
+           subtotal con cupon dejaria esta llamada sin funcion. */
+        require_once __DIR__ . '/cupones.php';
+        $pedido['gimnasio'] = cupones_gym($codigoCupon);
+    }
+
+    if ($pedido['gimnasio'] === '') {
+        $suCuenta = clientes_actual();
+        $suGim    = trim((string)($suCuenta['gimnasio'] ?? ''));
+        if ($suGim !== '' && in_array($suGim, pedido_gimnasios_convenio(), true)) {
+            $pedido['gimnasio'] = $suGim;
+        }
+    }
+
+    if ($pedido['gimnasio'] === '') {
+        anotarLog($carpeta, 'Pedido ' . $numero . ' pedia entrega en gimnasio y no se pudo '
+            . 'resolver cual. Cupon: "' . $codigoCupon . '".');
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'gimnasio_desconocido',
+            'mensaje' => 'Para que te lo dejemos en el gimnasio necesitamos saber en cuál. '
+                       . 'Escribí el código de tu gimnasio, o elegí otra forma de entrega.']);
+        exit;
+    }
+}
+
+/* --- EL ENVIO SE RECALCULA SIEMPRE ----------------------------------------
+   No se mira lo que vino. Se guarda aparte para poder comparar despues: si
+   alguna vez no coinciden, tener los dos numeros es lo que permite entender
+   cual de los dos se rompio. Es la misma idea que 'totalQueVioElCliente'. */
+$envioQueVino = $pedido['envio'];
+$envioReal    = pedido_costo_envio($pedido['entrega'], $cfg);
+
+if ($envioReal !== null) {
+    $pedido['envio'] = (float)$envioReal;
+    if ($envioQueVino !== null && (float)$envioQueVino !== (float)$envioReal) {
+        $pedido['envioQueVioElCliente'] = $envioQueVino;
+        anotarLog($carpeta, 'Pedido ' . $numero . ': el navegador dijo envio '
+            . $envioQueVino . ' y corresponde ' . $envioReal . ' (' . $pedido['entrega'] . ').');
+    }
+}
+
+/* --- LA ETIQUETA TAMBIEN LA ESCRIBE EL SERVIDOR ---------------------------
+   'entregaLabel' es lo que termina en la nota de Odoo y en el correo. Que la
+   escribiera el navegador es justamente lo que dejo "Entrega en el gimnasio"
+   sin nombre: la version del navegador solo agrega el gimnasio cuando hay
+   cupon. Aca se arma con el gimnasio ya resuelto, venga de donde venga. */
+$etiquetas = [
+    'gran-asuncion' => 'Envío a Gran Asunción',
+    'interior'      => 'Envío al interior del país',
+    'retiro'        => 'Retiro en nuestro local',
+    'salon'         => 'Retiro en Casa Central',
+    'domicilio'     => 'Envío a domicilio (Punto a Punto)',
+    'gimnasio'      => 'Entrega en el gimnasio',
+];
+$pedido['entregaLabel'] = $etiquetas[$pedido['entrega']];
+if ($pedido['entrega'] === 'gimnasio' && $pedido['gimnasio'] !== '') {
+    $pedido['entregaLabel'] .= ' ' . $pedido['gimnasio'];
+}
+
+/* --- LA DIRECCION DE CASA NO ES EL DESTINO ---------------------------------
+   Con gimnasio, salon o retiro el pedido NO va a la casa del cliente. Dejarla
+   en el destino fue lo que hizo que la nota de Odoo dijera "Entrega en el
+   gimnasio — San Roque Gonzalez de Santacruz casi Soldado Ovelar": la
+   direccion particular de alguien que iba a retirar en el gym.
+
+   Se MUEVE, no se borra: queda en 'direccionCuenta' porque sigue siendo el
+   dato de contacto de esa persona y a veces hace falta para ubicarla.
+
+   SOLO 'gimnasio', a proposito. 'retiro' y 'salon' tambien son retiros, pero
+   esos ya tienen su propio camino en los correos y en la nota desde antes, y
+   ahi la direccion nunca se uso como destino. Tocarlos no arregla nada y les
+   cambiaria el correo al equipo sin motivo. */
+if ($pedido['entrega'] === 'gimnasio') {
+    foreach (['direccion', 'ciudad', 'referencia'] as $campo) {
+        if (!empty($pedido['cliente'][$campo])) {
+            $pedido['cliente'][$campo . 'Cuenta'] = $pedido['cliente'][$campo];
+            $pedido['cliente'][$campo] = '';
+        }
+    }
+}
+
+/* El total se rehace con el envio ya corregido. Si no, quedaria el que mando
+   el navegador y volveriamos al problema de siempre: un pedido que se
+   contradice solo. */
+if (is_numeric($pedido['subtotal'])) {
+    $pedido['total'] = (float)$pedido['subtotal']
+                     - (float)($pedido['descuento'] ?? 0)
+                     + (float)($pedido['envio'] ?? 0);
+}
+
+/* --- QUE TARIFA LE CORRESPONDE A ESTE PEDIDO ------------------------------
+   --------------------------------------------------------------------------
+   Hasta hoy el puente no le ponia tarifa al pedido, asi que se la ponia Odoo
+   solo, leyendo la ficha del cliente. El 30/11 el pedido VIT-261130-7480
+   salio en "Embajadores" porque ese cliente la tenia cargada, cuando la web
+   le habia cobrado el precio de Black Friday de la tarifa Publico.
+
+   No cobraba de mas --desde el 28/11 la linea va con el precio exacto y el
+   descuento en cero-- pero la cabecera del pedido decia una cosa y la linea
+   otra, y alguien tenia que corregirlo a mano cada vez.
+
+   LA DECIDE LA WEB, QUE ES QUIEN COBRO. Si el cliente tiene lista mayorista
+   acordada en Odoo, esa; si no, Publico, que es con la que el sitio calcula
+   todos sus precios y la unica que entra en las promociones.
+
+   VIAJA EL NOMBRE Y NO EL ID. Un id escrito a mano se rompe el dia que
+   alguien rehaga las tarifas y nadie se entera hasta que sale una factura
+   mal. El puente ya busca "Publico" por nombre para el sync de precios, asi
+   que es la misma llave que ya se usa.
+
+   Si el nombre no existe en Odoo, el puente no escribe nada y el pedido entra
+   como entraba hasta ayer. Nunca peor. */
+$cuentaTarifa = clientes_actual();
+$listaOdoo    = trim((string)($cuentaTarifa['lista_odoo'] ?? ''));
+$pedido['listaPrecios'] = (clientes_es_mayorista($cuentaTarifa) && $listaOdoo !== '')
+    ? $listaOdoo
+    : 'Público';
+
+/* --- EL STOCK DEL GIMNASIO, LA REVISION QUE MANDA -------------------------
+   --------------------------------------------------------------------------
+   El 27/11 el pedido VIT-261127-9761 se llevo las 2 unidades de Flex Xplode
+   Grapefruit que habia en CG Performance, y cuatro minutos despues entro
+   VIT-261127-1237 pidiendo lo mismo en el mismo gimnasio. Odoo mostraba 2 "a
+   mano" pero 0 disponibles: las dos ya estaban reservadas para el primero.
+   Nadie se entero hasta que el segundo cliente fue a buscarlo.
+
+   Esta es la unica revision que decide. El checkout ya le aviso al cliente
+   con los mismos numeros, pero eso es un cartel en pantalla: lo que mande el
+   navegador no se mira. Aca se vuelve a contar y, en el mismo movimiento y
+   con el archivo trabado, se aparta lo que este pedido se lleva. Hacerlo en
+   dos pasos --mirar y despues apartar-- es el agujero mismo: dos pedidos a la
+   vez verian los dos el mismo numero.
+
+   NO SE BLOQUEA CUANDO NO SE SABE. Si el archivo del puente no esta, esta
+   viejo o no sabemos de que almacen es ese gimnasio, el pedido entra marcado
+   'no-verificado' y queda escrito en el log. Perder una venta porque no se
+   pudo leer un archivo seria peor que el problema que esto arregla.
+
+   LA ULTIMA PALABRA NO ES ESTA: el puente vuelve a mirar contra Odoo en vivo
+   justo antes de crear el sale.order, porque esto no ve lo que se vendio en
+   el mostrador del propio gimnasio. Ahi ya no se puede preguntar nada --el
+   cliente se fue, y si pago con tarjeta ya pago-- asi que lo que hace es
+   escribirlo en la nota del pedido. Ver puenteAvisoStockGimnasio_. */
+$pedido['stockGimnasio'] = '';
+$pedido['stockFalta']    = [];
+
+if ($pedido['entrega'] === 'gimnasio') {
+    require_once __DIR__ . '/stock-stands.php';
+
+    /* 'variante' es el codigo de barras, que es con lo que el puente publica
+       el stock y con lo que despues se crea la linea en Odoo. Es la misma
+       llave de punta a punta. */
+    $itemsStock = [];
+    foreach ($pedido['items'] as $it) {
+        $itemsStock[] = [
+            'codigo'   => (string)($it['variante'] ?? ''),
+            'nombre'   => (string)($it['nombre'] ?? ''),
+            'cantidad' => (int)($it['cantidad'] ?? 0),
+        ];
+    }
+
+    $quiereEsperar = ($pedido['stockEspera'] === 'si');
+    $rev = stock_gim_tomar($pedido['gimnasio'], $itemsStock, $numero, $quiereEsperar);
+
+    if (!$rev['sabe']) {
+        $pedido['stockGimnasio'] = 'no-verificado';
+        anotarLog($carpeta, 'Pedido ' . $numero . ': no se pudo verificar el stock de "'
+            . $pedido['gimnasio'] . '" (' . ($rev['viejo'] ? 'archivo viejo' : 'sin almacen')
+            . '). Entra igual, hay que revisarlo.');
+
+    } elseif ($rev['faltan']) {
+        if (!$quiereEsperar) {
+            /* 409 y no 400: el pedido esta bien armado, lo que cambio es el
+               mundo. El checkout distingue los dos para saber si tiene que
+               corregir un campo o mostrar las opciones de sin stock. */
+            anotarLog($carpeta, 'Pedido ' . $numero . ' rechazado: sin stock en "'
+                . $pedido['gimnasio'] . '" de ' . count($rev['faltan']) . ' producto(s).');
+            http_response_code(409);
+            echo json_encode([
+                'ok' => false, 'error' => 'sin_stock_gimnasio',
+                'gimnasio' => $pedido['gimnasio'],
+                'faltan'   => $rev['faltan'],
+                'mensaje'  => 'En ' . $pedido['gimnasio'] . ' ya no queda lo que pediste. '
+                            . 'Elegí otro sabor, esperá la próxima reposición o cambiá '
+                            . 'la forma de entrega.',
+            ], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+
+        $pedido['stockGimnasio'] = 'espera-reposicion';
+        $pedido['stockFalta']    = $rev['faltan'];
+        anotarLog($carpeta, 'Pedido ' . $numero . ': el cliente eligio esperar la '
+            . 'reposicion en "' . $pedido['gimnasio'] . '" de '
+            . count($rev['faltan']) . ' producto(s).');
+
+    } else {
+        $pedido['stockGimnasio'] = 'ok';
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 1) Guardar — un archivo por mes, un pedido por línea (formato JSONL).
 //    Se elige así y no una base de datos porque no necesita instalar nada,
@@ -393,47 +743,172 @@ function moneda(?float $v): string {
     return $v === null ? 'a confirmar' : 'Gs. ' . number_format($v, 0, ',', '.');
 }
 
+/* ===========================================================================
+   EL AVISO AL EQUIPO  ·  rehecho el 13/11/2026
+   ---------------------------------------------------------------------------
+   Formato pedido por Jhamyl (correo del 04/11/2026, reenviado por Sergio). El
+   anterior listaba los datos; este dice QUE HAY QUE HACER y pone arriba lo que
+   se necesita para hacerlo. El orden no es estetico: es el orden en que se
+   trabaja un pedido --que hago, esta pagado, a quien llamo, que lleva, como lo
+   facturo, donde lo dejo--.
+
+   SOLO SE ESCRIBE LO QUE TENEMOS. Dos cosas que pidio Jhamyl no estan: la
+   franja horaria y quien recibe. No es que no se manden: el checkout no las
+   pregunta, asi que no existen en ningun lado. Para ponerlas hay que agregar
+   los campos a la pantalla de pagar primero.
+
+   Tampoco va el numero de cotizacion de Odoo. Cuando este correo sale, el
+   pedido todavia no entro a Odoo: lo sube el puente desde Apps Script hasta un
+   minuto despues, y el numero recien existe ahi. Ponerlo obligaria a retener
+   el aviso hasta que Odoo conteste, y un aviso que llega tarde por un dato
+   accesorio es peor que un aviso sin ese dato.
+   =========================================================================== */
+
+/** El telefono como lo marca uno, y como lo entiende WhatsApp. */
+function telefonoInternacional(string $tel): string {
+    $d = preg_replace('/\D+/', '', $tel);
+    if (strlen($d) === 10 && str_starts_with($d, '0')) return '595' . substr($d, 1);
+    if (strlen($d) === 9  && $d[0] === '9')            return '595' . $d;
+    if (str_starts_with($d, '595'))                    return $d;
+    return $d;
+}
+
+/** Renglon con puntitos, como en el modelo que paso Jhamyl. */
+function renglon(string $izq, string $der, int $ancho = 46): string {
+    $falta = $ancho - mb_strlen($izq) - mb_strlen($der);
+    return '  ' . $izq . ' ' . str_repeat('.', max(2, $falta)) . ' ' . $der;
+}
+
+/* QUE HAY QUE HACER CON ESTE PEDIDO. Sale del medio de pago y de la entrega,
+   que son los dos unicos datos que cambian el trabajo que viene despues. */
+function accionDelPedido(array $pe): string {
+    $retira = in_array($pe['entrega'], ['retiro', 'salon'], true);
+    $gym    = ($pe['entrega'] === 'gimnasio');
+    if ($pe['pago'] === 'transferencia') {
+        return 'Confirmar que la transferencia entro y despues '
+             . ($retira ? 'preparar el pedido para que lo retiren' : 'coordinar la entrega');
+    }
+    if ($pe['pago'] === 'tarjeta') {
+        if ($gym)    return 'Avisar al gimnasio que el pedido esta pago y va para alla';
+        if ($retira) return 'Preparar el pedido para que lo retiren (hoy)';
+        return 'Coordinar la entrega con el cliente (hoy)';
+    }
+    return $retira
+        ? 'Confirmar el pedido con el cliente y prepararlo para el retiro'
+        : 'Confirmar el pedido con el cliente y coordinar la entrega';
+}
+
+/* COMO ESTA EL PAGO. Con tarjeta queda a medias a proposito: cuando se escribe
+   este texto Bancard todavia no contesto. La linea la completa
+   bancard-confirmar.php cambiando esta misma frase por la definitiva, con el
+   numero de autorizacion. Si ese reemplazo fallara, el correo sale igual y lo
+   que dice sigue siendo cierto. */
+const PAGO_ESPERANDO = '  Tarjeta - esperando la confirmacion de Bancard';
+
+function bloquePago(array $pe): string {
+    if ($pe['pago'] === 'tarjeta')       return PAGO_ESPERANDO;
+    if ($pe['pago'] === 'transferencia') return '  Transferencia - FALTA confirmar que entro';
+    return '  ' . ($pe['pagoLabel'] ?: 'A coordinar') . ' - se cobra al entregar';
+}
+
+/* EL ASUNTO DICE LO QUE HAY QUE SABER SIN ABRIR EL CORREO  ·  13/11/2026
+   -------------------------------------------------------------------------
+   Antes decia "Pedido web VIT-... - Nombre Apellido". Con la bandeja llena,
+   eso obliga a abrir cada uno para saber cual esta pagado y cual no.
+   Ahora: MEDIO - ESTADO - numero - total - como se entrega. Lo pidio Jhamyl
+   asi y tiene razon: los cuatro datos con los que se decide cual se atiende
+   primero entran en un renglon. */
+function asuntoDelAviso(array $pe, bool $pagado = false): string {
+    $medios = [
+        'tarjeta'       => 'TARJETA',
+        'transferencia' => 'TRANSFERENCIA',
+        'efectivo'      => 'EFECTIVO',
+    ];
+    $medio = $medios[$pe['pago']] ?? mb_strtoupper($pe['pagoLabel'] ?: 'A COORDINAR');
+
+    if ($pagado)                             $estado = 'PAGADO';
+    elseif ($pe['pago'] === 'tarjeta')       $estado = 'ESPERANDO PAGO';
+    elseif ($pe['pago'] === 'transferencia') $estado = 'A CONFIRMAR';
+    else                                     $estado = 'A COBRAR';
+
+    $comoLlega = ['retiro'    => 'Retiro',
+                  'salon'     => 'Retiro en Casa Central',
+                  'gimnasio'  => 'Gimnasio',
+                  'domicilio' => 'Envio a domicilio'];
+    $entrega = $comoLlega[$pe['entrega']] ?? 'Envio';
+
+    return $medio . ' - ' . $estado . ' · ' . $pe['numero']
+         . ' · ' . moneda($pe['total']) . ' · ' . $entrega;
+}
+
 function cuerpoTexto(array $pe): string {
+    $c = $pe['cliente'];
+    $nombre = trim($c['nombre'] . ' ' . $c['apellido']);
     $L = [];
-    $L[] = 'PEDIDO ' . $pe['numero'];
-    $L[] = 'Recibido: ' . date('d/m/Y H:i');
+
+    $L[] = 'ACCION';
+    $L[] = '  ' . accionDelPedido($pe);
     $L[] = '';
-    $L[] = 'PRODUCTOS';
+    $L[] = 'PAGO';
+    $L[] = bloquePago($pe);
+    $L[] = '';
+    $L[] = 'CONTACTAR';
+    $L[] = '  ' . $nombre;
+    if ($c['telefono']) {
+        $L[] = '  ' . $c['telefono'];
+        $L[] = '  https://wa.me/' . telefonoInternacional($c['telefono']);
+    }
+    if ($c['email']) $L[] = '  ' . $c['email'];
+    $L[] = '';
+
+    $L[] = 'PEDIDO ' . $pe['numero'] . '   (recibido ' . date('d/m/Y H:i') . ')';
     foreach ($pe['items'] as $it) {
-        $linea = '  ' . $it['cantidad'] . ' x ' . $it['nombre'];
-        if (!empty($it['varianteTexto'])) $linea .= ' (' . $it['varianteTexto'] . ')';
-        $L[] = $linea . '   ' . moneda($it['subtotal']);
+        $izq = $it['cantidad'] . ' x ' . $it['nombre'];
+        if (!empty($it['varianteTexto'])) $izq .= ' (' . $it['varianteTexto'] . ')';
+        $L[] = renglon($izq, moneda($it['subtotal']));
     }
-    $L[] = '';
-    $L[] = 'Subtotal: ' . moneda($pe['subtotal']);
-    if (!empty($pe['cupon'])) {
-        $L[] = 'Cupón ' . $pe['cupon'] . ': -' . moneda($pe['descuento']);
-    }
+    $L[] = renglon('Subtotal', moneda($pe['subtotal']));
+    /* El "ninguno" va escrito. Que falte la linea del descuento y que no haya
+       descuento se ven igual, y el que lee tiene que adivinar cual de las dos
+       es. Dicho, no hay nada que adivinar. */
+    $L[] = renglon('Descuento / cupon',
+        !empty($pe['cupon']) ? $pe['cupon'] . '  -' . moneda($pe['descuento']) : 'ninguno');
     if (!empty($pe['cuponRechazado'])) {
-        $L[] = 'Cupón NO aplicado: ' . $pe['cuponRechazado'];
+        $L[] = '  (!) Cupon NO aplicado: ' . $pe['cuponRechazado'];
     }
-    $L[] = 'Envio:    ' . moneda($pe['envio']);
-    $L[] = 'TOTAL:    ' . moneda($pe['total']);
+    $L[] = renglon('Comunidad', !empty($pe['gimnasioCupon']) ? $pe['gimnasioCupon'] : 'ninguna');
+    $L[] = renglon('Envio', moneda($pe['envio']));
+    $L[] = renglon('TOTAL', moneda($pe['total']));
     $L[] = '';
-    $L[] = 'CLIENTE';
-    $L[] = '  ' . $pe['cliente']['nombre'] . ' ' . $pe['cliente']['apellido'];
-    $L[] = '  WhatsApp: ' . $pe['cliente']['telefono'];
-    if ($pe['cliente']['email']) $L[] = '  Email: ' . $pe['cliente']['email'];
+
+    /* LO QUE HACE FALTA PARA FACTURAR, JUNTO Y EN UN SOLO LUGAR. El CI/RUC ya
+       lo pedimos en el checkout desde siempre; lo que faltaba era mandarlo, y
+       por eso habia que ir a buscarlo a otro lado para armar la factura. */
+    $L[] = 'FACTURA';
+    $L[] = '  Nombre / Razon social: ' . $nombre;
+    $L[] = '  CI / RUC: ' . ($c['documento'] ?: 'NO LO DEJO');
+    if ($c['direccion']) $L[] = '  Direccion: ' . $c['direccion'];
+    if ($c['telefono'])  $L[] = '  Telefono: ' . $c['telefono'];
     $L[] = '';
+
     $L[] = 'ENTREGA';
     $L[] = '  ' . ($pe['entregaLabel'] ?: $pe['entrega']);
-    if ($pe['entrega'] === 'retiro') {
-        if ($pe['cliente']['local']) $L[] = '  Local: ' . $pe['cliente']['local'];
+    if (in_array($pe['entrega'], ['retiro', 'salon'], true)) {
+        if ($c['local']) $L[] = '  Local: ' . $c['local'];
     } else {
-        if ($pe['cliente']['ciudad'])     $L[] = '  Ciudad: ' . $pe['cliente']['ciudad'];
-        if ($pe['cliente']['direccion'])  $L[] = '  Direccion: ' . $pe['cliente']['direccion'];
-        if ($pe['cliente']['referencia']) $L[] = '  Referencia: ' . $pe['cliente']['referencia'];
+        $donde = trim($c['direccion'] . ($c['ciudad'] ? ', ' . $c['ciudad'] : ''));
+        if ($c['ciudad'])     $L[] = '  Ciudad: ' . $c['ciudad'];
+        if ($c['direccion'])  $L[] = '  Direccion: ' . $c['direccion'];
+        if ($c['referencia']) $L[] = '  Referencia: ' . $c['referencia'];
+        /* El mapa se arma con la direccion que escribio el cliente. No siempre
+           cae en el punto exacto --depende de como la escribio-- pero deja al
+           repartidor en la cuadra, que es mas de lo que tenia. */
+        if ($donde !== '') {
+            $L[] = '  Mapa: https://www.google.com/maps/search/?api=1&query='
+                 . rawurlencode($donde);
+        }
     }
-    if ($pe['pagoLabel']) {
-        $L[] = '';
-        $L[] = 'FORMA DE PAGO';
-        $L[] = '  ' . $pe['pagoLabel'];
-    }
+
     return implode("\n", $L);
 }
 
@@ -546,14 +1021,53 @@ function cuerpoHtmlCliente(array $pe, array $cfg): string {
 $texto = cuerpoTexto($pedido);
 $avisoEquipo = false;
 
+/* --- EL AVISO DE LO QUE HAY QUE GESTIONAR  ·  12/11/2026 -------------------
+   Dos pedidos de los que entran necesitan que alguien haga algo a mano, y hoy
+   ese alguien es Osmar: la transferencia --confirmar que la plata entro-- y el
+   punto a punto --pedirlo--. El resto se despacha sin tramite.
+
+   El aviso al equipo de abajo va a UNA casilla compartida y lleva todos los
+   pedidos; este va aparte, solo con estos dos casos, a 'emails_gestion'. No
+   se toca el otro: sacar al que gestiona de la casilla compartida es cosa del
+   administrador del correo, no del sitio.
+
+   EL PUNTO A PUNTO SE RECONOCE DE DOS FORMAS, porque hay dos caminos:
+     sin cupon   'entrega' es 'gran-asuncion'
+     con cupon   'entrega' queda en gimnasio/salon/domicilio y el valor se
+                 copia en 'entregaCupon'; el que va por PaP es 'domicilio'
+   El 'interior' NO es punto a punto: ese va con el delivery comun.
+
+   Se decide con los ID, no con las etiquetas. La etiqueta la puede reescribir
+   marketing desde el panel y el dia que diga "Envio a GA" esto se apagaria
+   sin que nadie se entere. Es el mismo error que tuvo el puente con el PaP. */
+$motivosGestion = [];
+if ($pedido['pago'] === 'transferencia')  $motivosGestion[] = 'transferencia';
+if ($pedido['entrega'] === 'gran-asuncion'
+    || ($pedido['entregaCupon'] ?? '') === 'domicilio') $motivosGestion[] = 'punto a punto';
+
+$asuntoGestion = $motivosGestion
+    ? 'Gestionar ' . implode(' y ', $motivosGestion) . ' — pedido web ' . $numero
+      . ' — ' . $cliente['nombre'] . ' ' . $cliente['apellido']
+    : '';
+
 /* Con tarjeta no sale ninguno de los dos correos todavia: ver la nota de
    $esTarjeta mas arriba. Los manda bancard-confirmar.php cuando el pago entra. */
 foreach (($esTarjeta ? [] : (array)($cfg['emails_equipo'] ?? [])) as $dest) {
-    $asunto = 'Pedido web ' . $numero . ' — ' . $cliente['nombre'] . ' ' . $cliente['apellido'];
+    $asunto = asuntoDelAviso($pedido);
     if (enviarMail($cfg, $dest, $asunto, $texto, $cliente['email'])) {
         $avisoEquipo = true;
     } else {
         anotarLog($carpeta, 'Falló el aviso al equipo (' . $dest . ') del pedido ' . $numero);
+    }
+}
+
+/* El aviso de gestion sale por el mismo camino y con la misma espera: con
+   tarjeta todavia no hay plata, asi que lo manda bancard-confirmar.php. */
+if ($asuntoGestion !== '' && !$esTarjeta) {
+    foreach ((array)($cfg['emails_gestion'] ?? []) as $dest) {
+        if (!enviarMail($cfg, $dest, $asuntoGestion, $texto, $cliente['email'])) {
+            anotarLog($carpeta, 'Falló el aviso de gestión (' . $dest . ') del pedido ' . $numero);
+        }
     }
 }
 
@@ -610,11 +1124,23 @@ if (!empty($cfg['avisar_cliente']) && $cliente['email'] !== '') {
 if ($esTarjeta) {
     $porAvisar['equipo'] = [
         'para'   => array_values((array)($cfg['emails_equipo'] ?? [])),
-        'asunto' => 'Pedido web ' . $numero . ' — ' . $cliente['nombre'] . ' ' . $cliente['apellido']
-                  . ' (pagado con tarjeta)',
+        'asunto' => asuntoDelAviso($pedido, true),
         'texto'  => $texto,
         'responder' => $cliente['email'],
     ];
+
+    /* Con tarjeta el unico motivo posible es el punto a punto: si pago con
+       tarjeta, no pago por transferencia. Igual se arma con la misma lista de
+       motivos y no a mano, para que el dia que entre un tercer motivo no haya
+       que acordarse de este rincon. */
+    if ($asuntoGestion !== '') {
+        $porAvisar['gestion'] = [
+            'para'   => array_values((array)($cfg['emails_gestion'] ?? [])),
+            'asunto' => $asuntoGestion . ' (pagado con tarjeta)',
+            'texto'  => $texto,
+            'responder' => $cliente['email'],
+        ];
+    }
 
     $dirAvisos = $carpeta . '/por-avisar';
     if (!is_dir($dirAvisos)) @mkdir($dirAvisos, 0750, true);

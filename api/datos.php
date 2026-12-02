@@ -318,8 +318,26 @@ case 'stock-stands': {
             $conStock++;
         }
 
+        /* DE QUE GIMNASIO ES ESTE ALMACEN  ·  28/11/2026
+           --------------------------------------------------------------
+           La página del QR no lo necesita: ahí el stand ya se identifica
+           por almacén. Lo necesita el checkout, que cuando alguien pide
+           "entrega en el gimnasio" tiene el NOMBRE del gimnasio y nada
+           más, y sin esto no sabe en qué almacén mirar.
+
+           Lo arma el puente desde x_studio_almacen_del_gimnasio del
+           programa de lealtad, así que un gimnasio nuevo entra solo. Si no
+           viene, no es un error: se guarda vacío y el control de stock
+           trata ese gimnasio como "no sé nada" y deja comprar. */
+        $gimnasios = [];
+        foreach ((array)($a['gimnasios'] ?? []) as $g) {
+            $g = trim(mb_substr((string)$g, 0, 120));
+            if ($g !== '' && !in_array($g, $gimnasios, true)) $gimnasios[] = $g;
+        }
+
         $almacenes[$aid] = [
             'almacen'   => trim(mb_substr((string)($a['almacen'] ?? ''), 0, 120)),
+            'gimnasios' => $gimnasios,
             'productos' => $filas,
         ];
     }
@@ -355,6 +373,20 @@ case 'precios': {
         'VITALICA_STOCK'             => ['num', $datos['stock']         ?? []],
         'VITALICA_PRECIOS_VARIANTE'  => ['num', $datos['precioVar']     ?? []],
         'VITALICA_STOCK_VARIANTE'    => ['num', $datos['stockVar']      ?? []],
+
+        /* LAS TABLAS DE UNA PROMOCION CON FECHA  ·  25/11/2026
+           -------------------------------------------------------------
+           PRECIOS_ANTES es el precio de la regla SIN fechas: el que el
+           sitio muestra tachado al lado del de promocion. PROMO_PRODUCTOS
+           lleva el porcentaje de rebaja de cada producto, para la etiqueta.
+
+           SE ESCRIBEN SIEMPRE, aunque vengan vacias. Si faltaran, un
+           precios.js viejo dejaria las tablas de la vez anterior vivas en
+           el navegador y la promocion no se apagaria nunca. Vacias es lo
+           que apaga la promocion, asi que tienen que estar. */
+        'VITALICA_PRECIOS_ANTES'          => ['num', $datos['preciosAntes']   ?? []],
+        'VITALICA_PRECIOS_ANTES_VARIANTE' => ['num', $datos['precioVarAntes'] ?? []],
+        'VITALICA_PROMO_PRODUCTOS'        => ['num', $datos['promoProductos'] ?? []],
     ];
 
     if (count((array)($datos['precios'] ?? [])) < 5) {
@@ -387,6 +419,23 @@ case 'precios': {
         }
         $salida .= 'window.' . $nombre . " = {\r\n" . implode(",\r\n", $lineas) . "\r\n};\r\n";
     }
+
+    /* HASTA CUANDO CORRE LA PROMOCION  ·  25/11/2026
+       -------------------------------------------------------------------
+       No es una tabla sino un dato suelto, asi que va aparte del bucle de
+       arriba. Lo usa la cuenta regresiva del banner.
+
+       SE VALIDA CONTRA UN FORMATO EXACTO y no se escapa: lo que entra acá
+       termina adentro de un archivo .js que ejecuta el navegador de cada
+       visitante. Una fecha que no tenga exactamente la forma
+       2026-12-01T02:59:59Z se descarta y queda la cadena vacia, que es lo
+       mismo que decir "no hay promocion". Es la unica falla segura: sin
+       fecha no hay cuenta regresiva, y nada mas. */
+    $hasta = (string)($datos['promoHasta'] ?? '');
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/', $hasta)) {
+        $hasta = '';
+    }
+    $salida .= 'window.VITALICA_PROMO_HASTA = "' . $hasta . "\";\r\n";
 
     $destino = dirname(__DIR__) . '/assets/js/precios.js';
     if (!datos_guardar($destino, $salida)) {

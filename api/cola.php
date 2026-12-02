@@ -194,6 +194,11 @@ switch ($accion) {
                         'precio_unit' => $sub > 0 ? round($sub / $cant, 2) : 0,
                     ];
                 }, (array)($p['items'] ?? [])),
+                /* La tarifa que corresponde, por nombre. La decide
+                   api/pedido.php con la ficha del cliente; el puente solo la
+                   busca en Odoo y la escribe. Un pedido viejo no la trae y
+                   entra como antes. */
+                'lista'    => (string)($p['listaPrecios'] ?? ''),
                 'entrega'  => (string)($p['entregaLabel'] ?? ''),
                 /* 'entregaTipo' es 'retiro' / 'gran-asuncion' / 'interior'.
                    Va junto con la etiqueta porque el puente necesita decidir
@@ -213,6 +218,19 @@ switch ($accion) {
                    Odoo por el codigo, que es la fuente de verdad. */
                 'entregaCupon'  => (string)($p['entregaCupon'] ?? ''),
                 'gimnasioCupon' => (string)($p['gimnasioCupon'] ?? ($p['cuponGimnasio'] ?? '')),
+                /* EL GIMNASIO, HAYA CUPON O NO  ·  25/11/2026
+                   'gimnasioCupon' solo existe cuando el pedido trae cupon de
+                   convenio. Pero desde la v218 un socio puede pedir entrega en
+                   su gimnasio SIN cupon --el gimnasio sale de su cuenta-- y en
+                   ese caso el puente no tenia forma de saber a que stand va.
+
+                   Eso fue el pedido VIT-261124-8329: la entrega se armo desde
+                   Casa Central porque nadie le dijo al puente el gimnasio.
+
+                   Este campo lo escribe api/pedido.php YA VALIDADO contra la
+                   lista de convenio, asi que el puente puede confiar en el
+                   para buscar el programa y el almacen. */
+                'gimnasio' => (string)($p['gimnasio'] ?? ''),
                 'pago'     => (string)($p['pagoLabel'] ?? ''),
                 /* Igual que arriba: el id del medio de pago, no la etiqueta.
                    Con esto el puente elige el termino de pago de Odoo. */
@@ -239,6 +257,16 @@ switch ($accion) {
                 'pagoTarjeta' => (string)($f['pago_tarjeta'] ?? ''),
                 'cupon'    => (string)($p['cupon'] ?? ''),
                 'descuento'=> (int)($p['descuento'] ?? 0),
+                /* SOBRE QUE SE CALCULO EL CUPON  ·  25/11/2026
+                   Durante una promocion el descuento del cupon corre solo
+                   sobre los productos que NO estan en promo. Este es ese
+                   numero, y el puente lo compara con el subtotal para saber
+                   si hubo promocion de por medio: si es menor, la hubo.
+
+                   Sin cupon no viaja --queda en 0-- y el puente se comporta
+                   como siempre. Lo escribe api/pedido.php ya calculado con
+                   los items reales. */
+                'baseCupon'=> (int)($p['baseCupon'] ?? 0),
                 'subtotal' => (float)($p['subtotal'] ?? 0),
                 'envio'    => (float)($p['envio'] ?? 0),
                 'total'    => (float)($p['total'] ?? 0),
@@ -261,6 +289,22 @@ switch ($accion) {
 
         db_consulta("UPDATE pedidos SET odoo_estado = 'hecho', odoo_id = ?, odoo_nota = ?
                       WHERE numero = ?", [$odooId, ($nombre !== '' ? $nombre : null), $numero]);
+
+        /* EL APARTADO DEL GIMNASIO YA NO HACE FALTA MUCHO MÁS  ·  28/11/2026
+           ------------------------------------------------------------------
+           Mientras el pedido viajaba, sus unidades estaban apartadas acá para
+           que el pedido siguiente no las ofreciera otra vez. Ahora la reserva
+           existe en Odoo: en cuanto el puente publique un stock generado
+           después de este momento, ese descuento va a venir de Odoo y seguir
+           restándolo de este lado sería contarlo dos veces.
+
+           No se borra acá mismo por eso justamente: entre este instante y la
+           próxima publicación hay unos segundos en los que Odoo ya reservó
+           pero el archivo todavía no lo dice. Se anota la hora y el apartado
+           se suelta solo. Ver api/stock-stands.php. */
+        require_once __DIR__ . '/stock-stands.php';
+        stock_gim_confirmado($numero);
+
         cola_responder(['ok' => true]);
     }
 
@@ -352,6 +396,14 @@ switch ($accion) {
             /* Sin estado válido pero con factura: ya se guardó arriba y se
                contesta bien. No es un error. */
             cola_responder(['ok' => true, 'cambio' => false, 'factura' => $fNum !== '']);
+        }
+
+        /* Un pedido cancelado no se lleva nada: si tenía unidades apartadas en
+           el stand de un gimnasio, vuelven a estar a la venta ahora y no
+           dentro de dos horas. */
+        if ($nuevo === 'cancelado') {
+            require_once __DIR__ . '/stock-stands.php';
+            stock_gim_soltar($numero);
         }
 
         /* NUNCA PARA ATRÁS.

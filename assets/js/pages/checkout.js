@@ -181,10 +181,42 @@
   }
 
   // ---- Helpers de render ----
+  /* QUE EL NAVEGADOR PUEDA COMPLETAR SOLO  ·  13/11/2026
+     ------------------------------------------------------------------------
+     Hasta hoy estos siete campos salian pelados y el cliente escribia nombre,
+     apellido, telefono, email, ciudad y direccion a mano, en el celular, en
+     la pantalla de pagar. El navegador y el gestor de contrasenas ya tienen
+     esos datos: lo unico que faltaba era decirles cual es cual.
+
+     Los nombres NO son inventados: son los del estandar HTML (WHATWG autofill
+     field names). 'address-level2' es la ciudad y 'address-level1' seria el
+     departamento, que aca no pedimos. La direccion va como 'street-address'
+     --una sola linea-- porque el campo es uno solo.
+
+     'referencia' queda sin autocompletar a proposito: es un texto libre
+     distinto en cada pedido ("porton negro", "al lado de la farmacia") y
+     ofrecer el de la compra anterior confunde mas de lo que ayuda. */
+  var AUTOCOMPLETAR = {
+    nombre:    'given-name',
+    apellido:  'family-name',
+    telefono:  'tel',
+    email:     'email',
+    ciudad:    'address-level2',
+    direccion: 'street-address'
+  };
+
   function campo(label, name, tipo, req) {
+    var auto = AUTOCOMPLETAR[name];
+    /* El corrector ortografico subraya en rojo los correos y los deja peor:
+       no hay nada que corregir en una direccion de correo. */
+    var sinCorrector = (tipo === 'email' || tipo === 'tel');
     return '<div class="campo">' +
       '<label for="c-' + name + '">' + label + (req ? '' : ' <span class="texto-apagado">(opcional)</span>') + '</label>' +
-      '<input id="c-' + name + '" name="' + name + '" type="' + tipo + '"' + (req ? ' required' : '') + '>' +
+      '<input id="c-' + name + '" name="' + name + '" type="' + tipo + '"' +
+             (auto ? ' autocomplete="' + auto + '"' : '') +
+             (sinCorrector ? ' spellcheck="false" autocapitalize="none"' : '') +
+             (req ? ' required' : '') + '>' +
+      '<p class="campo__error" id="e-' + name + '" hidden></p>' +
     '</div>';
   }
   function opcionEntrega(val, titulo, desc, checked) {
@@ -228,6 +260,18 @@
        una promesa: compromete a Vitalica a escribir en todos los pedidos. Si
        alguien pasa a buscarlo y nadie le escribio, el sitio quedo debiendo
        algo. Asi se dice lo que de verdad va a pasar: se escribe si hace falta. */
+    /* CON TARJETA SE COBRA ACA, Y HAY QUE DECIRLO  .  25/11/2026
+       Esta rama no existia: la tarjeta de Bancard caia en la de abajo, la
+       misma que "efectivo al retirar", y el cliente leia "Pagas al
+       retirarlo" un segundo antes de que le debitaran el importe. */
+    if (pagoCobraAhora()) {
+      return '<p class="form-bloque__nota">Al confirmar se abre la pantalla de Bancard ' +
+             'para pagar con tu tarjeta. El pedido queda cerrado cuando el pago se ' +
+             'aprueba.</p>' +
+             '<button type="submit" class="btn btn--primario btn--grande btn--bloque">' +
+             'Confirmar y pagar</button>';
+    }
+
     return '<p class="form-bloque__nota">Confirmás tu pedido y, en caso de ser necesario, ' +
            'te escribimos para coordinar. Pagás al retirarlo.</p>' +
            '<button type="submit" class="btn btn--primario btn--grande btn--bloque">' +
@@ -248,6 +292,48 @@
     var texto = 'Hola Vitalica! Tengo una consulta sobre mi pedido '
               + (datos && datos.numero ? datos.numero : numeroPedido) + '.';
     return 'https://wa.me/' + numero + '?text=' + encodeURIComponent(texto);
+  }
+
+  /* ESTE MEDIO, COBRA AHORA?  .  25/11/2026
+     --------------------------------------------------------------------
+     Tres textos del checkout daban por sentado que la web no cobra nunca:
+     "No se cobra nada en la web", "Pagas al retirarlo" y "El precio final
+     se confirma por WhatsApp". Eran ciertos hasta que Bancard entro en
+     produccion el 30/10/2026. Desde entonces, a quien paga con tarjeta le
+     mentian los tres, en la misma pantalla donde se le debita la plata.
+
+     No alcanzaba con pagoNecesitaWhatsapp(): "efectivo al retirar" y
+     "tarjeta al retirar" tampoco van a WhatsApp y tampoco cobran. La
+     pregunta que hacia falta es otra, y es esta.
+
+     Lo decide el dato (cobraEnLinea en data.js). El 'o el id es tarjeta' es
+     una red: si alguien queda con un data.js viejo en la cache, el medio
+     sigue reconociendose igual.
+
+     EL MISMO CUIDADO QUE pagoNecesitaWhatsapp(): esto corre mientras se arma
+     el HTML, cuando 'form' todavia es undefined. */
+  function pagoCobraAhora() {
+    if (!metodos.length) return false;
+    var id = form ? pagoElegido() : metodos[0].id;
+    var m = metodos.filter(function (x) { return x.id === id; })[0];
+    if (!m) return false;
+    return m.cobraEnLinea === true || m.id === 'tarjeta';
+  }
+
+  /* Los dos textos que cambian con la forma de pago y no estan dentro de
+     bloqueConfirmar(): el de arriba del paso 3 y el del pie del resumen. */
+  function textoEncabezadoPago() {
+    return pagoCobraAhora()
+      ? 'El pago se procesa en esta misma p&aacute;gina, con Bancard. '
+        + 'El importe se debita al confirmar.'
+      : 'No se cobra nada en la web. Esto le sirve al asesor para tener todo '
+        + 'listo cuando te escriba.';
+  }
+  function textoNotaResumen() {
+    var fin = ' Pedido <strong>' + numeroPedido + '</strong>.';
+    if (pagoCobraAhora())       return 'El importe se debita al confirmar.' + fin;
+    if (pagoNecesitaWhatsapp()) return 'El precio final se confirma por WhatsApp.' + fin;
+    return 'Pag&aacute;s al retirarlo.' + fin;
   }
 
   function pagoNecesitaWhatsapp() {
@@ -302,15 +388,49 @@
     // El total solo se muestra si se puede calcular de verdad.
     var total = (sub != null && env != null) ? sub - desc + env : null;
 
-    var lineaCupon = cuponPuesto
-      ? '<div class="resumen-linea resumen-linea--cupon"><span>Cupón ' + escapar(cuponPuesto.codigo) +
-        ' <small class="texto-apagado">' + escapar(cuponPuesto.etiqueta) + '</small></span>' +
-        '<span>− ' + fmt(desc) + '</span></div>'
-      : '';
+    /* UN CUPON QUE NO DESCUENTA NO MUESTRA UN MONTO  ·  25/11/2026
+       Durante el Black Friday, un pedido que es todo promocion no recibe el
+       10% encima: el renglon decia "Cupón GTCMAR 10% − Gs. 0", que parece un
+       error del sitio. El cupon igual se aplico y sigue sirviendo --registra
+       el gimnasio y habilita la entrega ahi-- asi que no se esconde: se dice
+       lo que es. El porque ya se lo explico el cartel de arriba del cupon. */
+    /* SOBRE QUE SE CALCULO EL CUPON  ·  25/11/2026
+       -------------------------------------------------------------------
+       "Cupón GTCMAR 10% − Gs. 4.000" al lado de un subtotal de 287.500 no
+       cierra, y el que lo lee se queda pensando que el sitio se equivocó.
+       Los 4.000 son el 10% de los 40.000 que NO están en promoción. Hay que
+       decirlo en el renglón, no dejarlo deducir.
+
+       Solo se aclara cuando hace falta: si no hay promoción de por medio, la
+       base es el subtotal entero y el renglón queda como siempre. */
+    /* Quedo sin uso al cambiar la regla --durante la promocion el cupon no
+       descuenta, asi que nunca hay "una parte"-- pero se deja calculado: si
+       alguna vez vuelve una promocion parcial, el renglon ya sabe decirlo. */
+    var baseCup = (Carrito.baseDelCupon && sub != null) ? Carrito.baseDelCupon() : null;
+    var soloParte = (baseCup != null && sub != null && baseCup > 0 && baseCup < sub);
+
+    var lineaCupon = !cuponPuesto
+      ? ''
+      : (desc > 0
+          ? '<div class="resumen-linea resumen-linea--cupon"><span>Cupón ' + escapar(cuponPuesto.codigo) +
+            ' <small class="texto-apagado">' + escapar(cuponPuesto.etiqueta) +
+            (soloParte ? ' sobre ' + fmt(baseCup) : '') + '</small></span>' +
+            '<span>− ' + fmt(desc) + '</span></div>'
+          : '<div class="resumen-linea resumen-linea--cupon"><span>Cupón ' + escapar(cuponPuesto.codigo) +
+            '</span><span class="texto-apagado">aplicado</span></div>');
 
     return lineas +
       '<div class="resumen-linea resumen-linea--sep"><span>Unidades</span><span>' + unidades + '</span></div>' +
       '<div class="resumen-linea"><span>Subtotal</span><span>' + fmt(sub) + '</span></div>' +
+      /* El mismo renglon que en el carrito: si una pantalla dice que se
+         ahorran 97.500 y la siguiente no lo menciona, la primera parece un
+         error. Ver assets/js/pages/carrito.js. */
+      (function (a) {
+        return a > 0
+          ? '<div class="resumen-linea resumen-linea--ahorro"><span>Ahorro Black Friday</span>' +
+            '<span>&minus;' + Vitalica.formatearGs(a) + '</span></div>'
+          : '';
+      })(Carrito.ahorroPromo ? Carrito.ahorroPromo() : 0) +
       lineaCupon +
       '<div class="resumen-linea resumen-linea--envio"><span>Envío</span><span>' + htmlEnvio + '</span></div>' +
       '<div class="resumen-total"><span>Total</span><span>' + fmt(total) + '</span></div>';
@@ -323,6 +443,14 @@
      preguntar, porque el descuento depende del subtotal.
      -------------------------------------------------------------------------- */
   var cuponPuesto = null;
+
+  /* ¿YA DECIDIO SEGUIR SIN CUPON?  ·  25/11/2026
+     ----------------------------------------------------------------------
+     Se prende cuando la persona aprieta "Seguir sin cupón" en el aviso de
+     abajo. Dura lo que dura este checkout y viaja con el pedido, para que
+     quede registrado que se le ofreció y dijo que no. Sin eso, un pedido de
+     gimnasio sin cupón es indistinguible de uno donde nadie preguntó. */
+  var sigueSinCupon = false;
 
   /* EL CUPON DE GIMNASIO CAMBIA LAS OPCIONES DE ENTREGA  ·  21/10/2026
      --------------------------------------------------------------------
@@ -432,7 +560,7 @@
   var htmlPagos = metodos.length
     ? '<div class="form-bloque" data-paso="pago">' +
         '<h2>3 · Cómo querés pagar</h2>' +
-        '<p class="form-bloque__nota">No se cobra nada en la web. Esto le sirve al asesor para tener todo listo cuando te escriba.</p>' +
+        '<p class="form-bloque__nota" data-pago-encabezado>' + textoEncabezadoPago() + '</p>' +
         '<div class="opciones">' +
           metodos.map(function (m, i) { return opcionPago(m, i === 0); }).join('') +
         '</div>' +
@@ -557,6 +685,10 @@
             '</div>' +
             '<input id="c-documento" name="documento" type="hidden">' +
             '<span class="campo__ayuda" data-ayuda-doc>Si facturás con RUC, elegí RUC arriba.</span>' +
+            /* El documento son tres controles en una fila, asi que el error va
+               uno para los tres: decir "completá este campo" tres veces al lado
+               de la misma fila no aclara nada. */
+            '<p class="campo__error" id="e-doc" hidden></p>' +
           '</div>' +
           '<div class="campos-grid">' +
             campo('Nombre', 'nombre', 'text', true) +
@@ -583,6 +715,10 @@
               ? opcionEntrega('retiro', 'Retiro en nuestro local', 'Pasás a buscarlo', false)
               : '') +
           '</div>' +
+          /* El aviso de "esto no está en tu gimnasio" va acá, pegado a la
+             opción que lo provoca y no abajo del todo: la decisión que hay
+             que tomar es sobre la entrega. */
+          '<div data-aviso-stock hidden></div>' +
           htmlLocales +
           '<div class="campos-grid" data-campos-direccion style="margin-top:var(--space-4)">' +
             campo('Ciudad / Localidad', 'ciudad', 'text', true) +
@@ -628,7 +764,7 @@
           '<p class="cupon__ayuda">Si sos de un gimnasio con convenio, escribí el código del cartel.</p>' +
           '<div class="cupon__fila">' +
             '<input id="c-cupon" type="text" autocomplete="off" spellcheck="false" ' +
-                   'maxlength="32" placeholder="Código" data-cupon-codigo>' +
+                   'maxlength="32" placeholder="Código…" data-cupon-codigo>' +
             '<button type="button" class="cupon__btn" data-cupon-aplicar>Aplicar</button>' +
           '</div>' +
           '<p class="cupon__aviso" data-cupon-aviso role="status"></p>' +
@@ -650,7 +786,7 @@
         '</div>' +
         '<div data-resumen>' + resumen('gran-asuncion') + '</div>' +
 
-        '<p class="carrito__nota">El precio final se confirma por WhatsApp. Pedido <strong>' + numeroPedido + '</strong>.</p>' +
+        '<p class="carrito__nota" data-resumen-nota>' + textoNotaResumen() + '</p>' +
       '</aside>' +
       '</div>' +
     '</form>';
@@ -1339,8 +1475,15 @@
       boton.disabled = true;
       decir('Verificando…', true);
 
+      /* La base sobre la que corre el cupon. api/pedido.php la vuelve a
+         calcular con los items de verdad --es el numero que se cobra--; esta
+         es para que lo que se muestra coincida con eso. Ver
+         Carrito.baseDelCupon() y cupones_base_del_cupon(). */
+      var baseCupon = Carrito.baseDelCupon ? Carrito.baseDelCupon() : sub;
+
       fetch('api/cupon.php?codigo=' + encodeURIComponent(codigo) +
             '&subtotal=' + encodeURIComponent(String(sub)) +
+            '&base=' + encodeURIComponent(String(baseCupon)) +
             '&documento=' + encodeURIComponent(yo.documento) +
             '&email=' + encodeURIComponent(yo.email), { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
@@ -1367,9 +1510,28 @@
           input.value = d.codigo;
           input.disabled = true;
           boton.textContent = 'Quitar';
-          decir(cuponGym
-            ? 'Cupón de ' + cuponGym.gimnasio + ': ' + d.etiqueta + ' en productos. Elegí dónde lo recibís.'
-            : 'Cupón aplicado: ' + d.etiqueta + ' menos.', true);
+          /* QUE DECIRLE CUANDO HAY BLACK FRIDAY  ·  25/11/2026
+             -------------------------------------------------------------
+             Durante la promocion el cupon sigue sirviendo --registra de que
+             gimnasio es el socio y le habilita la entrega en el gimnasio--
+             pero no descuenta sobre lo que ya tiene el 25% adentro. Si el
+             cartel dijera "10% menos" y el total no bajara, el cliente
+             pensaria que el sitio esta roto.
+
+             Tres casos y tres frases:
+               nada afuera de la promo  -> el cupon no descuenta, se explica
+               una parte afuera         -> descuenta solo sobre esa parte
+               sin promo                -> lo de siempre */
+          var hayPromo = Datos.promoDePreciosVigente && Datos.promoDePreciosVigente();
+
+          decir(
+            hayPromo
+              ? 'Black Friday: tu cupón ' + d.codigo + ' registra tu gimnasio y te habilita ' +
+                'la entrega ahí con envío gratis. Durante la promoción no suma descuento.'
+              : (cuponGym
+                  ? 'Cupón de ' + cuponGym.gimnasio + ': ' + d.etiqueta + ' en productos. Elegí dónde lo recibís.'
+                  : 'Cupón aplicado: ' + d.etiqueta + ' menos.'),
+            true);
           repintar();
           /* Y SE GUARDA  ·  21/10/2026
              guardarFormulario() se dispara con 'input' y 'change', y aplicar un
@@ -1627,9 +1789,242 @@
 
     contResumen.innerHTML = resumen(entrega);
     actualizarPagos(entrega);
+    /* Cambió la entrega: si ahora es el gimnasio hay que preguntar qué hay
+       ahí, y si dejó de serlo hay que borrar el aviso anterior. */
+    revisarStockGimnasio();
     /* actualizarPagos puede haber cambiado cual medio queda elegido --si el
        que estaba se apago-- y de eso depende si el ultimo paso dice "se abre
        WhatsApp" o "confirmar mi pedido". */
+    repintarConfirmar();
+  }
+
+
+  /* ========================================================================
+     ¿ESTÁ EN EL GIMNASIO?  ·  28/11/2026
+     ------------------------------------------------------------------------
+     El 27/11 dos pedidos se llevaron las mismas 2 unidades de Flex Xplode
+     Grapefruit de CG Performance con cuatro minutos de diferencia. El
+     segundo cliente se enteró parado frente al stand.
+
+     Esto es la parte que AVISA. No decide nada: lo que vale es la misma
+     cuenta corriendo dentro de api/pedido.php, que además aparta las
+     unidades con el archivo trabado. Acá se pregunta para poder mostrarlo
+     mientras todavía se puede hacer algo.
+
+     CUÁNDO SE PREGUNTA. Al elegir "entrega en el gimnasio", al cambiar de
+     gimnasio, al cambiar un sabor desde el propio aviso, y otra vez al
+     apretar confirmar. El carrito no se puede editar en esta pantalla, así
+     que no hay más momentos.
+
+     SI NO SE SABE, NO SE AVISA. Sin respuesta, con el archivo viejo o con un
+     gimnasio que no figura, 'sabe' viene en false y acá no se muestra nada ni
+     se traba el botón. El servidor lo vuelve a mirar y, si tampoco puede,
+     el pedido entra marcado para revisar. Perder una venta porque no se pudo
+     leer un archivo sería peor que el problema que esto arregla.
+     ======================================================================== */
+  var stockGim     = null;    // última respuesta de api/stock-gimnasio.php
+  var stockEsperar = false;   // el cliente eligió esperar la reposición
+  var stockPedido  = 0;       // para descartar respuestas que llegan tarde
+
+  function gimnasioParaStock() {
+    if (entregaElegida() !== 'gimnasio') return '';
+    return (cuponGym && cuponGym.gimnasio) ? cuponGym.gimnasio : (miGimnasio || '');
+  }
+
+  /* Hay algo sin resolver: falta stock y el cliente todavía no eligió qué
+     hacer. Mientras sea true, el botón de confirmar no manda el pedido. */
+  function stockBloquea() {
+    return !!(stockGim && stockGim.sabe && stockGim.faltan &&
+              stockGim.faltan.length && !stockEsperar);
+  }
+
+  function revisarStockGimnasio(luego) {
+    var gim  = gimnasioParaStock();
+    var cont = form.querySelector('[data-aviso-stock]');
+
+    if (!gim) {
+      stockGim = null; stockEsperar = false;
+      if (cont) { cont.hidden = true; cont.textContent = ''; }
+      if (luego) luego();
+      return;
+    }
+
+    /* Cada pedido lleva número. Si el cliente cambia de entrega dos veces
+       seguidas, la respuesta de la primera puede llegar después de la
+       segunda y pintaría el aviso equivocado. */
+    var mio = ++stockPedido;
+
+    fetch('api/stock-gimnasio.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        gimnasio: gim,
+        items: items.map(function (it) {
+          /* El nombre lleva el sabor. Sin el, el aviso dice "no queda Whey
+             Protein Complex" cuando lo que no queda es el Doble Chocolate y
+             al lado se le esta ofreciendo la Vainilla: dos renglones que se
+             contradicen. */
+          return {
+            codigo:   it.variante || '',
+            nombre:   (it.producto ? it.producto.nombre : '') +
+                      (it.varianteTexto ? ' ' + it.varianteTexto : ''),
+            cantidad: it.cantidad
+          };
+        })
+      })
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (mio !== stockPedido) return;
+        stockGim = (d && d.ok) ? d : null;
+        /* Si ya no falta nada --cambió el sabor, o entró la reposición-- la
+           elección anterior no tiene sentido y se olvida. */
+        if (!stockGim || !stockGim.faltan || !stockGim.faltan.length) stockEsperar = false;
+        pintarAvisoStock();
+        if (luego) luego();
+      })
+      .catch(function () {
+        if (mio !== stockPedido) return;
+        stockGim = null;
+        pintarAvisoStock();
+        if (luego) luego();
+      });
+  }
+
+  /* Los otros sabores DEL MISMO PRODUCTO que sí están en ese gimnasio y
+     alcanzan para lo que pidió.
+
+     No hace falta el campo x_familia de Odoo: el sitio ya agrupa los sabores
+     como variantes de un producto, y el stock viaja por código de barras, que
+     es la misma llave. El caso real --Grapefruit a Naranja-- es exactamente
+     esto. */
+  function alternativasPara(codigo, cantidad) {
+    var stock = (stockGim && stockGim.stock) || {};
+    /* String() en los dos lados: un codigo de barras es todo digitos y
+       cualquier descuido del otro lado lo convierte en numero. Comparar con
+       === contra un numero no falla, no avisa y simplemente no ofrece nunca
+       otro sabor. */
+    var cod = String(codigo);
+    var it = null;
+    for (var i = 0; i < items.length; i++) {
+      if (String(items[i].variante) === cod) { it = items[i]; break; }
+    }
+    if (!it || !it.producto) return [];
+
+    return (Datos.variantes(it.producto.id) || []).filter(function (v) {
+      return v && v.codigo && String(v.codigo) !== cod &&
+             (Number(stock[v.codigo]) || 0) >= cantidad;
+    });
+  }
+
+  function cambiarSabor(codigoViejo, codigoNuevo) {
+    var it = null;
+    for (var i = 0; i < items.length; i++) {
+      if (String(items[i].variante) === String(codigoViejo)) { it = items[i]; break; }
+    }
+    if (!it || !it.producto) return;
+
+    Carrito.quitar(it.producto.id, it.variante);
+    Carrito.agregar(it.producto.id, it.cantidad, codigoNuevo);
+
+    /* 'items' se lee una sola vez al abrir el checkout, así que hay que
+       volver a leerlo: el resumen, el total y el propio control de stock se
+       arman con él. El precio puede cambiar con el sabor. */
+    items = Carrito.itemsDetallados();
+    contResumen.innerHTML = resumen(entregaElegida());
+    revisarStockGimnasio();
+  }
+
+  function pintarAvisoStock() {
+    var cont = form.querySelector('[data-aviso-stock]');
+    if (!cont) return;
+
+    cont.textContent = '';
+    var faltan = (stockGim && stockGim.sabe && stockGim.faltan) ? stockGim.faltan : [];
+    if (!faltan.length) { cont.hidden = true; repintarConfirmar(); return; }
+
+    cont.hidden = false;
+    cont.className = 'sinstock';
+    cont.setAttribute('role', 'alert');
+
+    /* Con nodos y no con innerHTML: el nombre del gimnasio y el del producto
+       vienen de Odoo, y eso no se pega como HTML. */
+    var gim = stockGim.gimnasio || 'tu gimnasio';
+
+    var h = document.createElement('p');
+    h.className = 'sinstock__t';
+    h.textContent = (faltan.length === 1)
+      ? ('En ' + gim + ' no queda ' + (faltan[0].nombre || 'uno de los productos'))
+      : ('En ' + gim + ' faltan ' + faltan.length + ' de los productos que pediste');
+    cont.appendChild(h);
+
+    faltan.forEach(function (f) {
+      var p = document.createElement('p');
+      p.className = 'sinstock__p';
+      p.textContent = (f.nombre || f.codigo) + ': pediste ' + f.pedidas +
+                      (f.libres > 0 ? (' y queda ' + f.libres) : ' y no queda ninguno');
+      cont.appendChild(p);
+
+      var alt = alternativasPara(f.codigo, f.pedidas);
+      if (!alt.length) return;
+
+      var p2 = document.createElement('p');
+      p2.className = 'sinstock__p';
+      p2.textContent = 'Para retirar hoy en ' + gim + ':';
+      cont.appendChild(p2);
+
+      alt.slice(0, 4).forEach(function (v) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'sinstock__btn';
+        b.textContent = Datos.etiquetaVariante(v) || v.codigo;
+        b.addEventListener('click', function () { cambiarSabor(f.codigo, v.codigo); });
+        cont.appendChild(b);
+      });
+    });
+
+    var pie = document.createElement('div');
+    pie.className = 'sinstock__pie';
+
+    var bEsperar = document.createElement('button');
+    bEsperar.type = 'button';
+    bEsperar.className = 'sinstock__btn';
+    bEsperar.textContent = 'Esperar la próxima reposición';
+    bEsperar.disabled = stockEsperar;
+    bEsperar.addEventListener('click', function () {
+      stockEsperar = true;
+      pintarAvisoStock();
+    });
+    pie.appendChild(bEsperar);
+
+    var bOtra = document.createElement('button');
+    bOtra.type = 'button';
+    bOtra.className = 'sinstock__btn';
+    bOtra.textContent = 'Cambiar la forma de entrega';
+    bOtra.addEventListener('click', function () {
+      var otra = form.querySelector('input[name="entrega"]:not([value="gimnasio"])');
+      if (otra) {
+        otra.checked = true;
+        alCambiarEntrega();
+        otra.focus();
+      }
+      var bloque = form.querySelector('[data-paso="entrega"]');
+      if (bloque) bloque.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+    pie.appendChild(bOtra);
+    cont.appendChild(pie);
+
+    if (stockEsperar) {
+      /* Se dice lo que de verdad va a pasar y nada más. "Te avisamos" sería
+         una promesa que nadie se comprometió a cumplir, igual que el aviso
+         del cupón: el pedido queda anotado y lo retira cuando llegue. */
+      var ok = document.createElement('p');
+      ok.className = 'sinstock__ok';
+      ok.textContent = 'Queda anotado: lo pagás ahora y lo retirás en ' + gim +
+                       ' cuando entre la próxima reposición.';
+      cont.appendChild(ok);
+    }
+
     repintarConfirmar();
   }
 
@@ -1743,6 +2138,24 @@
   function repintarConfirmar() {
     var hueco = form.querySelector('[data-confirmar-cuerpo]');
     if (hueco) hueco.innerHTML = bloqueConfirmar();
+
+    /* Los otros dos textos que dependen del medio de pago. Van aca y no en
+       el escuchador porque repintarConfirmar() ya se llama en los tres
+       momentos que importan: al armar la pantalla, al cambiar el medio y al
+       cambiar la entrega --que puede apagar el medio que estaba elegido--. */
+    var enc = form.querySelector('[data-pago-encabezado]');
+    if (enc) enc.innerHTML = textoEncabezadoPago();
+    var nota = form.querySelector('[data-resumen-nota]');
+    if (nota) nota.innerHTML = textoNotaResumen();
+
+    /* Con stock faltante sin resolver el botón queda apagado. El aviso de
+       arriba ya dice qué pasa y ofrece las tres salidas; dejarlo apretable
+       sería mandarlo contra un rechazo del servidor. */
+    var btn = hueco ? hueco.querySelector('button[type="submit"]') : null;
+    if (btn && stockBloquea()) {
+      btn.disabled = true;
+      btn.title = 'Elegí qué hacer con lo que no está en el gimnasio';
+    }
   }
   alCambiarEntrega();
   repintarConfirmar();
@@ -1789,6 +2202,15 @@
          explicito para que el puente no tenga que adivinar cual de los dos
          juegos de entregas vino, y para que un pedido viejo --sin este
          campo-- siga valiendo. */
+      /* Queda escrito que se le ofreció el cupón y eligió seguir. Lo lee
+         quien revisa el pedido: "no se le dijo" y "se le dijo y no quiso"
+         son dos cosas distintas. */
+      sinCuponAvisado: (datos.entrega === 'gimnasio' && !cuponPuesto) ? (sigueSinCupon ? 'si' : 'no') : '',
+      /* Que el cliente eligió esperar la reposición. El servidor no le cree
+         para saber si HAY --eso lo cuenta él-- pero sí para saber si al
+         cliente se le mostró el aviso y aun así quiso seguir. Sin esto, un
+         pedido de gimnasio al que le falta stock se rechaza. */
+      stockEspera: (datos.entrega === 'gimnasio' && stockEsperar) ? 'si' : '',
       entregaCupon: cuponGym ? datos.entrega : '',
       gimnasioCupon: cuponGym ? cuponGym.gimnasio : '',
       pago: idPago || '', pagoLabel: datos.pagoLabel,
@@ -2055,6 +2477,76 @@
   /* 'modo' vale '' en una compra normal y 'ya-pagado' cuando el cliente
      vuelve de Bancard con el pago aprobado. En ese caso el pedido ya esta
      guardado y avisado: lo unico que falta es pintarle el comprobante. */
+  /* EL AVISO DE CUPON FALTANTE  ·  25/11/2026
+     ----------------------------------------------------------------------
+     LO QUE PASO (pedido VIT-261124-8329): un socio de GTC-Fernando Zona Sur
+     retiró en su gimnasio y pagó el precio entero. Tenía 10% de descuento y
+     nadie se lo nombró. El convenio existe justamente para eso, y una venta
+     sin cupón además no comisiona para el gimnasio: pierden los dos.
+
+     POR QUE NO SE APLICA SOLO. Porque el cupón no es nuestro: es del
+     gimnasio, y lo que lo habilita es que la persona SEA socia. Ponérselo
+     por nosotros sería regalarle el descuento del gimnasio a cualquiera que
+     elija "entrega en el gimnasio", y encima le cargaría al gym una comisión
+     por una venta que no hizo. Se ofrece; lo pone la persona.
+
+     SE PUEDE SEGUIR SIN CUPON, y eso no es un detalle: alguien puede entrenar
+     ahí y no ser socio, o no tener el código a mano. Frenarle la compra sería
+     peor que el problema. Lo que no puede pasar es que nadie se lo haya
+     dicho. */
+  function faltaElCupon() {
+    return entregaElegida() === 'gimnasio' && !cuponPuesto && !sigueSinCupon;
+  }
+
+  function mostrarAvisoCupon() {
+    var caja = form.querySelector('[data-cupon]');
+    if (!caja) return;
+
+    var gym = miGimnasio || 'tu gimnasio';
+    var ya = caja.querySelector('[data-cupon-falta]');
+    if (!ya) {
+      ya = document.createElement('div');
+      ya.className = 'cupon__falta';
+      ya.setAttribute('data-cupon-falta', '');
+      ya.setAttribute('role', 'alert');
+      caja.appendChild(ya);
+    }
+
+    /* Se arma con nodos y no con innerHTML por el nombre del gimnasio, que
+       sale de datos cargados en el panel. */
+    ya.textContent = '';
+
+    var h = document.createElement('p');
+    h.className = 'cupon__falta__t';
+    h.textContent = 'Estás comprando en ' + gym + ' sin cupón';
+    ya.appendChild(h);
+
+    var p = document.createElement('p');
+    p.className = 'cupon__falta__p';
+    p.textContent = 'Si sos socio, escribí tu código acá arriba y te hacemos el '
+                  + 'descuento. Si no, podés seguir igual.';
+    ya.appendChild(p);
+
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cupon__falta__btn';
+    b.textContent = 'Seguir sin cupón';
+    b.addEventListener('click', function () {
+      sigueSinCupon = true;
+      ya.remove();
+      /* Se vuelve a mandar el formulario, no se llama a enviarPedido() a
+         mano: así se repiten las validaciones del navegador, que es lo que
+         haría el botón de siempre. */
+      if (typeof form.requestSubmit === 'function') form.requestSubmit();
+      else form.dispatchEvent(new Event('submit', { cancelable: true }));
+    });
+    ya.appendChild(b);
+
+    var campo = caja.querySelector('[data-cupon-codigo]');
+    caja.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (campo) { try { campo.focus({ preventScroll: true }); } catch (e) { campo.focus(); } }
+  }
+
   function enviarPedido(modo) {
     function val(n) {
       var el = form.querySelector('[name="' + n + '"]');
@@ -2440,9 +2932,120 @@
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
+  /* EL ERROR VA PEGADO AL CAMPO, NO EN UN GLOBO  ·  13/11/2026
+     ------------------------------------------------------------------------
+     Antes esto era reportValidity() y nada mas: el navegador abria un globo
+     gris sobre el primer campo malo y se cerraba solo a los pocos segundos.
+     Si el cliente miraba para otro lado, el globo ya no estaba y el boton
+     parecia no hacer nada.
+
+     Ahora se marcan TODOS los campos malos a la vez, cada uno con su mensaje
+     debajo, y se lleva el foco al primero. El mensaje se borra apenas el
+     cliente corrige ese campo.
+
+     LOS TEXTOS SON NUESTROS Y DICEN QUE HACER. Los del navegador vienen en el
+     idioma del navegador --un celular en ingles dice "Please fill out this
+     field"-- y no dicen como arreglarlo. Si aparece un caso que no previmos,
+     se usa el del navegador antes que dejar al cliente sin explicacion. */
+  function mensajeDeError(el) {
+    var v = el.validity;
+    if (v.valueMissing) {
+      return el.type === 'checkbox' || el.type === 'radio'
+        ? 'Elegí una opción para seguir.'
+        : 'Completá este campo para seguir.';
+    }
+    if (v.typeMismatch && el.type === 'email') return 'Escribí un correo válido, como nombre@correo.com';
+    if (v.typeMismatch && el.type === 'tel')   return 'Escribí un número de celular válido.';
+    if (v.tooShort)  return 'Te faltan caracteres: necesita al menos ' + el.minLength + '.';
+    if (v.tooLong)   return 'Es muy largo: hasta ' + el.maxLength + ' caracteres.';
+    if (v.patternMismatch) return 'Revisá el formato de este dato.';
+    return el.validationMessage;
+  }
+
+  /* El renglon de error se busca por el CONTENEDOR del campo, no por su
+     nombre. Dos motivos: el numero de documento no tiene name --viaja en un
+     hidden que se arma con el tipo y el DV-- y el documento son tres controles
+     que comparten un solo renglon. Por contenedor los dos casos salen solos. */
+  function renglonDe(el) {
+    var caja = el.closest('.campo, .campo-doble');
+    if (caja && caja.querySelector('.campo__error')) return caja.querySelector('.campo__error');
+    /* .campo-doble vive DENTRO de un .campo: si el renglon no esta en la fila,
+       se busca un escalon mas arriba antes de darse por vencido. */
+    caja = caja && caja.parentElement && caja.parentElement.closest('.campo');
+    return caja ? caja.querySelector('.campo__error') : null;
+  }
+
+  function limpiarError(el) {
+    el.removeAttribute('aria-invalid');
+    var p = renglonDe(el);
+    if (p) { p.textContent = ''; p.hidden = true; }
+  }
+
+  function marcarError(el) {
+    el.setAttribute('aria-invalid', 'true');
+    var p = renglonDe(el);
+    if (p) {
+      p.textContent = mensajeDeError(el);
+      p.hidden = false;
+      /* El campo queda apuntando a su propio mensaje: asi el lector de
+         pantalla lo lee junto con la etiqueta, y no como un texto suelto. */
+      el.setAttribute('aria-describedby', p.id);
+    }
+    return !!p;
+  }
+
+  /* Apenas lo corrige, se le saca la marca. No se espera a reenviar: dejar
+     un campo en rojo que ya esta bien es mentirle al que lo corrigio. */
+  form.addEventListener('input', function (e) {
+    var el = e.target;
+    if (el && el.name && el.checkValidity && el.checkValidity()) limpiarError(el);
+  });
+
   form.addEventListener('submit', function (e) {
     e.preventDefault();
-    if (!form.checkValidity()) { form.reportValidity(); return; }
+    if (!form.checkValidity()) {
+      var malos = form.querySelectorAll(':invalid');
+      var conMensaje = true;
+      for (var i = 0; i < malos.length; i++) {
+        if (!marcarError(malos[i])) conMensaje = false;
+      }
+      if (malos.length) {
+        malos[0].focus();
+        malos[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
+        /* Respaldo para los campos que no tienen renglon de error propio
+           --el documento, los radios de entrega y de pago--: ahi el globo
+           del navegador sigue siendo mejor que ningun aviso. */
+        if (!conMensaje) malos[0].reportValidity();
+      }
+      return;
+    }
+    /* El aviso del cupón va DESPUES de checkValidity(): si al formulario le
+       falta un dato, eso se arregla primero. Mostrar los dos avisos a la vez
+       sería pedirle dos cosas distintas en el mismo momento. */
+    if (faltaElCupon()) { mostrarAvisoCupon(); return; }
+
+    /* Y SE VUELVE A PREGUNTAR EL STOCK, ACÁ MISMO  ·  28/11/2026
+       --------------------------------------------------------------------
+       Entre que el cliente eligió el gimnasio y que apretó confirmar pueden
+       haber pasado diez minutos, y en el medio alguien más pudo llevarse la
+       última unidad.
+
+       Hace falta preguntarlo DE NUEVO y esperar la respuesta porque el envío
+       del pedido no espera a nadie: manda y pasa a la pantalla de gracias. Si
+       el servidor rechazara después, el cliente leería "gracias" por un
+       pedido que no existe. */
+    if (entregaElegida() === 'gimnasio') {
+      revisarStockGimnasio(function () {
+        if (stockBloquea()) {
+          var cont = form.querySelector('[data-aviso-stock]');
+          if (cont) cont.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          return;
+        }
+        enviarPedido();
+      });
+      return;
+    }
+
     enviarPedido();
   });
 
