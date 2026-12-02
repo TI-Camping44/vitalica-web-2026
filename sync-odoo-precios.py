@@ -39,7 +39,7 @@ import json
 import sys
 import re
 import xmlrpc.client
-from datetime import datetime
+from datetime import datetime, timezone
 
 # ============================================================================
 # 1) CONFIGURACIÓN
@@ -202,7 +202,7 @@ def leer_lista_precios(uid, modelos):
     if not listas:
         print(f'⚠ No encontré la lista de precios "{PRICELIST}". '
               'Se usará el precio de venta base de cada producto.')
-        return {}, None
+        return {}, None, {}, ''
     if len(listas) > 1:
         print(f'⚠ Hay {len(listas)} listas llamadas "{PRICELIST}". Uso la primera.')
     lista = listas[0]
@@ -212,15 +212,48 @@ def leer_lista_precios(uid, modelos):
         [[('pricelist_id', '=', lista['id'])]],
         {'fields': ['product_tmpl_id', 'product_id', 'fixed_price', 'compute_price',
                     'applied_on', 'min_quantity', 'date_start', 'date_end'],
-         'limit': 2000}
+         'limit': 2000,
+         # EL ORDEN LO DECIDE ODOO, NO EL AZAR  ·  25/11/2026
+         # Un producto puede tener dos reglas que le apliquen a la vez: la de
+         # siempre y la del Black Friday, que es la misma con fechas. Sin
+         # 'order', Odoo devuelve lo que quiere y el for de abajo pisaba el
+         # precio en cada vuelta, así que ganaba la ÚLTIMA leída —la más
+         # vieja—. El precio de la promoción no se veía nunca.
+         #
+         # Este es el mismo orden que usa Odoo para resolver qué regla manda
+         # (_order de product.pricelist.item): primero la más específica. Con
+         # el orden bien, la PRIMERA que aparece es la que gana, y por eso más
+         # abajo solo se asigna si el producto todavía no tiene precio.
+         'order': 'applied_on, min_quantity desc, categ_id desc, id desc'}
     )
 
-    hoy = datetime.now().strftime('%Y-%m-%d')
+    # FECHA Y HORA, EN UTC  ·  25/11/2026
+    # Esto comparaba solo el día. Con una promoción que arranca a una hora
+    # exacta eso se equivoca de los dos lados: la regla del Black Friday
+    # empieza el 27/11 11:00 UTC —las 08:00 de Paraguay— y comparando por día
+    # habría estado activa desde las 00:00 UTC, o sea desde las 20:00 del 26.
+    # Y termina el 01/12 02:59:59 UTC, así que por día habría seguido viva
+    # todo el 1 de diciembre.
+    #
+    # Odoo guarda date_start y date_end en UTC: de ahí el timezone.utc, porque
+    # datetime.now() a secas da la hora de esta computadora. El formato
+    # 'Y-m-d H:i:s' se puede comparar como texto porque está ordenado de lo
+    # más grande a lo más chico.
+    ahora = datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
     # Se indexa por product_tmpl_id porque los productos se leen de
     # 'product.template'. Odoo completa product_tmpl_id también en las reglas
     # que apuntan a una variante puntual, así que esta única clave cubre los
     # dos casos.
     precios, ignoradas = {}, 0
+    # EL PRECIO DE ANTES  ·  25/11/2026
+    # La regla sin fechas es el precio de siempre. Se guarda aparte para poder
+    # mostrarlo tachado al lado del precio de la promoción. Fuera de la
+    # promoción los dos valores coinciden y el sitio no tacha nada.
+    sin_fecha = {}
+    # Hasta cuando corre la promocion. Es el date_end mas lejano entre las
+    # reglas CON fecha que estan rigiendo ahora. Si no hay ninguna, queda
+    # vacio y el sitio no muestra cuenta regresiva.
+    promo_hasta = ''
 
     for it in items:
         # Solo reglas de PRECIO FIJO. Las de porcentaje o fórmula dependen de
@@ -232,22 +265,37 @@ def leer_lista_precios(uid, modelos):
         # Reglas por cantidad mínima mayor a 1 son precios mayoristas.
         if (it.get('min_quantity') or 0) > 1:
             continue
-        # Reglas vencidas o todavía no vigentes.
-        if it.get('date_start') and str(it['date_start'])[:10] > hoy:
-            continue
-        if it.get('date_end') and str(it['date_end'])[:10] < hoy:
+        tmpl = it.get('product_tmpl_id')
+        if not tmpl:
             continue
 
-        tmpl = it.get('product_tmpl_id')
-        if tmpl:
-            precios[tmpl[0]] = it.get('fixed_price') or 0
+        ini = str(it.get('date_start') or '')
+        fin = str(it.get('date_end') or '')
+        valor = it.get('fixed_price') or 0
+
+        # La regla sin fechas: el precio tachado.
+        if not ini and not fin and tmpl[0] not in sin_fecha:
+            sin_fecha[tmpl[0]] = valor
+
+        # Reglas vencidas o todavía no vigentes.
+        if ini and ini > ahora:
+            continue
+        if fin and fin < ahora:
+            continue
+
+        if fin and fin > promo_hasta:
+            promo_hasta = fin
+
+        # La primera que llega es la que manda: ver el comentario del 'order'.
+        if tmpl[0] not in precios:
+            precios[tmpl[0]] = valor
 
     if ignoradas:
         print(f'⚠ {ignoradas} reglas de la lista no son de precio fijo '
               '(porcentaje o fórmula) y no se aplicaron.')
 
     print(f'✓ Lista "{lista["name"]}": {len(precios)} precios fijos leídos.')
-    return precios, lista['name']
+    return precios, lista['name'], sin_fecha, promo_hasta
 
 
 def listar(productos):
@@ -266,13 +314,14 @@ def listar(productos):
           'código de barras (más estable: no cambia si renombran el producto).')
 
 
-def generar(productos, precios_lista=None):
+def generar(productos, precios_lista=None, precios_sin_fecha=None, promo_hasta=''):
     """Agrupa las variantes de Odoo por producto del sitio y escribe los precios."""
     if not MAPEO:
         sys.exit('✗ El diccionario MAPEO está vacío.\n'
                  '  Corré primero:  python3 sync-odoo-precios.py --listar')
 
     precios_lista = precios_lista or {}
+    precios_sin_fecha = precios_sin_fecha or {}
     por_ref = {str(p.get('default_code')): p for p in productos if p.get('default_code')}
     por_cb = {str(p.get('barcode')): p for p in productos if p.get('barcode')}
 
@@ -288,7 +337,14 @@ def generar(productos, precios_lista=None):
             return v, True
         return (p.get('list_price') or 0), False
 
+    def precio_antes_de(p):
+        """El precio de la regla sin fechas, o None si no tiene una propia."""
+        v = precios_sin_fecha.get(p.get('id'))
+        return v if v and v > 0 else None
+
     precios, desde, stock, detalle, faltantes, sin_regla = {}, {}, {}, {}, [], []
+    # Las tablas de la promoción. Vacías fuera de una promoción.
+    precios_antes, precio_var_antes, promo_productos = {}, {}, {}
     # Precio y stock por código de barras (una entrada por variante).
     precio_var, stock_var = {}, {}
 
@@ -314,6 +370,31 @@ def generar(productos, precios_lista=None):
         if any(not precio_de(p)[1] for p in con_precio):
             sin_regla.append(id_web)
         precios[id_web] = min(valores)
+
+        # EL TACHADO SE EMPAREJA CON LA VARIANTE QUE SE MUESTRA  ·  25/11/2026
+        # El precio de la tarjeta es el de la variante MÁS BARATA. El tachado
+        # tiene que ser el "antes" DE ESA MISMA variante, no el mínimo de
+        # todos los "antes": son dos productos distintos y mezclarlos da un
+        # descuento que no existe.
+        #
+        # Y es justo lo que pasa con Whey, Iso Plus, Pure Whey y Veggie: su
+        # variante más barata es un sachet, que NO entra al Black Friday. Esos
+        # productos no llevan tachado en la tarjeta --sería mentir sobre el
+        # sachet-- pero sí llevan la etiqueta, porque sus potes están en
+        # promoción. De eso se encarga promo_productos.
+        barato = con_precio[valores.index(min(valores))]
+        a_barato = precio_antes_de(barato)
+        if a_barato is not None and int(round(a_barato)) > precios[id_web]:
+            precios_antes[id_web] = int(round(a_barato))
+
+        # ¿Alguna variante de este producto está en promoción? Eso decide la
+        # etiqueta, que habla del producto y no de una presentación.
+        for p in con_precio:
+            a = precio_antes_de(p)
+            v = precio_de(p)[0]
+            if a is not None and v and int(round(a)) > int(round(v)):
+                promo_productos[id_web] = int(round((1 - (v / a)) * 100))
+                break
         # "Desde" solo si las variantes tienen precios distintos entre sí.
         desde[id_web] = len(set(valores)) > 1
         stock[id_web] = int(sum(p.get('qty_available') or 0 for p in encontrados))
@@ -333,6 +414,9 @@ def generar(productos, precios_lista=None):
             v, _ = precio_de(p)
             if v and v > 0:
                 precio_var[cb] = int(round(v))
+                a = precio_antes_de(p)
+                if a is not None and int(round(a)) > int(round(v)):
+                    precio_var_antes[cb] = int(round(a))
             stock_var[cb] = int(p.get('qty_available') or 0)
 
     sello = datetime.now().strftime('%d/%m/%Y %H:%M')
@@ -355,7 +439,20 @@ def generar(productos, precios_lista=None):
         '    window.VITALICA_PRECIOS_VARIANTE = '
         + json.dumps(precio_var, indent=6, ensure_ascii=False) + ';\n'
         '    window.VITALICA_STOCK_VARIANTE = '
-        + json.dumps(stock_var, indent=6, ensure_ascii=False) + ';'
+        + json.dumps(stock_var, indent=6, ensure_ascii=False) + ';\n'
+        # Las dos tablas del precio tachado. Van al final para no mover nada
+        # de lo que el sitio ya venía leyendo.
+        '    window.VITALICA_PRECIOS_ANTES = '
+        + json.dumps(precios_antes, indent=6, ensure_ascii=False) + ';\n'
+        '    window.VITALICA_PRECIOS_ANTES_VARIANTE = '
+        + json.dumps(precio_var_antes, indent=6, ensure_ascii=False) + ';\n'
+        '    window.VITALICA_PROMO_PRODUCTOS = '
+        + json.dumps(promo_productos, indent=6, ensure_ascii=False) + ';\n'
+        # Odoo guarda las fechas en UTC. Se publica con la Z puesta para que
+        # el navegador la lea bien este donde este el que mira la pagina.
+        '    window.VITALICA_PROMO_HASTA = '
+        + json.dumps((promo_hasta.replace(' ', 'T') + 'Z') if promo_hasta else '',
+                     ensure_ascii=False) + ';'
     )
 
     escribir_js(cuerpo)
@@ -451,8 +548,8 @@ def escribir_html(cuerpo):
 if __name__ == '__main__':
     uid, modelos = conectar()
     productos = leer_productos(uid, modelos)
-    precios_lista, nombre_lista = leer_lista_precios(uid, modelos)
+    precios_lista, nombre_lista, precios_sin_fecha, promo_hasta = leer_lista_precios(uid, modelos)
     if '--listar' in sys.argv:
         listar(productos)
     else:
-        generar(productos, precios_lista)
+        generar(productos, precios_lista, precios_sin_fecha, promo_hasta)

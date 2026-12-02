@@ -169,38 +169,85 @@ function leer_lista_precios(array $c, int $uid): array {
 
     if (!$listas) {
         avisar('AVISO: no encontré la lista "' . $c['pricelist'] . '". Se usa el precio base.');
-        return [[], null];
+        return [[], null, [], ''];
     }
     $lista = $listas[0];
 
+    /* EL ORDEN LO DECIDE ODOO, NO EL AZAR  ·  25/11/2026
+       -----------------------------------------------------------------
+       Un producto puede tener DOS reglas que le apliquen a la vez: la de
+       siempre y la del Black Friday, que es la misma con fechas. Sin
+       'order', Odoo devuelve lo que quiere y el foreach de abajo pisaba el
+       precio una y otra vez, asi que ganaba la ULTIMA leida --la mas
+       vieja--. Resultado: el precio de BF no se veia nunca.
+
+       Este es el mismo orden que usa Odoo para resolver que regla manda
+       (_order de product.pricelist.item): primero la mas especifica. Con el
+       orden correcto, la PRIMERA que aparece es la que gana, y por eso mas
+       abajo solo se asigna si el producto todavia no tiene precio. */
     $items = odoo_ejecutar($c, $uid, 'product.pricelist.item', 'search_read',
         [[['pricelist_id', '=', $lista['id']]]],
         ['fields' => ['product_tmpl_id', 'fixed_price', 'compute_price',
-                      'min_quantity', 'date_start', 'date_end'], 'limit' => 2000]);
+                      'min_quantity', 'date_start', 'date_end'],
+         'limit' => 2000,
+         'order' => 'applied_on, min_quantity desc, categ_id desc, id desc']);
 
-    $hoy = date('Y-m-d');
-    $precios = [];
+    /* FECHA Y HORA, EN UTC  ·  25/11/2026
+       -----------------------------------------------------------------
+       Esto comparaba solo el dia. Con una promocion que arranca a una hora
+       exacta eso se equivoca de los dos lados: la regla del BF empieza el
+       27/11 11:00 UTC --08:00 de Paraguay-- y comparando por dia habria
+       estado activa desde las 00:00 UTC, o sea desde las 20:00 del 26. Y
+       termina el 01/12 02:59:59 UTC, asi que por dia habria seguido viva
+       todo el 1 de diciembre.
+
+       Odoo guarda date_start y date_end en UTC, de ahi el gmdate: date()
+       daria la hora de este servidor, que no es la misma. El formato
+       'Y-m-d H:i:s' se puede comparar como texto porque esta ordenado de lo
+       mas grande a lo mas chico. */
+    $ahora = gmdate('Y-m-d H:i:s');
+    $precios  = [];   // el que rige AHORA (durante el BF, el del BF)
+    $sinFecha = [];   // el de la regla sin fechas: el precio tachado
+    /* Hasta cuando corre la promocion: el date_end mas lejano entre las
+       reglas CON fecha que estan rigiendo ahora. Vacio si no hay ninguna. */
+    $promoHasta = '';
     $ignoradas = 0;
 
     foreach ($items as $it) {
         if (($it['compute_price'] ?? '') !== 'fixed') { $ignoradas++; continue; }
         if ((float)($it['min_quantity'] ?? 0) > 1) continue;          // mayorista
-        $ini = $it['date_start'] ?? '';
-        $fin = $it['date_end'] ?? '';
-        if ($ini && substr((string)$ini, 0, 10) > $hoy) continue;      // todavía no rige
-        if ($fin && substr((string)$fin, 0, 10) < $hoy) continue;      // vencida
 
         $tmpl = $it['product_tmpl_id'] ?? null;
-        if (is_array($tmpl) && isset($tmpl[0])) {
-            $precios[(int)$tmpl[0]] = (float)($it['fixed_price'] ?? 0);
+        if (!is_array($tmpl) || !isset($tmpl[0])) continue;
+        $id    = (int)$tmpl[0];
+        $valor = (float)($it['fixed_price'] ?? 0);
+
+        $ini = (string)($it['date_start'] ?? '');
+        $fin = (string)($it['date_end']   ?? '');
+
+        /* EL PRECIO DE ANTES  ·  25/11/2026
+           La regla sin fechas es el precio de siempre. Se guarda aparte
+           para poder mostrarlo tachado al lado del precio del BF. Fuera de
+           la promocion los dos valores coinciden, y el sitio no tacha nada
+           cuando son iguales. */
+        if ($ini === '' && $fin === '' && !isset($sinFecha[$id])) {
+            $sinFecha[$id] = $valor;
         }
+
+        if ($ini !== '' && $ini > $ahora) continue;      // todavía no rige
+        if ($fin !== '' && $fin < $ahora) continue;      // vencida
+
+        if ($fin !== '' && $fin > $promoHasta) $promoHasta = $fin;
+
+        // La primera que llega es la que manda: ver el comentario del 'order'.
+        if (!isset($precios[$id])) $precios[$id] = $valor;
     }
 
     if ($ignoradas) {
         avisar('AVISO: ' . $ignoradas . ' reglas no son de precio fijo y no se aplicaron.');
     }
     avisar('Lista "' . $lista['name'] . '": ' . count($precios) . ' precios fijos.');
-    return [$precios, $lista['name']];
+    return [$precios, $lista['name'], $sinFecha, $promoHasta];
 }
 
 
@@ -228,7 +275,7 @@ try {
     avisar('Conectado a Odoo (uid ' . $uid . ').');
     $productos = leer_productos($c, $uid);
     avisar(count($productos) . ' productos vendibles leídos.');
-    [$preciosLista, ] = leer_lista_precios($c, $uid);
+    [$preciosLista, , $preciosSinFecha, $promoHasta] = leer_lista_precios($c, $uid);
 } catch (Throwable $e) {
     morir('Odoo: ' . $e->getMessage());
 }
@@ -247,7 +294,14 @@ $precioDe = function (array $p) use ($preciosLista): array {
     return [(float)($p['list_price'] ?? 0), false];
 };
 
+/* El precio sin fechas de un producto, o null si no tiene regla propia. */
+$precioAntesDe = function (array $p) use ($preciosSinFecha): ?float {
+    $v = $preciosSinFecha[(int)$p['id']] ?? null;
+    return $v > 0 ? (float)$v : null;
+};
+
 $precios = $desde = $stock = $precioVar = $stockVar = [];
+$preciosAntes = $precioVarAntes = $promoProductos = [];
 $faltantes = [];
 
 foreach ($mapeo as $idWeb => $refs) {
@@ -267,6 +321,34 @@ foreach ($mapeo as $idWeb => $refs) {
     foreach ($conPrecio as $p) { [$v, ] = $precioDe($p); $valores[] = (int)round($v); }
 
     $precios[$idWeb] = min($valores);
+
+    /* EL TACHADO SE EMPAREJA CON LA VARIANTE QUE SE MUESTRA  ·  25/11/2026
+       El precio de la tarjeta es el de la variante MAS BARATA. El tachado
+       tiene que ser el "antes" DE ESA MISMA variante, no el minimo de todos
+       los "antes": son dos productos distintos y mezclarlos da un descuento
+       que no existe.
+
+       Pasa de verdad con Whey, Iso Plus, Pure Whey y Veggie: su variante mas
+       barata es un sachet, que NO entra al Black Friday. Esos productos no
+       llevan tachado en la tarjeta --seria mentir sobre el sachet-- pero si
+       llevan la etiqueta, porque sus potes estan en promocion. De eso se
+       encarga $promoProductos. */
+    $iBarato = array_search(min($valores), $valores, true);
+    $aBarato = $precioAntesDe($conPrecio[$iBarato]);
+    if ($aBarato !== null && (int)round($aBarato) > $precios[$idWeb]) {
+        $preciosAntes[$idWeb] = (int)round($aBarato);
+    }
+
+    /* Alguna variante en promocion? Eso decide la etiqueta, que habla del
+       producto y no de una presentacion. */
+    foreach ($conPrecio as $p) {
+        $a = $precioAntesDe($p);
+        [$v, ] = $precioDe($p);
+        if ($a !== null && $v > 0 && (int)round($a) > (int)round($v)) {
+            $promoProductos[$idWeb] = (int)round((1 - ($v / $a)) * 100);
+            break;
+        }
+    }
     // "Desde" solo si las variantes tienen precios distintos entre sí: así el
     // sitio no dice "Desde" cuando en realidad hay un solo precio.
     $desde[$idWeb]   = count(array_unique($valores)) > 1;
@@ -282,6 +364,10 @@ foreach ($mapeo as $idWeb => $refs) {
         if ($cb === '') continue;
         [$v, ] = $precioDe($p);
         if ($v > 0) $precioVar[$cb] = (int)round($v);
+        $a = $precioAntesDe($p);
+        if ($v > 0 && $a !== null && (int)round($a) > (int)round($v)) {
+            $precioVarAntes[$cb] = (int)round($a);
+        }
         $stockVar[$cb] = (int)($p['qty_available'] ?? 0);
     }
 }
@@ -314,7 +400,17 @@ $cuerpo = rtrim($cuerpo) . ' ' . como_json($precios) . ";\n"
         . 'window.VITALICA_PRECIO_DESDE = ' . como_json($desde) . ";\n"
         . 'window.VITALICA_STOCK = ' . como_json($stock) . ";\n"
         . 'window.VITALICA_PRECIOS_VARIANTE = ' . como_json($precioVar) . ";\n"
-        . 'window.VITALICA_STOCK_VARIANTE = ' . como_json($stockVar) . ";\n";
+        . 'window.VITALICA_STOCK_VARIANTE = ' . como_json($stockVar) . ";\n"
+        /* Las dos tablas del precio tachado. Vacias fuera de una promocion.
+           Se agregan al final para no mover nada de lo que ya leia el sitio. */
+        . 'window.VITALICA_PRECIOS_ANTES = ' . como_json($preciosAntes) . ";\n"
+        . 'window.VITALICA_PRECIOS_ANTES_VARIANTE = ' . como_json($precioVarAntes) . ";\n"
+        . 'window.VITALICA_PROMO_PRODUCTOS = ' . como_json($promoProductos) . ";\n"
+        /* Odoo guarda las fechas en UTC. Se publica con la Z puesta para que
+           el navegador la lea bien este donde este el que mira la pagina. */
+        . 'window.VITALICA_PROMO_HASTA = '
+        . json_encode($promoHasta !== '' ? str_replace(' ', 'T', $promoHasta) . 'Z' : '')
+        . ";\n";
 
 // Se escribe primero a un temporal y recién ahí se reemplaza: si el proceso se
 // corta a la mitad, el sitio se queda con el precios.js anterior —viejo pero
