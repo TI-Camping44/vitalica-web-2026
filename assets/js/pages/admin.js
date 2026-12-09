@@ -252,6 +252,86 @@
     '</div>';
   }
 
+  /* ==========================================================================
+     LA FRANJA DE LO QUE SE VENCIÓ  ·  09/12/2026
+     --------------------------------------------------------------------------
+     Qué problema resuelve: el 30/11 se sacó Black Friday de los pop-ups y la
+     diapositiva del carrusel quedó. Nadie la vio durante nueve días porque en
+     el panel no había nada que dijera "esto es de una campaña que terminó".
+
+     QUÉ AVISA, Y QUÉ NO
+     --------------------------------------------------------------------------
+     Avisa de dos cosas, las dos ciertas y verificables:
+
+       · lo que YA SE APAGÓ y sigue cargado  (hasta < hoy)
+       · lo que SE APAGA EN LOS PRÓXIMOS DÍAS (para que no sorprenda)
+
+     NO avisa de "esto no tiene fecha de fin", que fue la primera idea. La
+     mayoría del contenido del sitio no la tiene y no la necesita --las tres
+     diapositivas de siempre, los anuncios fijos--, así que esa franja estaría
+     prendida todos los días diciendo lo mismo. Un aviso que está siempre es un
+     aviso que nadie lee, y así es exactamente como llegamos acá.
+     ========================================================================== */
+  var AVISO_PRONTO_DIAS = 7;
+
+  function hoyPanel() {
+    return (typeof Datos !== 'undefined' && Datos.hoyISO)
+      ? Datos.hoyISO()
+      : new Date().toISOString().slice(0, 10);
+  }
+
+  function enDias(iso, dias) {
+    var d = new Date(iso + 'T00:00:00');
+    d.setDate(d.getDate() + dias);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function diaBonito(iso) {
+    var p = String(iso || '').split('-');
+    return p.length === 3 ? (p[2] + '/' + p[1]) : iso;
+  }
+
+  function franjaVencidos(slides, pops, anuncios) {
+    var hoy = hoyPanel();
+    var tope = enDias(hoy, AVISO_PRONTO_DIAS);
+    var apagados = [], proximos = [];
+
+    function mirar(cosa, donde, nombre, hasta, prendido) {
+      if (!hasta || !prendido) return;
+      var txt = donde + ' · <strong>' + escTxt(nombre || 'sin título') + '</strong>';
+      if (hasta < hoy)       apagados.push(txt + ' (se apagó el ' + diaBonito(hasta) + ')');
+      else if (hasta <= tope) proximos.push(txt + ' (se apaga el ' + diaBonito(hasta) + ')');
+    }
+
+    (slides || []).forEach(function (s) {
+      mirar(s, 'Diapositiva del carrusel', s.titulo || s.eyebrow, s.hasta, true);
+    });
+    /* Un pop-up apagado a mano no es noticia: alguien ya decidió. Solo se
+       miran los que están prendidos y vencidos, que es el caso raro. */
+    (pops || []).forEach(function (p) {
+      mirar(p, 'Pop-up', p.titulo || p.etiqueta, p.hasta, p.activo !== false && p.activo !== 'no');
+    });
+    (anuncios || []).forEach(function (a) {
+      mirar(a, 'Mensaje de la barra', a.texto, a.hasta, true);
+    });
+
+    if (!apagados.length && !proximos.length) return '';
+
+    var h = '<div class="admin-aviso admin-aviso--vencido">';
+    if (apagados.length) {
+      h += '<strong>Esto ya no se está mostrando en el sitio:</strong>' +
+           '<ul class="admin-aviso__lista"><li>' + apagados.join('</li><li>') + '</li></ul>' +
+           '<span class="admin-hint">Se apagó solo por su fecha. Si no lo vas a usar de ' +
+           'nuevo, podés quitarlo; si lo dejás, no molesta.</span>';
+    }
+    if (proximos.length) {
+      h += (apagados.length ? '<br>' : '') +
+           '<strong>Y esto se apaga pronto:</strong>' +
+           '<ul class="admin-aviso__lista"><li>' + proximos.join('</li><li>') + '</li></ul>';
+    }
+    return h + '</div>';
+  }
+
   /* --- Un mensaje de la barra de anuncios, con fechas --- */
   function filaAnuncio(a) {
     a = (typeof a === 'string') ? { texto: a } : (a || {});
@@ -1662,6 +1742,10 @@
             'para descartarlos y volver a ver lo que está publicado.' +
           '</div>'
         : '') +
+      /* Abajo del aviso de borrador: primero "lo tuyo no se ve", después "esto
+         dejó de verse". Las dos hablan de lo mismo --qué está en el sitio y
+         qué no-- y conviene leerlas en ese orden. */
+      franjaVencidos(slides, pops, C.anuncios) +
       /* ---- VISTA EN VIVO ---------------------------------------------
          El sitio al lado del formulario, actualizándose solo mientras se
          escribe. Es lo que convierte "publico y cruzo los dedos" en "lo veo

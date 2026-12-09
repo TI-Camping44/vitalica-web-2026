@@ -2244,6 +2244,14 @@ p { color: var(--color-tinta); }
 .admin-import { cursor: pointer; }
 
 .admin-aviso--borrador { background: #FBECEB; border-color: #E8B4B0; color: #7a2b25; }
+
+/* LO QUE SE VENCIÓ  ·  09/12/2026
+   Ámbar y no rojo: el de borrador avisa de algo que está mal AHORA --nadie ve
+   tus cambios--; este cuenta algo que ya pasó y que como mucho hay que
+   ordenar. Dos urgencias distintas no pueden tener el mismo color. */
+.admin-aviso--vencido { background: #FDF1E7; border-color: #F0C9A6; color: #8A4412; }
+.admin-aviso__lista { margin: 6px 0 0; padding-left: 18px; }
+.admin-aviso__lista li { margin: 2px 0; }
 .admin-aviso {
   max-width: 920px; margin: var(--space-5) auto 0;
   background: #FEF6E9; border: 1px solid #F3D9A9; color: #6b4e16;

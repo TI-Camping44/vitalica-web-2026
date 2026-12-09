@@ -34,7 +34,7 @@ sesion_exigir_admin();
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@700;800&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="assets/css/styles.css?v=226">
+  <link rel="stylesheet" href="assets/css/styles.css?v=229">
 </head>
 <body class="admin-body">
 
@@ -133,7 +133,7 @@ sesion_exigir_admin();
   <!-- NUEVO: las fotos de la ficha estilo BPN, para poder editarlas -->
   <script src="assets/js/data-fotos-ficha.js?v=226"></script>
   <script src="assets/js/data-fotos-ficha-panel.js?v=226"></script>
-  <script src="assets/js/pages/admin.js?v=228"></script>
+  <script src="assets/js/pages/admin.js?v=229"></script>
 
 </body>
 </html>
