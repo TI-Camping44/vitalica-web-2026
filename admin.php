@@ -34,7 +34,7 @@ sesion_exigir_admin();
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@700;800&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="assets/css/styles.css?v=207">
+  <link rel="stylesheet" href="assets/css/styles.css?v=226">
 </head>
 <body class="admin-body">
 
@@ -109,16 +109,31 @@ sesion_exigir_admin();
   <script>window.VITALICA_ADMIN_AUTORIZADO = true;</script>
 
   <!-- data.js trae los valores actuales (ya con overrides aplicados). admin.js edita y guarda. -->
-  <!-- Lo publicado, para que el panel arranque mostrando el estado real del sitio. -->
-  <script src="assets/js/data-overrides.js?v=207"></script>
-  <script src="assets/js/data.js?v=207"></script>
+  <!-- Lo publicado, para que el panel arranque mostrando el estado real del sitio.
+
+       EL NUMERO ES LA FECHA DEL ARCHIVO, NO LA VERSION DEL SITIO  ·  27/11/2026
+       ------------------------------------------------------------------------
+       Con ?v=226 fijo, el navegador se guardaba este archivo y no lo volvia a
+       pedir. Resultado: cuando marketing publicaba algo, Facu seguia viendo lo
+       de antes y creia que el panel no habia guardado. Lo venia resolviendo
+       entrando en incognito, que es tapar el agujero en vez de cerrarlo.
+
+       Publicar reescribe data-overrides.js, asi que su fecha cambia, y con
+       ella esta direccion: el navegador se ve obligado a pedirlo de nuevo.
+       Entre publicacion y publicacion lo sigue cacheando, que es lo correcto.
+
+       El @ y el valor de respaldo son a proposito: si el archivo no existiera
+       --instalacion nueva, sin nada publicado-- filemtime avisa y rompe la
+       pagina. Mejor cargar algo que no cargar el panel. -->
+  <script src="assets/js/data-overrides.js?v=<?php echo @filemtime(__DIR__ . '/assets/js/data-overrides.js') ?: '225'; ?>"></script>
+  <script src="assets/js/data.js?v=226"></script>
   <!-- Las fichas tecnicas y las precauciones viven en su propio archivo.
        El panel no lo cargaba, asi que esas dos secciones salian vacias. -->
-  <script src="assets/js/data-fichas.js?v=207"></script>
+  <script src="assets/js/data-fichas.js?v=226"></script>
   <!-- NUEVO: las fotos de la ficha estilo BPN, para poder editarlas -->
-  <script src="assets/js/data-fotos-ficha.js?v=208"></script>
-  <script src="assets/js/data-fotos-ficha-panel.js?v=209"></script>
-  <script src="assets/js/pages/admin.js?v=207"></script>
+  <script src="assets/js/data-fotos-ficha.js?v=226"></script>
+  <script src="assets/js/data-fotos-ficha-panel.js?v=226"></script>
+  <script src="assets/js/pages/admin.js?v=228"></script>
 
 </body>
 </html>

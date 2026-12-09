@@ -134,7 +134,7 @@
     var id = 'im_' + path.replace(/[^a-z0-9]/gi, '_');
     return '<div class="admin-campo admin-img"><span class="admin-campo__label">' + label + '</span>' +
       '<div class="admin-img__row">' +
-        '<img class="admin-img__preview" src="' + escAttr(val) + '" alt="" data-prev="' + id + '">' +
+        '<img class="admin-img__preview" src="' + escAttr(val) + '" alt="" width="90" height="90" loading="lazy" data-prev="' + id + '">' +
         '<div class="admin-img__ctrl">' +
           '<input type="file" accept="image/*" class="admin-file" data-file="' + id + '">' +
           '<span class="admin-hint">' + hint + '</span>' +
@@ -177,7 +177,7 @@
     var id = 'imx_' + (++contadorImg);
     return '<div class="admin-campo admin-img"><span class="admin-campo__label">' + label + '</span>' +
       '<div class="admin-img__row">' +
-        '<img class="admin-img__preview" src="' + escAttr(val) + '" alt="" data-prev="' + id + '">' +
+        '<img class="admin-img__preview" src="' + escAttr(val) + '" alt="" width="90" height="90" loading="lazy" data-prev="' + id + '">' +
         '<div class="admin-img__ctrl">' +
           '<input type="file" accept="image/*" class="admin-file" data-file="' + id + '">' +
           '<span class="admin-hint">' + hint + '</span>' +
@@ -232,7 +232,23 @@
         '<label class="admin-campo"><span class="admin-campo__label">Botón 2 — destino</span>' +
           '<input type="text" class="s-c2h" value="' + escAttr(c2.href) + '" placeholder="sobre.html"></label>' +
       '</div>' +
-      '<span class="admin-hint">Dejá los dos botones vacíos si el slide no lleva botones.</span>' +
+      /* CUÁNDO SE MUESTRA  ·  09/12/2026
+         ------------------------------------------------------------------
+         Los pop-ups y los mensajes de la barra ya tenían fechas; el carrusel
+         no. Por eso el banner de Black Friday siguió en la portada nueve días
+         después de que terminara: el pop-up se apagó solo el 01/12 --tenía
+         'hasta'-- y la diapositiva se quedó esperando que alguien se
+         acordara de sacarla a mano. Nadie se acordó.
+
+         Vacías = la diapositiva es fija, que es lo normal. */
+      '<div class="admin-dos">' +
+        '<label class="admin-campo"><span class="admin-campo__label">Se muestra desde</span>' +
+          '<input type="date" class="s-desde" value="' + escAttr(s.desde) + '"></label>' +
+        '<label class="admin-campo"><span class="admin-campo__label">Se apaga el</span>' +
+          '<input type="date" class="s-hasta" value="' + escAttr(s.hasta) + '"></label>' +
+      '</div>' +
+      '<span class="admin-hint">Dejá los dos botones vacíos si el slide no lleva botones. ' +
+        'Si es una campaña con fecha, cargá cuándo se apaga y se retira sola.</span>' +
     '</div>';
   }
 
@@ -291,6 +307,120 @@
   }
 
   /* --- Un producto del catálogo --- */
+  /* Una de las tres tarjetas de "¿Qué hace por vos?".
+     El ícono va en un campo escondido: no se edita, pero tiene que volver
+     igual al publicar o la tarjeta pierde su dibujo. */
+  function tarjetaBeneficio(n, b) {
+    b = b || {};
+    return '<div class="admin-benef">' +
+      '<input type="hidden" class="d-ben' + n + 'i" value="' + escAttr(b.icono || 'escudo') + '">' +
+      '<label class="admin-campo"><span class="admin-campo__label">Tarjeta ' + n + ' · título</span>' +
+        '<input type="text" class="d-ben' + n + 't" value="' + escAttr(b.titulo) + '" ' +
+        'placeholder="Grado farmacéutico"></label>' +
+      '<label class="admin-campo"><span class="admin-campo__label">Tarjeta ' + n + ' · texto</span>' +
+        '<textarea class="d-ben' + n + 'x" rows="2">' + escTxt(b.texto) + '</textarea></label>' +
+    '</div>';
+  }
+
+  /* TODAS LAS VARIANTES DEL CATALOGO, PARA ELEGIR UNA.
+     ----------------------------------------------------------------------
+     La tarjeta de sabor no se escribe a mano: se elige una variante que ya
+     existe, y de ahi salen solos el producto, el sabor y el codigo de
+     barras. Asi no se puede crear una tarjeta que apunte a un codigo que no
+     esta en el catalogo --que es como se rompe en silencio: conSaboresAparte()
+     la saltea y nadie entiende por que no aparece--.
+
+     Solo variantes CON sabor. Una presentacion suelta ("700 g") no es un
+     sabor y no tendria sentido como tarjeta propia. */
+  function variantesDelCatalogo() {
+    var out = [];
+    var prods = (typeof VITALICA_PRODUCTOS !== 'undefined') ? VITALICA_PRODUCTOS : [];
+    prods.forEach(function (p) {
+      var vs = [];
+      try { vs = Datos.variantes(p.id) || []; } catch (e) { vs = []; }
+      vs.forEach(function (v) {
+        if (!v || !v.codigo || !v.sabor) return;
+        out.push({ codigo: String(v.codigo), producto: p.id, nombreProd: p.nombre,
+                   sabor: String(v.sabor), tamano: String(v.tamano || '') });
+      });
+    });
+    return out;
+  }
+
+  /* UNA TARJETA DE SABOR  ·  pedido de Martin, 17/11/2026
+     ----------------------------------------------------------------------
+     La tarjeta del catalogo que muestra UN sabor aparte de su producto. Hoy
+     la usa el Whey Chocolate Dubai. Existe desde el 12/10 pero vivia en
+     data.js: para cambiarle una palabra habia que tocar el codigo, y Martin
+     pidio poder ajustarla ellos.
+
+     Lo que se edita es lo que se VE en la tarjeta: la foto, el titulo y el
+     renglon de abajo. Lo que apunta a donde --producto, sabor y codigo-- sale
+     entero del selector de arriba, de una sola vez, porque los tres tienen
+     que ser coherentes entre si o la tarjeta no se dibuja.
+
+     El enlace no se edita y no hace falta: lo arma conSaboresAparte() con el
+     producto y el sabor elegidos, asi que siempre abre la ficha correcta con
+     ese sabor ya puesto. Un campo de enlace a mano seria una forma mas de
+     mandar a alguien a un 404. */
+  function filaSaborAparte(s) {
+    s = s || {};
+    var cod = String(s.codigo || '');
+    var lista = variantesDelCatalogo();
+
+    /* Si la tarjeta apunta a una variante que ya no esta en el catalogo
+       --un sabor discontinuado-- se agrega igual como opcion. Sacarla del
+       selector la cambiaria sola por la primera de la lista al publicar:
+       marketing abriria el panel, tocaria otra cosa y la tarjeta terminaria
+       apuntando a un sabor que nadie eligio. */
+    var conocida = lista.filter(function (v) { return v.codigo === cod; })[0];
+    if (cod && !conocida) {
+      lista = lista.concat([{
+        codigo: cod, producto: String(s.producto || ''),
+        nombreProd: nombreProducto(s.producto || '') || 'Producto que ya no esta',
+        sabor: String(s.sabor || 'Sabor discontinuado'), tamano: ''
+      }]);
+    }
+
+    // Agrupadas por producto, que es como se buscan.
+    var orden = [], porProd = {};
+    lista.forEach(function (v) {
+      if (!porProd[v.producto]) { porProd[v.producto] = []; orden.push(v); }
+      porProd[v.producto].push(v);
+    });
+    var opciones = orden.map(function (cab) {
+      return '<optgroup label="' + escAttr(cab.nombreProd) + '">' +
+        porProd[cab.producto].map(function (v) {
+          return '<option value="' + escAttr(v.codigo) + '"' +
+                 ' data-prod="' + escAttr(v.producto) + '"' +
+                 ' data-sabor="' + escAttr(v.sabor) + '"' +
+                 (v.codigo === cod ? ' selected' : '') + '>' +
+                 escTxt(v.sabor + (v.tamano ? ' \u00b7 ' + v.tamano : '')) +
+                 '</option>';
+        }).join('') + '</optgroup>';
+    }).join('');
+
+    return '<div class="admin-grupo admin-saborap">' +
+      barraFila(escTxt(s.nombre || s.sabor || 'Tarjeta de sabor'), 'data-del-saborap') +
+      '<label class="admin-campo"><span class="admin-campo__label">\u00bfQu\u00e9 sabor es?</span>' +
+        '<select class="sa-codigo">' + opciones + '</select>' +
+        '<span class="admin-hint">De ac\u00e1 salen solos el precio, el stock y el enlace: ' +
+        'la tarjeta abre la ficha de ese producto con ese sabor ya elegido.</span></label>' +
+      '<label class="admin-campo"><span class="admin-campo__label">T\u00edtulo de la tarjeta</span>' +
+        '<input type="text" class="sa-nombre" value="' + escAttr(s.nombre) + '" ' +
+        'placeholder="Whey Chocolate Dubai">' +
+        '<span class="admin-hint">Vac\u00edo = el nombre del producto m\u00e1s el sabor. ' +
+        'Conviene escribirlo corto, para que no quede igual a la otra tarjeta del mismo producto.</span></label>' +
+      '<label class="admin-campo"><span class="admin-campo__label">Texto corto</span>' +
+        '<textarea class="sa-resumen" rows="2">' + escTxt(s.resumen) + '</textarea>' +
+        '<span class="admin-hint">Un rengl\u00f3n. Hoy el dise\u00f1o de la grilla no lo muestra, ' +
+        'pero se guarda y se usa en el buscador del sitio.</span></label>' +
+      fImgLibre('Foto de la tarjeta', 'sa-imagen', s.imagen || '',
+        'Cuadrada. Al elegirla vas a poder recortarla. Vac\u00eda = la foto del envase de ese sabor.',
+        '1000x1000') +
+    '</div>';
+  }
+
   function filaProducto(p) {
     p = p || {};
     var cats = (typeof VITALICA_CATEGORIAS !== 'undefined' ? VITALICA_CATEGORIAS : []);
@@ -331,6 +461,31 @@
         '<textarea class="d-modo" rows="2">' + escTxt(p.modoDeUso) + '</textarea></label>' +
       fImgLibre('Foto', 'd-imagen', p.imagen,
         'Cuadrada. Al elegirla vas a poder recortarla.', '1000x1000') +
+
+      /* LAS TRES TARJETAS DE "¿QUÉ HACE POR VOS?"  ·  16/11/2026
+         ------------------------------------------------------------------
+         Estaban escritas en data.js y marketing dependía de IT para cambiar
+         una palabra. Lo pidió Martín el 16/11.
+
+         Son TRES fijas, ni más ni menos, porque así está hecha la grilla en
+         las dos fichas: la de siempre dibuja una tarjeta por beneficio en
+         una grilla de tres, y la nueva les pone una foto cuadrada a cada
+         una --y hay exactamente tres casillas de foto en "Fotos de la ficha
+         nueva"--. Un cuarto beneficio quedaría sin foto y descolgado.
+
+         EL ÍCONO NO SE EDITA pero viaja escondido con la tarjeta. Son siete
+         dibujos fijos del sitio y no vale la pena un selector por tarjeta;
+         lo que sí importa es no perderlo al publicar. */
+      '<div class="admin-sublista">' +
+        '<h4 class="admin-sublista__t">¿Qué hace por vos? (las 3 tarjetas)</h4>' +
+        '<p class="admin-hint">Las tres tarjetas con ícono que van debajo de la foto, ' +
+        'en la ficha del producto. En los productos con la ficha nueva, el ícono lo ' +
+        'reemplaza la foto que cargás en «Fotos de la ficha nueva».</p>' +
+        tarjetaBeneficio(1, (p.beneficios || [])[0]) +
+        tarjetaBeneficio(2, (p.beneficios || [])[1]) +
+        tarjetaBeneficio(3, (p.beneficios || [])[2]) +
+      '</div>' +
+
       '<div class="admin-sublista">' +
         '<h4 class="admin-sublista__t">Sabores y tamaños</h4>' +
         '<p class="admin-hint">El <b>código de barras</b> es con lo que Odoo manda el precio y el stock de ' +
@@ -362,6 +517,36 @@
      a la vez, nunca en el carrito ni en el checkout— no se exponen acá a
      propósito: no son decisiones de campaña, son decisiones de no arruinar
      una compra en curso. */
+  /* LAS PAGINAS DONDE PUEDE APARECER UN AVISO  ·  27/11/2026
+     --------------------------------------------------------------------
+     Antes esto era un casillero de texto libre donde habia que escribir
+     "index.html, productos.html" de memoria. Un nombre mal escrito no da
+     error: el aviso simplemente no aparece nunca, y no hay forma de darse
+     cuenta mirando el panel.
+
+     El valor que se guarda no cambia --sigue siendo la lista de archivos--
+     asi que las campanas ya publicadas siguen funcionando igual.
+
+     El carrito y el checkout no estan a proposito: popups.js nunca muestra
+     un aviso ahi, y ofrecerlos seria prometer algo que no pasa. */
+  var PAGINAS_AVISO = [
+    ['index.html', 'Inicio'],
+    ['productos.html', 'Catálogo'],
+    ['producto.html', 'Ficha de producto'],
+    ['guia.html', 'Guía de uso'],
+    ['guia-creatina.html', 'Guía · Creatina'],
+    ['guia-pre-entrenos.html', 'Guía · Pre-entrenos'],
+    ['guia-proteina-suero.html', 'Guía · Proteína de suero'],
+    ['noticias.html', 'Noticias'],
+    ['nota.html', 'Nota (detalle)'],
+    ['sobre.html', 'Quiénes somos'],
+    ['contacto.html', 'Contacto'],
+    ['cuenta.html', 'Mi cuenta'],
+    ['terminos.html', 'Términos'],
+    ['privacidad.html', 'Privacidad'],
+    ['trabaja-con-nosotros.html', 'Trabajá con nosotros']
+  ];
+
   function filaPopup(p) {
     p = p || { activo: false, segundos: 6, repetirDias: 7, cta: {}, cta2: {}, paginas: [] };
     var c1 = p.cta || {}, c2 = p.cta2 || {};
@@ -370,6 +555,19 @@
        «ficha» la imagen es una banda apaisada arriba del texto; en «placa»
        es el fondo de un aviso casi cuadrado. Recortar una a la medida de la
        otra deja franjas o corta la mitad del motivo. */
+    /* LA FECHA DEL RELOJ, EN HORA DE ACA  ·  27/11/2026
+       Se guarda en UTC --igual que el aviso automatico del Black Friday--
+       pero el casillero se escribe y se lee en hora local, que es como
+       piensa quien lo carga: "termina el lunes a las 23:59". */
+    var cuentaLocal = '';
+    if (p.cuenta) {
+      var fc = new Date(p.cuenta);
+      if (!isNaN(fc.getTime())) {
+        var dd2 = function (n) { return (n < 10 ? '0' : '') + n; };
+        cuentaLocal = fc.getFullYear() + '-' + dd2(fc.getMonth() + 1) + '-' + dd2(fc.getDate()) +
+                      'T' + dd2(fc.getHours()) + ':' + dd2(fc.getMinutes());
+      }
+    }
     var esPlaca = p.estilo === 'placa';
     var esImagen = p.estilo === 'imagen';
     /* En modo imagen NO hay recorte: la placa se muestra entera porque dice
@@ -440,10 +638,47 @@
       '</div>' +
       '<span class="admin-hint">Vacías = sin límite. <b>Poner «Se apaga el» es lo que evita que un sorteo ' +
       'siga invitando a participar después de sorteado</b>, sin depender de que alguien se acuerde de apagarlo.</span>' +
-      '<label class="admin-campo"><span class="admin-campo__label">¿En qué páginas?</span>' +
-        '<input type="text" class="o-paginas" value="' + escAttr(pags) + '" placeholder="index.html, productos.html">' +
-        '<span class="admin-hint">Separadas por coma. <b>Vacío = en todas.</b> Nunca se muestra en el carrito ' +
-        'ni en el checkout: interrumpir a alguien que ya está comprando es la forma más cara de ganar un clic.</span></label>' +
+      /* EL RELOJ Y LA PIEL  ·  27/11/2026
+         popups.js ya sabía hacer las dos cosas: las usaba el aviso de Black
+         Friday, que lo arma el código. Faltaba que el panel las preguntara,
+         así que marketing no podía hacer uno igual sin pedírselo a TI. */
+      '<div class="admin-dos">' +
+        '<label class="admin-campo"><span class="admin-campo__label">Cuenta regresiva hasta</span>' +
+          '<input type="datetime-local" class="o-cuenta" value="' + escAttr(cuentaLocal) + '">' +
+          '<span class="admin-hint">Vacío = sin reloj. Si ponés fecha y hora, el aviso muestra ' +
+          '«Termina en 2d 14:03:12» y se va descontando solo. Al llegar a cero el reloj desaparece. ' +
+          '<b>Es solo el reloj:</b> para que el aviso deje de mostrarse, poné también «Se apaga el».</span></label>' +
+        '<label class="admin-campo"><span class="admin-campo__label">Aspecto</span>' +
+          '<select class="o-clase">' +
+            '<option value=""' + (p.clase === 'bf' ? '' : ' selected') + '>Normal</option>' +
+            '<option value="bf"' + (p.clase === 'bf' ? ' selected' : '') + '>Black Friday — fondo negro y naranja</option>' +
+          '</select>' +
+          '<span class="admin-hint">«Black Friday» pinta el aviso de negro con el naranja de la marca ' +
+          'y agranda el reloj. Para una promo fuerte. En «Normal» manda la foto.</span></label>' +
+      '</div>' +
+      '<div class="admin-campo"><span class="admin-campo__label">¿En qué páginas?</span>' +
+        '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:.35rem .9rem;margin:.35rem 0 .2rem">' +
+          (function () {
+            var elegidas = (p.paginas || []).slice();
+            var conocidas = PAGINAS_AVISO.map(function (x) { return x[0]; });
+            /* Una pagina guardada que ya no esta en la lista --porque se
+               renombro o la escribieron a mano-- se muestra igual y tildada.
+               Sacarla en silencio le apagaria el aviso a alguien sin avisar. */
+            var extra = elegidas.filter(function (a) { return conocidas.indexOf(a) === -1; })
+                                .map(function (a) { return [a, a]; });
+            return PAGINAS_AVISO.concat(extra).map(function (x) {
+              var marcada = elegidas.indexOf(x[0]) !== -1;
+              return '<label class="admin-check" style="margin:0">' +
+                       '<input type="checkbox" class="o-pag" value="' + escAttr(x[0]) + '"' +
+                       (marcada ? ' checked' : '') + '> ' + escTxt(x[1]) +
+                     '</label>';
+            }).join('');
+          })() +
+        '</div>' +
+        '<span class="admin-hint"><b>Ninguna tildada = en todas.</b> Tildá solo si querés que el aviso ' +
+        'aparezca nada más en esas páginas. El carrito y el checkout no están en la lista a propósito: ' +
+        'ahí nunca se muestra un aviso, porque interrumpir a alguien que ya está comprando es la forma ' +
+        'más cara de ganar un clic.</span></div>' +
       '<label class="admin-campo admin-check"><input type="checkbox" class="o-unavez"' + (p.soloUnaVez ? ' checked' : '') + '>' +
         ' Mostrarlo una sola vez por persona</label>' +
       '<label class="admin-campo admin-check"><input type="checkbox" class="o-notoco"' + (p.noRepetirSiToco ? ' checked' : '') + '>' +
@@ -580,15 +815,66 @@
      viendo como siempre aunque tenga todas las fotos cargadas. Es a
      proposito: marketing sube las fotos cuando las tiene y prende la ficha
      nueva cuando el boceto esta aprobado, que son dos momentos distintos. */
+  /* EL AVISO DEL ENCABEZADO, CALCULADO UNA SOLA VEZ Y EN UN SOLO LUGAR.
+     ----------------------------------------------------------------------
+     Lo usan el dibujado inicial y el refresco en vivo. Si estuviera escrito
+     dos veces, el dia que cambie el texto va a cambiar en uno de los dos y
+     el panel va a decir cosas distintas segun si recargaste o no. */
+  function avisoDeFicha(ben, bloque, ent) {
+    var falta = [ben[0], ben[1], ben[2], bloque].filter(function (x) { return !x; }).length;
+    var txt = falta ? 'faltan ' + falta + ' de 4 fotos' : 'las 4 fotos cargadas';
+    var cuantas = ent.filter(Boolean).length;
+    if (cuantas) {
+      txt += cuantas >= 3
+        ? ' · entrenamiento propio'
+        : ' · entrenamiento: ' + cuantas + ' de 3 · todavía no se muestra';
+    }
+    return ' · ' + txt;
+  }
+
+  /* EL CONTADOR SE MUEVE MIENTRAS SE CARGAN LAS FOTOS.
+     ----------------------------------------------------------------------
+     Antes se calculaba al dibujar el panel y no se movia mas: alguien subia
+     la tercera foto y el encabezado seguia diciendo "faltan 2" hasta
+     recargar. Con las de entrenamiento molesta mas todavia, porque el aviso
+     de "todavía no se muestra" es justamente lo que hay que mirar para saber
+     si ya se puede prender la ficha.
+
+     Solo se reescribe el <span> del aviso, no la fila entera: redibujarla
+     borraria lo que la persona este escribiendo en otro campo. */
+  function refrescarAvisoFicha(row) {
+    if (!row) return;
+    var sp = row.querySelector('.admin-fila__barra .admin-hint');
+    if (!sp) return;
+    function v(c) { var e = row.querySelector(c); return e ? (e.value || '').trim() : ''; }
+    sp.textContent = avisoDeFicha(
+      [v('.ff-ben1'), v('.ff-ben2'), v('.ff-ben3')],
+      v('.ff-bloque'),
+      [v('.ff-ent1'), v('.ff-ent2'), v('.ff-ent3')]);
+  }
+
   function filaFotosFicha(id, f, activa) {
     f = f || {};
     var ben = Array.isArray(f.beneficios) ? f.beneficios : [];
     var ico = Array.isArray(f.iconos) ? f.iconos : [];
-    var falta = [ben[0], ben[1], ben[2], f.bloque].filter(function (x) { return !x; }).length;
+    /* CUANTAS FOTOS DE ENTRENAMIENTO PROPIAS TIENE.
+       -------------------------------------------------------------------
+       Va en el encabezado, al lado del contador de las otras cuatro, porque
+       es la pregunta que se hace quien sube fotos: "¿ya se ve o todavía no?".
+       Sin fotos propias no se avisa nada: ese es el estado normal y quiere
+       decir que el producto usa las de su categoría, que es correcto. */
+    /* Se leen de f.entreno SIN filtrar: si la foto 2 está vacía y la 3 no,
+       cada una tiene que seguir en su casilla. Filtrar correría la 3 al
+       lugar de la 2 y al guardar quedarían cambiadas de orden. */
+    var entCrudo = Array.isArray(f.entreno) ? f.entreno : [];
+    function entSrc(i) { return (entCrudo[i] && entCrudo[i].src) || ''; }
+    function entAlt(i) { return (entCrudo[i] && entCrudo[i].alt) || ''; }
+
+    var aviso = avisoDeFicha(ben, f.bloque, [entSrc(0), entSrc(1), entSrc(2)]);
     return '<div class="admin-grupo admin-fotosficha">' +
       '<div class="admin-fila__barra"><h3 class="admin-grupo__t">' +
-        escTxt(nombreProducto(id)) + '<span class="admin-hint"> · ' +
-        (falta ? 'faltan ' + falta + ' de 4 fotos' : 'las 4 fotos cargadas') + '</span></h3></div>' +
+        escTxt(nombreProducto(id)) + '<span class="admin-hint">' +
+        escTxt(aviso) + '</span></h3></div>' +
       '<input type="hidden" class="ff-id" value="' + escAttr(id) + '">' +
       '<label class="admin-campo admin-campo--check">' +
         '<input type="checkbox" class="ff-activa"' + (activa ? ' checked' : '') + '> ' +
@@ -624,6 +910,32 @@
       fImgLibre('Ícono 2', 'ff-ico2', ico[1] || '', '') +
       fImgLibre('Ícono 3', 'ff-ico3', ico[2] || '', '') +
       fImgLibre('Ícono 4', 'ff-ico4', ico[3] || '', '') +
+
+      /* LAS FOTOS DE "PARA TU ENTRENAMIENTO", DE ESTE PRODUCTO  ·  16/11/2026
+         ------------------------------------------------------------------
+         Hasta hoy esta franja salía por categoría, así que las cinco
+         proteínas de Construcción muscular mostraban las mismas tres fotos.
+         producto-bpn.js ya sabía usar las del producto (fotos.entreno); lo
+         que faltaba era que el panel las guardara. Lo pidió Martín el 16/11
+         para Isolate 95, Amino EAA Xplode y L-Glutamine.
+
+         VACÍO NO ES UN ERROR: significa "usá las de mi categoría", que es lo
+         que hacen hoy Whey y Veggie y lo que va a seguir haciendo la mayoría.
+         Por eso las tres no son obligatorias. */
+      '<h4 class="admin-grupo__t">Fotos de "Para tu entrenamiento", solo de este producto</h4>' +
+      '<p class="admin-hint">Opcional. Si las dejás vacías, el producto muestra las tres ' +
+      'fotos de su categoría, como hasta ahora. Si cargás alguna, usa las suyas ' +
+      '—y hasta que no estén las tres, la franja no aparece.</p>' +
+      fImgLibre('Entrenamiento 1', 'ff-ent1', entSrc(0), 'Vertical, 800x1200.') +
+      '<label class="admin-campo"><span class="admin-campo__label">Qué se ve en la foto 1</span>' +
+        '<input type="text" class="ff-enta1" value="' + escAttr(entAlt(0)) + '" placeholder="Mujer haciendo sentadilla con barra en el gimnasio">' +
+        '<span class="admin-hint">Lo lee quien usa lector de pantalla y lo usa Google.</span></label>' +
+      fImgLibre('Entrenamiento 2', 'ff-ent2', entSrc(1), 'Vertical, 800x1200.') +
+      '<label class="admin-campo"><span class="admin-campo__label">Qué se ve en la foto 2</span>' +
+        '<input type="text" class="ff-enta2" value="' + escAttr(entAlt(1)) + '"></label>' +
+      fImgLibre('Entrenamiento 3', 'ff-ent3', entSrc(2), 'Vertical, 800x1200.') +
+      '<label class="admin-campo"><span class="admin-campo__label">Qué se ve en la foto 3</span>' +
+        '<input type="text" class="ff-enta3" value="' + escAttr(entAlt(2)) + '"></label>' +
     '</div>';
   }
 
@@ -654,6 +966,50 @@
     '</div>';
   }
 
+  /* QUE PRODUCTOS TODAVIA NO TIENEN GUIA.
+     ----------------------------------------------------------------------
+     Se mira el DOM y no VITALICA_GUIAS, porque dentro del panel la verdad
+     es lo que hay en pantalla: una guia recien agregada y todavia sin
+     publicar ya ocupa su producto, y una que se acaba de quitar lo libera.
+     Leer la variable daria la foto de como estaba al abrir el panel. */
+  function productosSinGuia() {
+    var usados = {};
+    app.querySelectorAll('.admin-guia .g-id').forEach(function (e) {
+      usados[(e.value || '').trim()] = true;
+    });
+    return (typeof VITALICA_PRODUCTOS !== 'undefined' ? VITALICA_PRODUCTOS : [])
+      .filter(function (p) { return !usados[p.id]; });
+  }
+
+  function selectorDeGuiaNueva() {
+    return '<div class="admin-agregar-fila" data-guia-nueva>' +
+             opcionesDeGuiaNueva() +
+           '</div>';
+  }
+
+  /* El interior del selector se vuelve a dibujar cada vez que se agrega o se
+     quita una guia, asi la lista nunca ofrece un producto que ya tiene. */
+  function opcionesDeGuiaNueva() {
+    var libres = productosSinGuia();
+    if (!libres.length) {
+      return '<p class="admin-hint">Todos los productos del catálogo ya tienen guía.</p>';
+    }
+    return '<label class="admin-campo admin-campo--enlinea">' +
+             '<span class="admin-campo__label">Producto sin guía</span>' +
+             '<select class="g-nueva">' +
+               libres.map(function (p) {
+                 return '<option value="' + escAttr(p.id) + '">' + escTxt(p.nombre) + '</option>';
+               }).join('') +
+             '</select>' +
+           '</label>' +
+           botonAgregar('data-add-guia', 'Agregar guía');
+  }
+
+  function refrescarSelectorDeGuia() {
+    var caja = app.querySelector('[data-guia-nueva]');
+    if (caja) caja.innerHTML = opcionesDeGuiaNueva();
+  }
+
   /* --- La guia de un producto (la pagina "como se toma") --- */
   function filaGuia(id, g) {
     g = g || {};
@@ -672,6 +1028,86 @@
       fLista('Preguntas frecuentes', 'g-faqs', paresALineas(g.faqs, 'q', 'a'),
              'Un renglón por pregunta, con barra: <code>¿Engorda? | No por sí sola.</code>') +
     '</div>';
+  }
+
+  /* --- UNA TARJETA DE "GUIA DE USO" DEL HOME  ·  16/11/2026 -------------
+     Las tres tarjetas de "Cómo y por qué usar cada suplemento", abajo del
+     home, que también son las que se ven en guia.html. Estaban escritas a
+     mano en data.js: cambiar un título o una foto era pedirle a IT que tocara
+     el código. Era lo único de esa parte del home que no se podía editar.
+
+     EL ENLACE NO ES UN CAMPO LIBRE POR GUSTO. Cada tarjeta lleva a una página
+     que tiene que existir en el sitio; si apunta a una que no está, el
+     visitante llega a un 404. Por eso es una lista con las que hay, no un
+     casillero donde escribir cualquier cosa. Una guía nueva es una página
+     nueva, y eso sigue siendo trabajo de IT. */
+  function filaArticulo(a) {
+    a = a || {};
+    var paginas = paginasDeGuia();
+    var archivo = String(a.archivo || '');
+    /* Si la tarjeta apunta a una página que ya no está en la lista, se le
+       agrega igual como opción: perderla en silencio sería peor que
+       mostrarla y que se note. */
+    if (archivo && paginas.indexOf(archivo) === -1) paginas = paginas.concat([archivo]);
+
+    var acentos = [
+      ['naranja', 'Naranja'],
+      ['navy',    'Azul'],
+      ['mixto',   'Negro y azul']
+    ];
+    return '<div class="admin-grupo admin-articulo">' +
+      barraFila(escTxt(a.titulo || 'Tarjeta nueva'), 'data-del-articulo') +
+      '<label class="admin-campo"><span class="admin-campo__label">Título</span>' +
+        '<input type="text" class="ar-titulo" value="' + escAttr(a.titulo) + '" ' +
+        'placeholder="Creatina: cómo tomarla y por qué funciona (sin mitos)"></label>' +
+      '<label class="admin-campo"><span class="admin-campo__label">Resumen</span>' +
+        '<textarea class="ar-resumen" rows="2">' + escTxt(a.resumen) + '</textarea>' +
+        '<span class="admin-hint">Dos renglones. Es lo que decide si alguien entra.</span></label>' +
+      '<div class="admin-dos">' +
+        '<label class="admin-campo"><span class="admin-campo__label">Etiqueta</span>' +
+          '<input type="text" class="ar-tema" value="' + escAttr(a.tema) + '" placeholder="Fuerza">' +
+          '<span class="admin-hint">La palabra que va sobre la portada de color.</span></label>' +
+        '<label class="admin-campo"><span class="admin-campo__label">Minutos de lectura</span>' +
+          '<input type="number" class="ar-leemin" min="1" max="60" value="' +
+          escAttr(a.leeMin || 5) + '"></label>' +
+      '</div>' +
+      '<div class="admin-dos">' +
+        '<label class="admin-campo"><span class="admin-campo__label">A qué página lleva</span>' +
+          '<select class="ar-archivo">' +
+            paginas.map(function (p) {
+              return '<option value="' + escAttr(p) + '"' +
+                     (p === archivo ? ' selected' : '') + '>' + escTxt(p) + '</option>';
+            }).join('') +
+          '</select>' +
+          '<span class="admin-hint">Solo páginas que ya existen. Una guía nueva la tiene que crear IT.</span></label>' +
+        '<label class="admin-campo"><span class="admin-campo__label">Color de la portada</span>' +
+          '<select class="ar-acento">' +
+            acentos.map(function (c) {
+              return '<option value="' + c[0] + '"' +
+                     (String(a.acento || 'naranja') === c[0] ? ' selected' : '') + '>' + c[1] + '</option>';
+            }).join('') +
+          '</select></label>' +
+      '</div>' +
+      '<label class="admin-campo"><span class="admin-campo__label">Fecha</span>' +
+        '<input type="date" class="ar-fecha" value="' + escAttr(a.fecha) + '">' +
+        '<span class="admin-hint">Ordena las guías en el buscador del sitio. No se muestra en la tarjeta.</span></label>' +
+      fImgLibre('Foto', 'ar-foto', a.foto || '',
+                'Apaisada, 900x600. Hoy el diseño tapa la foto con el color de la portada: ' +
+                'se guarda igual, para cuando se muestre.') +
+      '<input type="hidden" class="ar-id" value="' + escAttr(a.id) + '">' +
+    '</div>';
+  }
+
+  /* Las páginas de guía que existen en el sitio. Salen de las tarjetas que ya
+     hay, no de una lista escrita acá: el día que IT suba una guía nueva y la
+     agregue a data.js, aparece sola en el selector. */
+  function paginasDeGuia() {
+    var vistas = {}, salida = [];
+    (typeof VITALICA_ARTICULOS !== 'undefined' ? VITALICA_ARTICULOS : []).forEach(function (a) {
+      var f = String(a.archivo || '').trim();
+      if (f && !vistas[f]) { vistas[f] = true; salida.push(f); }
+    });
+    return salida;
   }
 
   /* --- Las fotos extra de una presentacion (la tira bajo la foto grande) --- */
@@ -775,7 +1211,7 @@
         '<input type="text" class="t-ciudad" value="' + escAttr(t.ciudad) + '" placeholder="Ciudad (opcional)">' +
       '</div>' +
       '<div class="admin-tienda__logo">' +
-        '<img class="admin-img__preview admin-img__preview--logo" src="' + escAttr(t.logo) + '" alt="" data-prev="' + id + '">' +
+        '<img class="admin-img__preview admin-img__preview--logo" src="' + escAttr(t.logo) + '" alt="" width="190" height="56" loading="lazy" data-prev="' + id + '">' +
         '<input type="file" accept="image/*" class="admin-file" data-file="' + id + '">' +
         '<span class="admin-hint">PNG con fondo transparente · el logo del comercio, no una foto del local</span>' +
       '</div>' +
@@ -789,13 +1225,25 @@
   /* ---------- Render del panel ---------- */
   function renderPanel() {
     var C = VITALICA_CONFIG, marca = C.marca || {}, wa = C.whatsapp || {}, redes = C.redes || {}, envio = C.envio || {};
+    var aspecto = C.aspecto || {};
 
     var secciones = '';
 
     // Marca / logos
     secciones += seccion('🖼️ Marca / Logos',
       fImg('Logo Vitalica', 'config.marca.logoVitalica', marca.logoVitalica, 'PNG con fondo transparente · ~600×160 px') +
-      fImg('Logo Olimp (va en el footer oscuro)', 'config.marca.logoOlimp', marca.logoOlimp, 'PNG blanco con fondo transparente · ~400×120 px'),
+      fImg('Logo Olimp (va en el footer oscuro)', 'config.marca.logoOlimp', marca.logoOlimp, 'PNG blanco con fondo transparente · ~400×120 px') +
+
+      /* El interruptor de la tira de "Quiénes somos". Lo pidió Martín el
+         17/11. Va en esta sección porque es la tira de marca, no una foto de
+         producto ni una sección editable de texto. */
+      fSelect('Tira de fotos de "Quiénes somos"', 'config.aspecto.tiraMarca',
+              String(aspecto.tiraMarca || 'color'),
+              [{ valor: 'color', texto: 'A color' },
+               { valor: 'byn',   texto: 'Blanco y negro' }],
+              'Las tres fotos grandes de la página <strong>Quiénes somos</strong>, ' +
+              'arriba de «Sin Atajos». Los archivos están a color: esto decide ' +
+              'solamente cómo se muestran.'),
       true, 'marca');
 
     // Menú
@@ -856,10 +1304,27 @@
       fTexto('TikTok (URL)', 'config.redes.tiktok', redes.tiktok) +
       fTexto('Facebook (URL)', 'config.redes.facebook', redes.facebook), false, 'redes');
 
-    // Envíos
+    /* EL COSTO DE ENVIO YA NO SE EDITA ACA  ·  28/11/2026
+       --------------------------------------------------------------------
+       Era un casillero mas, y por eso se desincronizo sin que nadie se diera
+       cuenta: el codigo decia 30.000 desde el 30/10 y lo publicado seguia en
+       25.000. Lo publicado gana, asi que el sitio cobro 25.000 durante un
+       mes. Son 5.000 por pedido con envio a Gran Asuncion.
+
+       No alcanzaba con corregir el numero: mientras siguiera editable aca,
+       cualquiera lo vuelve a cambiar y nadie se entera. Ahora vive en el
+       codigo --data.js y el respaldo de api/pedido.php-- y cambiarlo exige un
+       despliegue, que deja rastro.
+
+       Se deja la seccion con el valor a la vista, sin casillero: esconderla
+       del todo haria que alguien la busque, no la encuentre y termine
+       preguntando donde se cambia. */
     secciones += seccion('🚚 Costos de envío (Gs.)',
-      fNum('Gran Asunción', 'config.envio.granAsuncion', envio.granAsuncion, 'Monto en guaraníes (ej. 25000).') +
-      fNum('Interior', 'config.envio.interior', envio.interior, 'Monto en guaraníes (ej. 40000).'));
+      '<p class="admin-nota">Gran Asunción <b>Gs. ' + gsMostrar(envio.granAsuncion) + '</b> · ' +
+      'Interior <b>Gs. ' + gsMostrar(envio.interior) + '</b></p>' +
+      '<span class="admin-hint">Estos montos <b>ya no se editan desde el panel</b>. ' +
+      'Se cambian en el código, y por eso queda constancia de quién y cuándo. ' +
+      'Si hay que modificarlos, pedíselo a Facundo.</span>');
 
     // Gimnasios con convenio
     secciones += seccion('🏋️ Gimnasios con convenio',
@@ -997,6 +1462,21 @@
       '</div>';
     }).join('');
 
+    /* LAS TARJETAS DE SABOR. Van pegadas al catalogo porque son tarjetas de
+       la grilla de productos, no una seccion del home: quien viene a cambiar
+       una foto de producto las espera aca al lado. */
+    var sapar = (typeof VITALICA_SABORES_APARTE !== 'undefined' &&
+                 Array.isArray(VITALICA_SABORES_APARTE)) ? VITALICA_SABORES_APARTE : [];
+    var saparHTML = '<p class="admin-hint">Un sabor que adem\u00e1s sale como tarjeta propia ' +
+      'en el cat\u00e1logo y en el home, aparte de la tarjeta de su producto. ' +
+      'Sirve para que un sabor nuevo se vea, en vez de quedar escondido como un bot\u00f3n m\u00e1s ' +
+      'adentro de la ficha. <strong>No es un producto nuevo</strong>: el precio y el stock son ' +
+      'los de esa variante, as\u00ed que si se agota, se agota en los dos lados.</p>' +
+      '<div data-saboresaparte>' + sapar.map(filaSaborAparte).join('') + '</div>' +
+      botonAgregar('data-add-saborap', 'Agregar tarjeta de sabor');
+    secciones += seccion('\ud83c\udf6b Tarjetas de sabor (' + sapar.length + ')',
+                         saparHTML, false, 'saboresaparte');
+
     secciones += seccion('🏷️ Etiquetas y promociones',
       '<p class="admin-nota-seccion">' +
         'Acá se decide qué producto se muestra como <strong>Nuevo</strong>, <strong>Lanzamiento</strong> o en ' +
@@ -1033,7 +1513,20 @@
       'Cada renglón de las listas es un ítem.</p>' +
       '<div data-guias>' +
       Object.keys(guias).map(function (id) { return filaGuia(id, guias[id]); }).join('') +
-      '</div>';
+      '</div>' +
+      /* AGREGAR UNA GUIA  ·  16/11/2026
+         --------------------------------------------------------------
+         Antes esta seccion solo dejaba editar las que ya existian. Un
+         producto nuevo se quedaba sin guia para siempre, y sin guia la
+         ficha nueva no dibuja el bloque "Como se toma": producto-bpn.js
+         lo arma con Datos.guia(id). Paso con Veggie Protein e Isolate 95,
+         que tenian las fotos y se veian incompletas igual (Martin, 16/11).
+
+         Es una lista y no un campo de texto escrito a mano porque la
+         clave tiene que ser un id del catalogo EXACTO. Un id mal tipeado
+         crea una guia que no se ve en ningun lado y que nadie entiende
+         por que no se ve. */
+      selectorDeGuiaNueva()
     secciones += seccion('📘 Guías de producto (' + Object.keys(guias).length + ')', guiasHTML, false, 'guias');
 
     /* FOTOS DE LA FICHA NUEVA  ·  12/11/2026
@@ -1099,6 +1592,30 @@
       '</div>' +
       '<button type="button" class="btn btn--contorno" data-add-tienda>+ Agregar tienda</button>';
     secciones += seccion('📍 Comercios aliados (dónde comprar)', tiendasHTML, false, 'aliados');
+
+    /* Las tarjetas de "Guía de uso" del home. Van acá, cerca de las otras
+       secciones del home, y no entre las de producto: lo que se edita es la
+       portada del sitio, no el catálogo. */
+    var arts = (typeof VITALICA_ARTICULOS !== 'undefined' ? VITALICA_ARTICULOS : []);
+    var artsHTML = '<p class="admin-hint">Las tarjetas de "Cómo y por qué usar cada suplemento", ' +
+      'abajo del home. Son las mismas que se ven en la página <strong>Guía de uso</strong>, ' +
+      'así que lo que cambies acá cambia en los dos lados.</p>' +
+      '<div data-articulos-admin>' + arts.map(filaArticulo).join('') + '</div>' +
+      botonAgregar('data-add-articulo', 'Agregar tarjeta');
+    secciones += seccion('📗 Guía de uso (tarjetas del home) (' + arts.length + ')',
+                         artsHTML, false, 'articulos');
+
+    /* LA BITACORA, ABAJO DE TODO Y CERRADA.
+       ------------------------------------------------------------------
+       Va al final porque no se viene a editarla: se viene a consultarla
+       cuando algo no se ve y hay que averiguar por que. Y cerrada porque
+       su contenido se pide al servidor; abierta obligaria a una consulta
+       en cada carga del panel para algo que casi nunca se mira.
+       Se carga sola la primera vez que alguien la abre. */
+    secciones += seccion('\ud83e\uddfe Auditor\u00eda \u2014 qui\u00e9n cambi\u00f3 qu\u00e9',
+      '<div data-auditoria>' +
+        '<p class="admin-hint">Abriendo\u2026</p>' +
+      '</div>', false, 'auditoria');
 
     app.innerHTML =
       '<header class="admin-top">' +
@@ -1171,7 +1688,7 @@
             '</div>' +
             '<span class="admin-vista__truco">Tocá algo de la página para ir a su campo</span>' +
             '<span class="admin-vista__estado" data-vista-estado></span>' +
-            '<button type="button" class="admin-vista__cerrar" data-vista-cerrar title="Ocultar la vista">✕</button>' +
+            '<button type="button" class="admin-vista__cerrar" data-vista-cerrar aria-label="Ocultar la vista" title="Ocultar la vista">✕</button>' +
           '</div>' +
           '<div class="admin-vista__marco" data-vista-marco>' +
             '<iframe data-vista-a title="Vista del sitio"></iframe>' +
@@ -1202,11 +1719,38 @@
 
     wirePanel();
 
+    /* EL SELECTOR DE "Agregar guía" SE ARMA ACÁ, NO ANTES.
+       ------------------------------------------------------------------
+       opcionesDeGuiaNueva() mira el DOM para saber qué productos ya tienen
+       guía, y mientras se arma el texto del panel el DOM todavía no tiene
+       ninguna fila: ofrecía los 16 productos, incluidos los 12 que ya
+       tenían. Recién acá, con el panel dibujado, la cuenta da bien. */
+    refrescarSelectorDeGuia();
+
     /* Si la vista quedó abierta la última vez, se abre sola. Volver a
        prenderla en cada visita sería una tarea diaria sin sentido. */
     var abierta = '';
     try { abierta = localStorage.getItem('vitalica_vista_abierta') || ''; } catch (e) {}
     if (abierta) vistaAbrir(true);
+
+    /* LA BITACORA SE PIDE AL ABRIRLA, NO AL CARGAR EL PANEL.
+       ------------------------------------------------------------------
+       Es informacion que se consulta de vez en cuando. Pedirla siempre
+       seria una consulta al servidor en cada carga del panel para algo que
+       casi nunca se mira. */
+    var detAud = app.querySelector('[data-sec="auditoria"]');
+    if (detAud) {
+      detAud.addEventListener('toggle', function () {
+        if (detAud.open) cargarAuditoria();
+      });
+    }
+
+    /* Si esta computadora tiene un borrador, el resto del equipo se entera.
+       Aca esta el nudo de las dos veces que paso "lo cambie y no se ve":
+       el borrador existia, pero solo lo sabia el navegador que lo tenia. */
+    try {
+      if (localStorage.getItem('vitalica_overrides')) avisarBorrador(true);
+    } catch (e) {}
   }
 
   /* ---------- Recolectar valores del formulario → objeto overrides ---------- */
@@ -1245,7 +1789,10 @@
         modo:    leer(row, '.s-modo') || 'banner',
         imagen:  leer(row, '.s-imagen'),
         cta1: { texto: leer(row, '.s-c1t'), href: leer(row, '.s-c1h') },
-        cta2: { texto: leer(row, '.s-c2t'), href: leer(row, '.s-c2h') }
+        cta2: { texto: leer(row, '.s-c2t'), href: leer(row, '.s-c2h') },
+        /* Vacías la mayoría de las veces. Ver filaSlide. */
+        desde: leer(row, '.s-desde'),
+        hasta: leer(row, '.s-hasta')
       };
       // Un slide sin título ni imagen es una fila que alguien agregó y no
       // llenó. Guardarlo dejaría una portada en blanco rotando en el sitio.
@@ -1327,6 +1874,22 @@
       if (campoId) campoId.value = id;   // queda fijo de acá en más
 
       var precioTxt = leer(row, '.d-precio').replace(/[^\d]/g, '');
+
+      /* Las tres tarjetas de "¿Qué hace por vos?". Se saltea la que no
+         tenga título: una tarjeta vacía en la página es un hueco con un
+         ícono y nada más. El ícono sale del campo escondido, así vuelve
+         igual al que tenía. */
+      var benef = [];
+      [1, 2, 3].forEach(function (n) {
+        var tit = leer(row, '.d-ben' + n + 't');
+        if (!tit) return;
+        benef.push({
+          icono:  leer(row, '.d-ben' + n + 'i') || 'escudo',
+          titulo: tit,
+          texto:  leer(row, '.d-ben' + n + 'x')
+        });
+      });
+
       catalogo.push({
         id: id,
         nombre: nombre,
@@ -1336,7 +1899,8 @@
         resumen: leer(row, '.d-resumen'),
         descripcion: leer(row, '.d-descripcion'),
         modoDeUso: leer(row, '.d-modo'),
-        destacado: !!(row.querySelector('.d-destacado') || {}).checked
+        destacado: !!(row.querySelector('.d-destacado') || {}).checked,
+        beneficios: benef
       });
 
       var lista = [];
@@ -1390,12 +1954,25 @@
         imagen: leer(row, '.o-imagen'),
         cta:  c1t ? { texto: c1t, href: leer(row, '.o-c1h') } : null,
         cta2: c2t ? { texto: c2t, href: leer(row, '.o-c2h') } : null,
-        paginas: leer(row, '.o-paginas').split(',')
-                   .map(function (s) { return s.trim(); }).filter(Boolean),
+        /* De los tildes. El formato guardado es el mismo de siempre: la
+           lista de archivos. Ninguno tildado = vacio = en todas. */
+        paginas: Array.prototype.slice.call(row.querySelectorAll('.o-pag'))
+                   .filter(function (c) { return c.checked; })
+                   .map(function (c) { return c.value; }),
         segundos: Number(leer(row, '.o-segundos') || 6),
         repetirDias: Number(leer(row, '.o-dias') || 7),
         desde: leer(row, '.o-desde'),
         hasta: leer(row, '.o-hasta'),
+        /* De hora de acá a UTC, que es como lo lee popups.js --y como ya lo
+           guarda el aviso automático--. Si la fecha no se entiende se manda
+           vacía: un reloj roto es peor que no tener reloj. */
+        cuenta: (function () {
+          var txt = leer(row, '.o-cuenta');
+          if (!txt) return '';
+          var f = new Date(txt);
+          return isNaN(f.getTime()) ? '' : f.toISOString().replace(/\.\d{3}Z$/, 'Z');
+        })(),
+        clase: leer(row, '.o-clase'),
         soloUnaVez: !!(row.querySelector('.o-unavez') || {}).checked,
         noRepetirSiToco: !!(row.querySelector('.o-notoco') || {}).checked
       });
@@ -1475,6 +2052,16 @@
       function v(c) { var e = row.querySelector(c); return e ? (e.value || '').trim() : ''; }
       var ben = [v('.ff-ben1'), v('.ff-ben2'), v('.ff-ben3')];
       var ico = [v('.ff-ico1'), v('.ff-ico2'), v('.ff-ico3'), v('.ff-ico4')];
+      /* Las de entrenamiento se guardan como {src, alt}, igual que las de
+         categoría, y se saltean los huecos: una foto vacía no entra a la
+         lista. Así producto-bpn.js recibe exactamente lo que va a dibujar. */
+      var ent = [];
+      [['.ff-ent1', '.ff-enta1'], ['.ff-ent2', '.ff-enta2'], ['.ff-ent3', '.ff-enta3']]
+        .forEach(function (par) {
+          var src = v(par[0]);
+          if (src) ent.push({ src: src, alt: v(par[1]) });
+        });
+
       var d = {
         titulo:      v('.ff-titulo'),
         bandaTitulo: v('.ff-bandatitulo'),
@@ -1483,10 +2070,14 @@
         invitacion:  v('.ff-invitacion'),
         banda:       v('.ff-banda'),
         bandaModo:   v('.ff-bandamodo'),
-        iconos:      ico
+        iconos:      ico,
+        entreno:     ent
       };
+      /* 'entreno' cuenta para decidir si el producto entra: alguien puede
+         cargar solo las fotos de entrenamiento y nada más, y eso también
+         es una configuración que hay que publicar. */
       var tieneAlgo = ben.concat(ico).concat([d.bloque, d.invitacion, d.banda, d.titulo, d.bandaTitulo])
-                         .some(function (x) { return !!x; });
+                         .some(function (x) { return !!x; }) || ent.length > 0;
       if (tieneAlgo) ffOv[id] = d;
       var tilde = row.querySelector('.ff-activa');
       if (tilde && tilde.checked) ffLista.push(id);
@@ -1526,6 +2117,75 @@
       };
     });
     ov.guias = guiasOv;
+
+    /* Las tarjetas de "Guía de uso" del home.
+       Se publica la lista entera, como las metas y los comercios: son filas
+       que se agregan y se quitan, y mezclarlas con las de fábrica dejaría
+       viva para siempre una tarjeta borrada. */
+    var artsOv = [];
+    app.querySelectorAll('.admin-articulo').forEach(function (row) {
+      function v(c) { var e = row.querySelector(c); return e ? (e.value || '').trim() : ''; }
+      var titulo = v('.ar-titulo');
+      if (!titulo) return;                 // una fila en blanco no es una tarjeta
+      var archivo = v('.ar-archivo');
+      if (!archivo) return;                // sin destino sería un enlace a ninguna parte
+      /* El id se conserva si ya lo tenía, y si no se arma con el nombre del
+         archivo: es la clave que usa el buscador del sitio y tiene que ser
+         estable, no cambiar cada vez que alguien corrige el título. */
+      var id = v('.ar-id') || archivo.replace(/^guia-/, '').replace(/\.html$/, '');
+      artsOv.push({
+        id:      id,
+        titulo:  titulo,
+        tema:    v('.ar-tema'),
+        resumen: v('.ar-resumen'),
+        archivo: archivo,
+        fecha:   v('.ar-fecha'),
+        leeMin:  Number(v('.ar-leemin')) || 5,
+        acento:  v('.ar-acento') || 'naranja',
+        foto:    v('.ar-foto')
+      });
+    });
+    ov.articulos = artsOv;
+
+    /* LAS TARJETAS DE SABOR.
+       ------------------------------------------------------------------
+       Se publica la lista entera Y SE RESPETA QUE QUEDE VACIA, al reves que
+       las guias o las metas. Ahi una lista vacia es un error del panel y se
+       vuelve a lo de fabrica, porque el home sin esas secciones se ve roto.
+       Aca una lista vacia es una decision: "se termino la campana del
+       Chocolate Dubai, sacala". Si volviera sola, no habria forma de quitarla
+       desde el panel.
+
+       Por eso mismo solo se manda SI LA SECCION SE DIBUJO. Un panel que se
+       quedo sin VITALICA_SABORES_APARTE --data.js a medio cargar-- no tiene
+       filas, y sin esta guarda publicaria una lista vacia y borraria la
+       tarjeta sin que nadie lo haya pedido.
+
+       El producto y el sabor NO se leen de un campo de texto: salen del
+       <option> elegido, que los trae pegados. Asi los tres datos que tienen
+       que ser coherentes --producto, sabor y codigo-- se mueven juntos. */
+    if (app.querySelector('[data-saboresaparte]')) {
+      var saOv = [];
+      app.querySelectorAll('.admin-saborap').forEach(function (row) {
+        function v(c) { var e = row.querySelector(c); return e ? (e.value || '').trim() : ''; }
+        var sel = row.querySelector('.sa-codigo');
+        var opt = sel ? sel.options[sel.selectedIndex] : null;
+        if (!opt) return;
+        var codigo   = (opt.value || '').trim();
+        var producto = (opt.getAttribute('data-prod') || '').trim();
+        var sabor    = (opt.getAttribute('data-sabor') || '').trim();
+        if (!codigo || !producto || !sabor) return;
+        saOv.push({
+          producto: producto,
+          sabor:    sabor,
+          codigo:   codigo,
+          nombre:   v('.sa-nombre'),
+          resumen:  v('.sa-resumen'),
+          imagen:   v('.sa-imagen')
+        });
+      });
+      ov.saboresAparte = saOv;
+    }
 
     // Galeria (fotos por codigo de barras)
     var galeriaOv = {};
@@ -1612,6 +2272,38 @@
       .catch(function () { cfgToken = ''; listo(); });
   }
 
+  /* COMO SE LLAMA CADA SECCION EN CASTELLANO.
+     --------------------------------------------------------------------
+     El servidor guarda y devuelve la clave tecnica --'embajadores',
+     'fotosFicha'--. Mostrarsela a quien usa el panel seria pedirle que
+     aprenda los nombres internos del programa para leer su propio
+     historial. Estan aca y no en el servidor porque son texto de
+     pantalla, igual que el resto del panel. */
+  var NOMBRES_SEC = {
+    config: 'Marca, men\u00fa, Instagram y anuncios',
+    hero: 'el carrusel',
+    metas: '\u00bfQu\u00e9 quer\u00e9s lograr?',
+    catalogo: 'los productos',
+    variantes: 'los sabores',
+    embajadores: 'atletas y nutricionistas',
+    ciencia: 'Ciencia real',
+    popups: 'los pop-ups',
+    tiendas: 'los comercios aliados',
+    campanas: 'etiquetas y promociones',
+    guias: 'las gu\u00edas de uso',
+    galeria: 'fotos extra de producto',
+    combos: 'productos que van juntos',
+    precauciones: 'precauciones',
+    fichasTecnicas: 'fichas t\u00e9cnicas',
+    fotosFicha: 'fotos de la ficha nueva',
+    fotosEntreno: 'fotos de entrenamiento',
+    productos: 'los productos',
+    articulos: 'las tarjetas de Gu\u00eda de uso',
+    saboresAparte: 'las tarjetas de sabor'
+  };
+
+  function nombreSec(k) { return NOMBRES_SEC[k] || k; }
+
   /** Cuánto pesa, en MB, lo que se va a mandar. */
   function pesoMB(ov) {
     try { return (JSON.stringify(ov).length / 1024 / 1024).toFixed(1); }
@@ -1627,14 +2319,368 @@
       try { n = JSON.stringify(ov[k]).length; } catch (e) {}
       if (n > max) { max = n; peor = k; }
     });
-    var nombres = {
-      config: 'Marca / Logos, menú, Instagram o anuncios',
-      hero: 'el carrusel', catalogo: 'los productos', variantes: 'los sabores',
-      embajadores: 'atletas y nutricionistas', ciencia: 'Ciencia real',
-      popups: 'los pop-ups', tiendas: 'los comercios aliados',
-      campanas: 'etiquetas y promociones'
+    return NOMBRES_SEC[peor] || peor;
+  }
+
+  /* =====================================================================
+     BITÁCORA — QUIÉN CAMBIÓ QUÉ  ·  14/11/2026
+     ---------------------------------------------------------------------
+     Tres cosas, que son las tres que nadie podía contestar:
+
+       1. Al publicar se pide el nombre de quien hace el cambio, y sin eso
+          no se publica.
+       2. Una sección abajo muestra el historial: fecha, quién y qué
+          secciones se movieron.
+       3. La misma sección muestra los borradores que quedaron sin
+          publicar, de quién son y desde cuándo.
+
+     POR QUÉ EL NOMBRE A MANO, SI LA SESIÓN YA SABE QUIÉN ENTRÓ
+     ---------------------------------------------------------
+     Porque al panel entra más de una persona con el mismo usuario de
+     administrador. El servidor guarda igual el usuario de la sesión --que
+     nadie puede falsear-- pero "admin publicó" no sirve para preguntarle
+     a alguien por qué cambió algo. Se guardan los dos.
+
+     POR QUÉ LOS BORRADORES NO SE VEÍAN
+     ----------------------------------
+     Porque viven en el localStorage del navegador de cada persona. Quien
+     lo tiene ve esos cambios en el sitio y nadie más. Es el origen de las
+     dos veces que pasó "lo cambié y no se ve". El borrador sigue estando
+     donde estaba --no se sube su contenido--, pero ahora el panel avisa al
+     servidor QUE existe, de quién es y qué secciones toca, así el resto
+     del equipo lo ve.
+     ===================================================================== */
+  var AUTOR_CLAVE = 'vitalica_autor';
+  var audCargada = false;
+
+  function autorPrevio() {
+    try { return localStorage.getItem(AUTOR_CLAVE) || ''; } catch (e) { return ''; }
+  }
+
+  /* Mismas reglas que bitacora_autor() en el servidor: 3 caracteres, al
+     menos una letra, hasta 60. Se valida en los dos lados a propósito --el
+     de acá es para avisar bien, el del servidor es el que manda-- pero las
+     reglas tienen que coincidir o el panel deja mandar algo que el
+     servidor rechaza, que es la peor combinación. */
+  function autorValido(s) {
+    var n = String(s == null ? '' : s).replace(/[\u0000-\u001F\u007F]+/g, ' ')
+                                      .trim().replace(/\s+/g, ' ');
+    if (n.length < 3) return '';
+    if (!/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/.test(n)) return '';
+    return n.slice(0, 60);
+  }
+
+  var audSeguir = null;
+
+  /* El cuadro se arma una sola vez y queda en el documento. Armarlo en cada
+     publicación duplicaría los escuchadores de eventos, y con dos
+     escuchadores iguales se publica dos veces de un solo clic. */
+  function autorCuadro() {
+    var d = document.querySelector('[data-dlg-autor]');
+    if (d) return d;
+
+    d = document.createElement('dialog');
+    d.className = 'admin-dlg';
+    d.setAttribute('data-dlg-autor', '');
+    d.setAttribute('aria-labelledby', 'dlg-autor-t');
+    d.innerHTML =
+      '<form class="admin-dlg__caja" data-dlg-form>' +
+        '<h2 class="admin-dlg__titulo" id="dlg-autor-t">¿Quién hace este cambio?</h2>' +
+        '<p class="admin-dlg__texto">Queda anotado en la bitácora con la fecha y las ' +
+        'secciones que se modifican. Sirve para saber a quién preguntarle después.</p>' +
+        '<label class="admin-dlg__label" for="dlg-autor-i">Nombre y apellido</label>' +
+        '<input class="admin-dlg__input" id="dlg-autor-i" data-dlg-input type="text" ' +
+               'required minlength="3" maxlength="60" autocomplete="name" ' +
+               'placeholder="Ej: Martín Gómez" aria-describedby="dlg-autor-e">' +
+        '<p class="admin-dlg__error" id="dlg-autor-e" data-dlg-error hidden>' +
+        'Escribí tu nombre: al menos 3 letras.</p>' +
+        '<div class="admin-dlg__pie">' +
+          '<button class="btn btn--contorno" type="button" data-dlg-cancelar>Cancelar</button>' +
+          '<button class="btn btn--primario" type="submit">Publicar</button>' +
+        '</div>' +
+      '</form>';
+    document.body.appendChild(d);
+
+    var inp = d.querySelector('[data-dlg-input]');
+    var err = d.querySelector('[data-dlg-error]');
+
+    d.querySelector('[data-dlg-form]').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var n = autorValido(inp.value);
+      if (!n) {
+        err.hidden = false;
+        inp.setAttribute('aria-invalid', 'true');
+        inp.focus();
+        return;
+      }
+      try { localStorage.setItem(AUTOR_CLAVE, n); } catch (er) {}
+      /* El callback se toma ANTES de cerrar: cerrar dispara 'close', que lo
+         borra para que cancelar con Escape no publique nada. */
+      var seguir = audSeguir;
+      audSeguir = null;
+      d.close();
+      if (seguir) seguir(n);
+    });
+
+    d.querySelector('[data-dlg-cancelar]').addEventListener('click', function () {
+      audSeguir = null;
+      d.close();
+    });
+
+    inp.addEventListener('input', function () {
+      err.hidden = true;
+      inp.removeAttribute('aria-invalid');
+    });
+
+    /* Escape cierra el cuadro por su cuenta, sin pasar por ningún botón. Sin
+       esto el callback quedaba vivo y la publicación siguiente arrastraba el
+       pedido anterior. */
+    d.addEventListener('close', function () { audSeguir = null; });
+
+    return d;
+  }
+
+  function pedirAutor(seguir) {
+    var d = autorCuadro();
+
+    /* Respaldo para un navegador sin <dialog>. Es más feo pero no bloquea a
+       nadie, y el campo sigue siendo obligatorio. */
+    if (typeof d.showModal !== 'function') {
+      var v = autorValido(window.prompt('¿Quién hace este cambio? Nombre y apellido:', autorPrevio()));
+      if (!v) { toast('✕ Sin nombre no se publica. No se publicó nada.'); return; }
+      try { localStorage.setItem(AUTOR_CLAVE, v); } catch (e) {}
+      seguir(v);
+      return;
+    }
+
+    var inp = d.querySelector('[data-dlg-input]');
+    d.querySelector('[data-dlg-error]').hidden = true;
+    inp.removeAttribute('aria-invalid');
+    /* Viene escrito el último nombre usado, pero hay que confirmarlo. Que
+       aparezca solo ahorra tipeo; que haya que confirmarlo es el punto de
+       todo esto, así que no se saltea el paso. */
+    inp.value = autorPrevio();
+    audSeguir = seguir;
+    d.showModal();
+    inp.focus();
+    inp.select();
+  }
+
+  /* ---------- Mostrar la bitácora ---------- */
+
+  function audFecha(iso) {
+    if (!iso) return '—';
+    var f = new Date(iso);
+    if (isNaN(f.getTime())) return '—';
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return p(f.getDate()) + '/' + p(f.getMonth() + 1) + '/' + f.getFullYear() +
+           ' ' + p(f.getHours()) + ':' + p(f.getMinutes());
+  }
+
+  /* "hace 3 días" dice lo que importa de un borrador viejo mucho más rápido
+     que una fecha, que obliga a restar mentalmente. */
+  function audHace(iso) {
+    var f = new Date(iso);
+    if (isNaN(f.getTime())) return '';
+    var min = Math.round((Date.now() - f.getTime()) / 60000);
+    if (min < 2) return 'recién';
+    if (min < 60) return 'hace ' + min + ' minutos';
+    var h = Math.round(min / 60);
+    if (h < 24) return 'hace ' + h + (h === 1 ? ' hora' : ' horas');
+    var d = Math.round(h / 24);
+    return 'hace ' + d + (d === 1 ? ' día' : ' días');
+  }
+
+  function audKB(n) { return Math.round((Number(n) || 0) / 1024) + ' KB'; }
+
+  /* Las secciones que se movieron, como etiquetas. El detalle entre
+     paréntesis --"16 → 17"-- es lo que convierte "cambió los productos" en
+     "agregó un producto". */
+  function audChips(lista) {
+    if (!lista || !lista.length) return '<span class="aud-vacio">sin cambios</span>';
+    return lista.map(function (s) {
+      var txt = nombreSec(s.clave), det = '';
+      if (s.que === 'nueva') det = ' · nueva';
+      else if (s.que === 'quitada') det = ' · se quitó';
+      else if (s.antes != null && s.ahora != null && s.antes !== s.ahora) {
+        det = ' · ' + s.antes + ' → ' + s.ahora;
+      }
+      /* Sin esto el caso más común --se editó algo adentro, sin agregar ni
+         quitar-- quedaba como el nombre de la sección pelado, que al lado de
+         "· nueva" se lee como si no hubiera pasado nada. */
+      else det = ' · cambió';
+      return '<span class="aud-chip aud-chip--' + escAttr(s.que || 'cambio') + '">' +
+             escTxt(txt + det) + '</span>';
+    }).join('');
+  }
+
+  function audRender(d) {
+    var caja = app.querySelector('[data-auditoria]');
+    if (!caja) return;
+
+    var h = [];
+
+    /* ---- Qué hay publicado ahora.
+       La fecha sale del archivo, no del historial: son dos fuentes y tienen
+       que poder discrepar. Lo publicado hoy es anterior a esta bitácora, y
+       si la fecha saliera del historial el panel diría "nunca se publicó"
+       sobre un sitio que está publicado. */
+    h.push('<div class="aud-ahora">');
+    if (d.publicado) {
+      h.push('<p class="aud-ahora__t">En el sitio ahora</p>');
+      h.push('<p class="aud-ahora__v"><strong>' + escTxt(audFecha(d.publicado.cuando)) +
+             '</strong> · ' + escTxt(audKB(d.publicado.peso)) + '</p>');
+    } else {
+      h.push('<p class="aud-ahora__t">En el sitio ahora</p>');
+      h.push('<p class="aud-ahora__v">No hay nada publicado todavía.</p>');
+    }
+    h.push('</div>');
+
+    /* ---- Borradores sin publicar ---- */
+    h.push('<h3 class="aud-h">Sin publicar</h3>');
+    if (!d.borradores || !d.borradores.length) {
+      h.push('<p class="admin-hint">Nadie tiene cambios guardados sin publicar.</p>');
+    } else {
+      h.push('<p class="admin-hint">Estos cambios están guardados en la computadora de ' +
+             'cada persona. <strong>No se ven en el sitio</strong> hasta que alguien ' +
+             'los publique desde esa misma computadora.</p>');
+      h.push('<ul class="aud-borr">');
+      d.borradores.forEach(function (b) {
+        h.push('<li class="aud-borr__i">' +
+          '<strong>' + escTxt(b.nombre || b.usuario || 'alguien') + '</strong> ' +
+          '<span class="aud-borr__c">' + escTxt(audHace(b.visto)) + '</span>' +
+          '<span class="aud-borr__d">empezó ' + escTxt(audFecha(b.desde)) + ' · ' +
+          escTxt(audKB(b.peso)) + '</span>' +
+          '<div class="aud-chips">' + (b.secciones || []).map(function (k) {
+            return '<span class="aud-chip aud-chip--cambio">' + escTxt(nombreSec(k)) + '</span>';
+          }).join('') + '</div>' +
+        '</li>');
+      });
+      h.push('</ul>');
+    }
+
+    /* ---- El historial ---- */
+    h.push('<h3 class="aud-h">Publicaciones</h3>');
+    if (!d.historial || !d.historial.length) {
+      h.push('<p class="admin-hint">Todavía no hay publicaciones anotadas. ' +
+             'La bitácora empezó el 14/11/2026: lo que se publicó antes de esa fecha ' +
+             'no quedó registrado, aunque esté en el sitio.</p>');
+    } else {
+      h.push('<div class="aud-tabla-marco"><table class="aud-tabla">' +
+        '<thead><tr><th>Cuándo</th><th>Quién</th><th>Qué cambió</th><th>Peso</th></tr></thead><tbody>');
+      d.historial.forEach(function (e) {
+        var quien = escTxt(e.autor || '—');
+        /* El usuario de la sesión se muestra sólo cuando NO coincide con el
+           nombre escrito. Si coinciden, repetirlo es ruido; si no coinciden,
+           es justo el dato que hace falta. */
+        var sesion = (e.nombre && e.autor && e.nombre !== e.autor)
+          ? '<span class="aud-sesion">entró como ' + escTxt(e.nombre) + '</span>' : '';
+        h.push('<tr>' +
+          '<td class="aud-td-f">' + escTxt(audFecha(e.cuando)) + '</td>' +
+          '<td>' + quien + sesion + '</td>' +
+          '<td><div class="aud-chips">' + audChips(e.secciones) + '</div>' +
+            (e.ignoradas && e.ignoradas.length
+              ? '<p class="aud-ignorado">El servidor no aceptó: ' +
+                escTxt(e.ignoradas.join(', ')) + '</p>' : '') +
+          '</td>' +
+          '<td class="aud-td-p">' + escTxt(audKB(e.peso)) + '</td>' +
+        '</tr>');
+      });
+      h.push('</tbody></table></div>');
+    }
+
+    h.push('<p class="admin-hint">Se guardan las últimas 200 publicaciones. ' +
+           'Queda anotado qué secciones se movieron, no el contenido de cada versión: ' +
+           'esto sirve para saber quién y cuándo, no para volver atrás.</p>');
+
+    caja.innerHTML = h.join('');
+  }
+
+  /* Se pide una sola vez por apertura del panel, salvo que algo la invalide
+     --publicar--. Con forzar=true se vuelve a pedir. */
+  function cargarAuditoria(forzar) {
+    var caja = app.querySelector('[data-auditoria]');
+    if (!caja) return;
+    if (audCargada && !forzar) return;
+    audCargada = true;
+    caja.innerHTML = '<p class="admin-hint">Buscando la bitácora…</p>';
+
+    fetch('api/auditoria.php', { credentials: 'same-origin', cache: 'no-store' })
+      /* Se lee el texto y después se intenta el JSON, por el mismo motivo que
+         en publicar: si el hosting corta antes de PHP contesta HTML, y un
+         .json() a secas convierte eso en "error de red", que es mentira. */
+      .then(function (r) {
+        return r.text().then(function (txt) {
+          var j = null;
+          try { j = JSON.parse(txt); } catch (e) {}
+          return { estado: r.status, j: j };
+        });
+      })
+      .then(function (res) {
+        if (res.j && res.j.ok) { audRender(res.j); return; }
+        audCargada = false;
+        caja.innerHTML = '<p class="admin-aviso">No pude leer la bitácora' +
+          (res.j && res.j.error ? ': ' + escTxt(res.j.error)
+                                : ' (el servidor contestó ' + res.estado + ').') + '</p>';
+      })
+      .catch(function () {
+        audCargada = false;
+        caja.innerHTML = '<p class="admin-aviso">No pude leer la bitácora: ' +
+                         'se cortó la conexión.</p>';
+      });
+  }
+
+  /* QUÉ SECCIONES TIENE EL BORRADOR QUE NO ESTÉN PUBLICADAS.
+     --------------------------------------------------------------------
+     Mandar todas las claves del borrador no serviría: el borrador contiene
+     el sitio entero, así que siempre diría "toca las 15 secciones". Lo que
+     importa es en qué se DIFERENCIA de lo publicado, y lo publicado ya está
+     cargado en esta misma página (window.VITALICA_OVERRIDES). */
+  function audDistintas(ov) {
+    var pub = (window.VITALICA_OVERRIDES && typeof window.VITALICA_OVERRIDES === 'object')
+      ? window.VITALICA_OVERRIDES : {};
+    var vistas = {}, sal = [];
+    Object.keys(ov || {}).forEach(function (k) { vistas[k] = 1; });
+    Object.keys(pub).forEach(function (k) { vistas[k] = 1; });
+    Object.keys(vistas).forEach(function (k) {
+      var a, b;
+      try { a = JSON.stringify(pub[k] === undefined ? null : pub[k]); } catch (e) { a = ''; }
+      try { b = JSON.stringify((ov || {})[k] === undefined ? null : ov[k]); } catch (e) { b = ''; }
+      if (a !== b) sal.push(k);
+    });
+    return sal;
+  }
+
+  /* AVISAR QUE HAY --O QUE YA NO HAY-- UN BORRADOR.
+     --------------------------------------------------------------------
+     No manda el contenido, sólo que existe, de quién es y qué secciones
+     toca. Y si falla, falla en silencio: es un aviso de cortesía para el
+     resto del equipo, y no puede impedirle a nadie seguir trabajando. */
+  function avisarBorrador(hay, luego) {
+    var seguir = luego || function () {};
+    var listo = false;
+    var cerrar = function () { if (!listo) { listo = true; seguir(); } };
+
+    var mandar = function () {
+      var cuerpo = { token: cfgToken, tipo: hay ? 'borrador' : 'sin-borrador' };
+      if (hay) {
+        var ov = recolectar();
+        try { cuerpo.peso = JSON.stringify(ov).length; } catch (e) { cuerpo.peso = 0; }
+        cuerpo.secciones = audDistintas(ov);
+      }
+      fetch('api/auditoria.php', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(cuerpo)
+      }).then(cerrar).catch(cerrar);
     };
-    return nombres[peor] || peor;
+
+    /* Nadie espera por esto más de un segundo y medio. Si el servidor no
+       contesta, lo que la persona pidió --restablecer, por ejemplo-- pasa
+       igual. */
+    setTimeout(cerrar, 1500);
+    if (cfgToken) mandar(); else pedirToken(mandar);
   }
 
   function publicar() {
@@ -1664,6 +2710,21 @@
       return;
     }
 
+    /* EL NOMBRE SE PIDE ACA, DESPUES DEL CONTROL DE PESO.
+       ------------------------------------------------------------------
+       El orden importa: si se pidiera primero, alguien escribiria su
+       nombre para enterarse recien despues de que no se puede publicar
+       porque una foto pesa de mas. Primero lo que puede fallar solo,
+       despues lo que le cuesta trabajo a la persona.
+
+       El pedido corta aca y sigue en el callback. Si cancela, no se
+       manda nada y el borrador queda intacto. */
+    pedirAutor(function (autor) { publicarCon(ov, autor); });
+  }
+
+  function publicarCon(ov, autor) {
+    var boton = app.querySelector('[data-publicar]');
+
     if (boton) { boton.disabled = true; boton.textContent = 'Publicando…'; }
 
     /* Un solo reintento, y automático.
@@ -1692,7 +2753,7 @@
          adentro de los archivos. El contenido es exactamente el mismo. */
       var sobre = new FormData();
       sobre.append('payload',
-        new Blob([JSON.stringify({ token: cfgToken, overrides: ov })],
+        new Blob([JSON.stringify({ token: cfgToken, overrides: ov, autor: autor })],
                  { type: 'application/json' }),
         'config.json');
 
@@ -1740,6 +2801,12 @@
             toast('✓ Publicado. Ya lo ven todos los visitantes.');
           }
           marcarEstado('publicado');
+
+          /* El historial que estaba a la vista acaba de quedar viejo: la
+             publicacion que la persona recien hizo no figura. Se vuelve a
+             pedir solo si la seccion ya estaba abierta; si no, se pedira
+             cuando la abran. */
+          if (audCargada) cargarAuditoria(true);
 
           /* El borrador deja de existir al publicar.
              ----------------------------------------------------------------
@@ -1853,7 +2920,11 @@
   function restablecer() {
     if (confirm('¿Volver a los valores originales? Se borran todos los cambios de este navegador.')) {
       localStorage.removeItem('vitalica_overrides');
-      location.reload();
+      /* Primero se saca de la bitacora y despues se recarga. Al reves, la
+         recarga corta el pedido a mitad de camino y el borrador quedaria
+         figurando como pendiente para siempre, sin existir. Si el servidor
+         no contesta en un segundo y medio, se recarga igual. */
+      avisarBorrador(false, function () { location.reload(); });
     }
   }
 
@@ -2601,7 +3672,14 @@
       }
 
       if (e.target.closest('[data-publicar]')) publicar();
-      else if (e.target.closest('[data-guardar]')) { guardar(); marcarEstado('borrador'); }
+      else if (e.target.closest('[data-guardar]')) {
+        guardar();
+        marcarEstado('borrador');
+        /* Se avisa al tocar el boton, no en cada tecla. La vista en vivo
+           guarda el borrador todo el tiempo mientras se escribe; avisar ahi
+           seria un pedido al servidor por letra tipeada. */
+        avisarBorrador(true);
+      }
       else if (e.target.closest('[data-exportar]')) exportar();
       else if (e.target.closest('[data-reset]')) restablecer();
       else if (e.target.closest('[data-add-tienda]')) {
@@ -2618,6 +3696,43 @@
         var cuantos = app.querySelectorAll('.admin-combo').length;
         app.querySelector('[data-combos]')
            .insertAdjacentHTML('beforeend', filaCombo([], cuantos + 1));
+      }
+      else if (e.target.closest('[data-add-saborap]')) {
+        app.querySelector('[data-saboresaparte]')
+           .insertAdjacentHTML('beforeend', filaSaborAparte(null));
+        /* El foco va a la fila nueva: aparece al final de una seccion larga
+           y si no hay que ir a buscarla. */
+        var filasSA = app.querySelectorAll('.admin-saborap');
+        var ultSA = filasSA[filasSA.length - 1];
+        if (ultSA) {
+          ultSA.scrollIntoView({ block: 'center' });
+          var selSA = ultSA.querySelector('.sa-codigo');
+          if (selSA) selSA.focus();
+        }
+        toast('Eleg\u00ed el sabor y escrib\u00ed el t\u00edtulo. Despu\u00e9s, Publicar.');
+      }
+      else if (e.target.closest('[data-add-articulo]')) {
+        app.querySelector('[data-articulos-admin]')
+           .insertAdjacentHTML('beforeend', filaArticulo(null));
+      }
+      else if (e.target.closest('[data-add-guia]')) {
+        var sel = app.querySelector('.g-nueva');
+        var idNuevo = sel ? (sel.value || '').trim() : '';
+        if (idNuevo) {
+          app.querySelector('[data-guias]')
+             .insertAdjacentHTML('beforeend', filaGuia(idNuevo, {}));
+          refrescarSelectorDeGuia();
+          /* El foco va al primer campo de la guia nueva. Sin esto la fila
+             aparece al final de una seccion larga y hay que ir a buscarla. */
+          var filas = app.querySelectorAll('.admin-guia');
+          var ultima = filas[filas.length - 1];
+          if (ultima) {
+            ultima.scrollIntoView({ block: 'center' });
+            var primer = ultima.querySelector('.g-comotomar');
+            if (primer) primer.focus();
+          }
+          toast('Guía nueva para ' + nombreProducto(idNuevo) + '. Escribí los textos y publicá.');
+        }
       }
       else if (e.target.closest('[data-add-meta]')) {
         app.querySelector('[data-metas]').insertAdjacentHTML('beforeend', filaMeta(null));
@@ -2664,17 +3779,45 @@
           ['[data-del-popup]',   '.admin-popup',   'este pop-up'],
           ['[data-del-gimnasio]','.admin-gimnasio','este gimnasio'],
           ['[data-del-producto]','.admin-producto','este producto del catalogo'],
-          ['[data-del-variante]','.admin-variante','este sabor o tamano']
+          ['[data-del-variante]','.admin-variante','este sabor o tamano'],
+          /* ESTAS CUATRO NO ESTABAN  ·  16/11/2026
+             Las filas de guias, metas, galeria y combos dibujaban su boton
+             "Quitar" --barraFila() lo pone siempre-- pero no figuraban en
+             esta lista, asi que el boton no hacia nada. Nadie lo reporto
+             porque hasta hoy tampoco se podian agregar: la seccion entera
+             era de solo lectura. Al habilitar "Agregar guia" el boton de al
+             lado tiene que funcionar. */
+          ['[data-del-guia]',    '.admin-guia',    'la guía de este producto'],
+          ['[data-del-meta]',    '.admin-meta',    'esta meta'],
+          ['[data-del-galeria]', '.admin-galeria', 'las fotos de este código'],
+          ['[data-del-combo]',   '.admin-combo',   'este grupo de productos'],
+          ['[data-del-articulo]','.admin-articulo','esta tarjeta de Guía de uso'],
+          ['[data-del-saborap]', '.admin-saborap', 'esta tarjeta de sabor del catálogo']
         ];
         for (var i = 0; i < quitar.length; i++) {
           if (e.target.closest(quitar[i][0])) {
             var fila = e.target.closest(quitar[i][1]);
             if (fila && confirm('¿Quitar ' + quitar[i][2] + '?\n\nSe va a ir cuando guardes o publiques.')) {
+              var eraGuia = fila.classList.contains('admin-guia');
               fila.remove();
+              /* El producto de la guia que se acaba de quitar vuelve a la
+                 lista de "sin guia", si no, para volver a crearla habria que
+                 recargar el panel. */
+              if (eraGuia) refrescarSelectorDeGuia();
             }
             break;
           }
         }
+      }
+    });
+
+    /* Cada vez que cambia una ruta de foto de la ficha nueva, se recalcula el
+       aviso de esa fila. Va por delegacion y no fila por fila porque las
+       rutas las escribe el subidor de imagenes, que dispara 'input' sobre el
+       campo escondido. */
+    app.addEventListener('input', function (e) {
+      if (e.target.closest('.admin-fotosficha')) {
+        refrescarAvisoFicha(e.target.closest('.admin-fotosficha'));
       }
     });
 

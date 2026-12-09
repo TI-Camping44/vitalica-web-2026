@@ -36,7 +36,29 @@
        con video si lo hay— pero no escribe ni volanta ni título ni texto.
        Solo quedan los botones, que es lo único que a la pieza le falta:
        decir dónde se compra. */
-    var slides = VITALICA_HERO.map(function (s, i) {
+    /* LAS DIAPOSITIVAS CON FECHA SE RETIRAN SOLAS  ·  09/12/2026
+       --------------------------------------------------------------------
+       Mismas dos líneas que ya filtran los mensajes de la barra de anuncios
+       (components.js) y los pop-ups (popups.js). Una campaña cargada con
+       'hasta' deja de verse sola el día después, sin que nadie entre al
+       panel.
+
+       SI EL FILTRO DEJARA LA PORTADA VACÍA, NO SE FILTRA NADA. Un carrusel en
+       blanco es mucho peor que una diapositiva vencida: lo primero parece el
+       sitio roto, lo segundo parece un descuido. Si alguien le pone fecha a
+       todas y se le pasa, la portada sigue mostrando algo. */
+    var hoyHero = (typeof Datos !== 'undefined' && Datos.hoyISO)
+      ? Datos.hoyISO()
+      : new Date().toISOString().slice(0, 10);
+
+    var enFecha = VITALICA_HERO.filter(function (s) {
+      if (s.desde && s.desde > hoyHero) return false;   // todavía no arranca
+      if (s.hasta && s.hasta < hoyHero) return false;   // ya terminó
+      return true;
+    });
+    var HERO = enFecha.length ? enFecha : VITALICA_HERO;
+
+    var slides = HERO.map(function (s, i) {
       var esAviso  = (s.modo === 'aviso');
       var esBanner = (s.modo === 'banner') || esAviso;
       return '<div class="hero__slide hero__slide--' + (i + 1) +
@@ -74,7 +96,14 @@
                    '</video>'
                  : '') +
                (esBanner
-                 ? '<img class="hero__cover" src="' + s.imagen + '" alt=""' +
+                 /* LA FOTO DEL HERO VA PRIMERO  ·  13/11/2026
+                    Es la imagen mas grande de la portada y la que define cuanto
+                    tarda en verse "cargada". Sin decir nada, el navegador la
+                    pone en la misma cola que los iconos y las fotos de abajo.
+                    fetchpriority="high" la saca de esa cola. Y NO lleva
+                    loading="lazy" a proposito: esta a la vista desde el
+                    primer momento, diferirla seria empeorarla. */
+                 ? '<img class="hero__cover" src="' + s.imagen + '" alt="" fetchpriority="high"' +
                    (s.foco ? ' style="object-position:' + s.foco + '"' : '') +
                    (s.video ? ' data-tapado-por-video' : '') +
                    respaldo(s) + '>'
@@ -87,7 +116,19 @@
                       'banner' o que Olimp mande una pieza sin texto. */
                    (esAviso ? '' :
                      '<p class="hero__eyebrow">' + s.eyebrow + '</p>' +
-                     '<h1 class="hero__titulo">' + s.titulo + '</h1>' +
+                     /* UN SOLO <h1> POR PAGINA  ·  13/11/2026
+                        Las tres diapositivas se dibujan juntas --el carrusel
+                        las mueve con CSS, no las crea y destruye-- asi que un
+                        <h1> por diapositiva daba tres <h1> en la portada. Un
+                        lector de pantalla los lee como tres titulos de la
+                        pagina y no se entiende cual manda.
+                        El titulo de la pagina es el de la primera; los otros
+                        dos son texto promocional y van como parrafo. Se ven
+                        igual: lo que antes heredaban del h1 --la fuente de
+                        titulo y el peso-- ahora lo trae .hero__titulo. */
+                     (i === 0
+                       ? '<h1 class="hero__titulo">' + s.titulo + '</h1>'
+                       : '<p class="hero__titulo">' + s.titulo + '</p>') +
                      '<p class="hero__texto">' + s.texto + '</p>') +
                    '<div class="hero__acciones">' +
                      '<a href="' + s.cta1.href + '" class="btn btn--primario btn--grande">' + s.cta1.texto + '</a>' +
@@ -100,7 +141,7 @@
     }).join('');
 
     // 2) Puntos indicadores (uno por slide)
-    var puntos = VITALICA_HERO.map(function (_, i) {
+    var puntos = HERO.map(function (_, i) {
       return '<button class="hero__dot' + (i === 0 ? ' activo' : '') + '" data-ir="' + i + '" aria-label="Ir al slide ' + (i + 1) + '"></button>';
     }).join('');
 
@@ -127,7 +168,7 @@
     // 3) Lógica del carrusel
     var track = hero.querySelector('.hero__track');
     var dots = hero.querySelectorAll('.hero__dot');
-    var total = VITALICA_HERO.length;
+    var total = HERO.length;
     var actual = 0;
     var timer;
 
@@ -206,8 +247,19 @@
     });
 
     acomodarVideos();
+    /* SI PIDIERON MENOS MOVIMIENTO, NO SE MUEVE SOLO  ·  13/11/2026
+       prefers-reduced-motion no es una preferencia estetica: la activa gente a
+       la que el movimiento le da nauseas o mareo. Las flechas y los puntos
+       siguen andando, asi que no se pierde el carrusel: se pierde el que pase
+       solo. Se pregunta UNA vez y se guarda, porque esto lo llaman tambien las
+       flechas y los puntos al tocarlos; si la pregunta viviera afuera, el
+       primer clic volveria a encender el automatico que acabamos de apagar. */
+    var sinMovimiento = !!(window.matchMedia &&
+                           window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
     function reiniciarAutoplay() {
       clearInterval(timer);
+      if (sinMovimiento) return;
       timer = setInterval(function () { ir(actual + 1); }, 6000);
     }
 
@@ -218,6 +270,16 @@
     });
     hero.addEventListener('mouseenter', function () { clearInterval(timer); });
     hero.addEventListener('mouseleave', reiniciarAutoplay);
+
+    /* QUE SE PUEDA PARAR SIN MOUSE  ·  13/11/2026
+       El carrusel pasaba solo cada 6 segundos y lo unico que lo frenaba era
+       pasar el mouse por encima. En el celular no hay mouse, y con teclado
+       tampoco paraba: el que recorre las flechas con Tab veia la diapositiva
+       cambiarse sola debajo del foco.
+       Ahora para tambien cuando el foco entra al carrusel, y vuelve a andar
+       cuando se va. */
+    hero.addEventListener('focusin',  function () { clearInterval(timer); });
+    hero.addEventListener('focusout', function () { reiniciarAutoplay(); });
 
     reiniciarAutoplay();
   }
@@ -469,7 +531,7 @@
     } else {
     contIg.innerHTML = (com.posts || []).filter(Boolean).map(function (src) {
       return '<a class="ig-tile" href="' + urlIg + '" target="_blank" rel="noopener" aria-label="Ver publicación en Instagram">' +
-               '<img src="' + src + '" alt="Publicación de Instagram de Vitalica" loading="lazy">' +
+               '<img src="' + src + '" alt="Publicación de Instagram de Vitalica" loading="lazy" width="400" height="400">' +
                '<span class="ig-tile__overlay">' + Vitalica.iconos.instagram + '</span>' +
              '</a>';
     }).join('');
@@ -625,7 +687,7 @@
                  ? '<img class="pilar__foto" src="' + pl.foto + '" alt="" ' +
                    'width="700" height="500" loading="lazy">'
                  : '') +
-               '<img class="pilar__icono" src="' + pl.icono + '" alt="" loading="lazy">' +
+               '<img class="pilar__icono" src="' + pl.icono + '" alt="" loading="lazy" width="34" height="34">' +
                '<h3 class="pilar__titulo">' + pl.titulo + '</h3>' +
                '<p class="pilar__texto">' + pl.texto + '</p>' +
              '</article>';
