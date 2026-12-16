@@ -1022,9 +1022,14 @@ $texto = cuerpoTexto($pedido);
 $avisoEquipo = false;
 
 /* --- EL AVISO DE LO QUE HAY QUE GESTIONAR  ·  12/11/2026 -------------------
-   Dos pedidos de los que entran necesitan que alguien haga algo a mano, y hoy
-   ese alguien es Osmar: la transferencia --confirmar que la plata entro-- y el
-   punto a punto --pedirlo--. El resto se despacha sin tramite.
+   Dos pedidos de los que entran necesitan que alguien haga algo a mano: la
+   transferencia --confirmar que la plata entro-- y el punto a punto
+   --pedirlo--. El resto se despacha sin tramite.
+
+   QUIEN ES ESE ALGUIEN NO SE ESCRIBE ACA. Era Osmar y desde el 16/12/2026 es
+   Julia, y el sitio no se entero de ninguna de las dos cosas: la direccion
+   sale de 'emails_gestion' en config.php. Esto es a proposito -- que cambie
+   la persona no deberia ser un cambio de codigo.
 
    El aviso al equipo de abajo va a UNA casilla compartida y lleva todos los
    pedidos; este va aparte, solo con estos dos casos, a 'emails_gestion'. No

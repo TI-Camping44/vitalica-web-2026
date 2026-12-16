@@ -197,9 +197,14 @@ const PUENTE_EMPRESA = 2;
 const PUENTE_MODALIDAD = 'Pedidos Web Vitalica';
 
 /* Quien se ocupa de las ventas por transferencia. Es un id y no un nombre a
-   proposito: si manana Osmar cambia de apellido en Odoo, esto sigue andando;
-   si cambia la persona, se cambia aca y en ningun lado mas. */
-const PUENTE_VENDEDOR_TRANSFERENCIA = 116;   // Osmar Andres Falcon Romero
+   proposito: si manana Julia cambia de apellido en Odoo, esto sigue andando;
+   si cambia la persona, se cambia aca y en ningun lado mas.
+
+   CUANDO CAMBIE LA PERSONA, REVISAR QUE LA ANTERIOR NO QUEDE ARCHIVADA CON
+   VENTAS ENCIMA. Odoo deja asignarle una venta a un usuario archivado sin
+   avisar nada, asi que el sintoma no es un error: son pedidos en borrador
+   que no mira nadie. Paso con Osmar entre que lo archivaron y el 16/12. */
+const PUENTE_VENDEDOR_TRANSFERENCIA = 106;   // Maria Julia Olmedo Cuevas
 
 /* Nombre de la hoja donde queda el registro. Se crea sola la primera vez. */
 const PUENTE_HOJA = 'puente';
@@ -2087,20 +2092,36 @@ function puenteCrearPedidoEnOdoo_(ped) {
     }
   }
 
-  /* LAS TRANSFERENCIAS LE CAEN A OSMAR  ·  12/11/2026
+  /* LAS TRANSFERENCIAS LE CAEN A QUIEN LAS GESTIONA  ·  12/11/2026
+     Pasaron de Osmar a Julia el 16/12/2026.
      --------------------------------------------------------------------
      Una venta por transferencia no termina cuando entra el pedido: hay que
      pasarle la cuenta al cliente, esperar el comprobante, mirar el extracto
-     y recien ahi confirmar. Eso lo hace Osmar.
+     y recien ahi confirmar. Antes lo hacia Osmar; ahora lo hace Julia
+     (Maria Julia Olmedo Cuevas, usuario 106).
 
-     Hasta hoy el pedido entraba a nombre del usuario del puente --Facundo--
-     y alguien tenia que acordarse de reasignarselo. Se hacia: de las tres
-     transferencias que habia, dos ya estaban pasadas a Osmar a mano. Esto
-     es automatizar lo que ya venian haciendo, no una decision nueva.
+     Hasta el 12/11 el pedido entraba a nombre del usuario del puente
+     --Facundo-- y alguien tenia que acordarse de reasignarselo. Se hacia a
+     mano; esto automatizo lo que ya venian haciendo.
 
-     POR QUE NO CAMBIA EL EQUIPO NI LAS COMISIONES: Osmar no tiene equipo de
-     ventas por defecto, asi que el pedido queda en el mismo equipo que
-     hoy. Cambia a quien se le atribuye, no si comisiona.
+     POR QUE SE CAMBIO AHORA, Y NO SOLO PORQUE CAMBIO LA PERSONA: el usuario
+     de Osmar quedo ARCHIVADO en Odoo y el puente le siguio asignando ventas.
+     Odoo lo permite sin chistar, asi que no fallo nada: las ventas quedaron
+     en borrador a nombre de alguien que ya no entra al sistema, esperando a
+     que las mire alguien que no las ve. S01581 y S01590, del 15/12, son dos.
+
+     ES UN ID Y NO UN NOMBRE, a proposito: si manana Julia cambia de apellido
+     en Odoo, esto sigue andando. Y si el dia que la persona cambie nadie
+     toca esta linea, el sintoma es el de arriba --ventas en borrador que no
+     mira nadie--, asi que conviene revisarla cuando alguien deja el puesto.
+
+     Verificado el 16/12/2026 que el usuario 106 tiene acceso a Vitalica
+     (company_ids = [2, 1]): sin eso, asignarle una venta de Vitalica seria
+     asignarsela a alguien que no puede abrirla.
+
+     POR QUE NO CAMBIA EL EQUIPO NI LAS COMISIONES: igual que antes, el
+     pedido queda en el mismo equipo de ventas. Cambia a quien se le
+     atribuye, no si comisiona.
 
      Los demas medios de pago no se tocan: con tarjeta la plata ya entro y
      no hay nada que gestionar. */
