@@ -35,6 +35,15 @@
 
   var API = 'api/cuenta.php';
   var yo = null;          // el cliente conectado, o null
+  /* Se prende al crear la cuenta y dura lo que dura la visita a esta página.
+     Sirve para una sola cosa: saber que quien está mirando acaba de terminar
+     de registrarse y todavía no sabe para dónde ir. Ver pantallaConSesion(). */
+  var recienCreada = false;
+  /* Lo mismo para quien ENTRA. Es el caso que faltaba: el que ya tiene
+     cuenta, entra desde el icono de arriba --sin ?volver-- y aterriza en
+     el formulario de sus datos, sin un solo boton para seguir comprando.
+     Reportado el 18/12/2026: "se queda ahi trabado". */
+  var recienEntro = false;
   var googleId = '';      // el client_id de Google; vacio = sin boton
   /* Arranca en "Ingresar", salvo que venga desde "Pedí tu cuenta mayorista":
      un comercio que recién descubre que esto existe no tiene cuenta todavía,
@@ -553,6 +562,68 @@
       '</section>';
   }
 
+  /* QUÉ HACER DESPUÉS DE CREAR LA CUENTA  ·  17/11/2026
+     ----------------------------------------------------------------------
+     Lo reportó Diego: terminás de registrarte, tocás Guardar y te quedás
+     parado en la misma pantalla. Y tenía razón: el que recién se registra
+     aterrizaba directo en "Tus datos", que es un formulario con todo lo que
+     acababa de escribir. Leído de afuera, parece que no se guardó y que hay
+     que volver a cargarlo.
+
+     El problema de fondo es que esta pantalla está pensada para el que VUELVE
+     --a mirar un pedido, a cambiar una dirección-- y el que recién se
+     registró no viene a eso: viene de crear la cuenta y quiere seguir
+     comprando. Son dos personas distintas en la misma página.
+
+     NO SE REDIRIGE SOLO A LA PORTADA. Mandar a alguien a otra página sin que
+     lo pida es quitarle la confirmación de lo que acaba de hacer: llega al
+     home y no sabe si la cuenta quedó creada. Se le dice que está listo y se
+     le ofrece a dónde ir, que es lo que Diego pidió como mínimo.
+
+     EL CARRITO MANDA. Si tiene algo adentro, casi seguro se registró en el
+     medio de una compra --el checkout lo trae acá-- y lo que quiere es
+     terminarla, no ver el catálogo de nuevo. */
+  function bloqueRecienCreada() {
+    if (!recienCreada && !recienEntro) return '';
+
+    var enCarrito = 0;
+    try { enCarrito = Carrito.cantidadTotal(); } catch (e) { enCarrito = 0; }
+
+    var acciones = '';
+    if (enCarrito > 0) {
+      acciones += '<a class="btn btn--primario" href="carrito.html">' +
+                  'Seguir con mi compra (' + enCarrito + ')</a>' +
+                  '<a class="btn btn--contorno" href="productos.html">Ver productos</a>';
+    } else {
+      acciones += '<a class="btn btn--primario" href="productos.html">Ver productos</a>' +
+                  '<a class="btn btn--contorno" href="index.html">Ir a la portada</a>';
+    }
+
+    var nombre = esc(yo.nombre.split(' ')[0]);
+
+    /* Dos textos para dos momentos distintos. Al que recien creo la cuenta
+       hay que confirmarle que quedo creada; al que entro eso no le dice
+       nada --ya la tenia-- y lo unico que necesita es la salida. */
+    var titulo = recienCreada
+      ? 'Listo, tu cuenta está creada'
+      : 'Hola de nuevo, ' + nombre;
+    var texto = recienCreada
+      ? 'Ya estás dentro, ' + nombre + '. Tus datos quedaron guardados: ' +
+        'no los vas a tener que escribir de nuevo cuando compres.'
+      : (enCarrito > 0
+          ? 'Ya estás dentro. Tenés una compra empezada: seguí desde donde la dejaste.'
+          : 'Ya estás dentro. Tus datos ya están cargados, así que no te los ' +
+            'vamos a pedir de nuevo cuando compres.');
+
+    return '<div class="cuenta__listo">' +
+             '<h2 class="cuenta__listo__t">' + titulo + '</h2>' +
+             '<p class="cuenta__listo__p">' + texto + '</p>' +
+             '<div class="cuenta__listo__acciones">' + acciones + '</div>' +
+             '<p class="cuenta__listo__pie">Más abajo podés revisar tus datos ' +
+             'y ver tus pedidos cuando quieras.</p>' +
+           '</div>';
+  }
+
   function pantallaConSesion() {
     return '' +
       '<div class="contenedor cuenta cuenta--adentro">' +
@@ -561,6 +632,8 @@
           '<p class="eyebrow">Mi cuenta</p>' +
           '<h1>Hola, ' + esc(yo.nombre.split(' ')[0]) + '</h1>' +
         '</header>' +
+
+        bloqueRecienCreada() +
 
         '<p class="cuenta__error" data-error hidden></p>' +
 
@@ -972,6 +1045,11 @@
       }
 
       yo = r.cliente || null;
+      /* Se prende acá y no se apaga: dura lo que dura esta visita. Si la
+         persona completa sus datos de entrega en el paso siguiente, el
+         cartel tiene que seguir estando cuando llegue a su cuenta. */
+      if (datos.accion === 'registro') recienCreada = true;
+      if (datos.accion === 'ingreso')  recienEntro  = true;
       /* Solo al ENTRAR o REGISTRARSE se vuelve. Guardar el perfil o pedir
          cuenta mayorista son cosas que se hacen estando en esta pagina: si
          ahi tambien se volviera, la persona perderia de vista que su cambio
@@ -995,6 +1073,25 @@
     p.textContent = texto;
     var c = caja.querySelector('.cuenta');
     if (c) c.insertBefore(p, c.firstChild);
+
+    /* EL AVISO VA ARRIBA DE TODO, Y EL BOTON QUE LO DISPARA PUEDE ESTAR
+       ABAJO DE TODO.  ·  17/11/2026
+       -------------------------------------------------------------------
+       "Guardar cambios" está al final de un formulario largo: quien lo toca
+       suele tener el encabezado fuera de la pantalla, asi que el aviso
+       aparecia y se iba sin que nadie lo viera. Desde afuera eso es
+       exactamente igual a que el boton no funcione, y es la mitad de lo que
+       reporto Diego.
+
+       Solo se mueve la pagina si el aviso quedo fuera de la vista. Si ya se
+       ve, moverla seria un salto molesto y sin motivo. */
+    try {
+      var caja2 = p.getBoundingClientRect();
+      if (caja2.top < 0 || caja2.bottom > (window.innerHeight || 0)) {
+        p.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    } catch (e) {}
+
     setTimeout(function () { p.remove(); }, 4000);
   }
 
